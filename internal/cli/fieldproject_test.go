@@ -62,6 +62,7 @@ func TestStructuredDefaultIsFullRecord(t *testing.T) {
 		{"alert list", []string{"alert", "list"}, alertRow(), []string{"events", "incident", "labels", "description"}},
 		{"alert-event list", []string{"alert-event", "list"}, alertEventRow(), []string{"labels", "description"}},
 		{"channel escalate-rule-list", []string{"channel", "escalate-rule-list", "4201"}, escalateRuleRow(), []string{"layers", "template_id", "description"}},
+		{"channel list", []string{"channel", "list"}, channelItemRow(), []string{"description", "team_name", "creator_name", "status", "event_group"}},
 	}
 	for _, tc := range cases {
 		for _, format := range []string{"json", "toon"} {
@@ -467,6 +468,7 @@ func TestStructuredFieldsEmptyErrors(t *testing.T) {
 		{"incident detail", newIncidentDetailCmd, []string{"inc-1"}},
 		{"alert-event list", newAlertEventListCmd, nil},
 		{"channel escalate-rule-list", newChannelEscalateRuleListCmd, []string{"4201"}},
+		{"channel list", newChannelListCmd, nil},
 		{"insight incidents", newInsightIncidentsCmd, nil},
 	}
 	for _, tc := range cases {
@@ -599,6 +601,56 @@ func TestChannelEscalateRuleListStructuredProjection(t *testing.T) {
 					t.Fatalf("channel_id = %#v, want %v", stub.lastBody["channel_id"], tc.want)
 				}
 			})
+		}
+	})
+}
+
+// channelItemRow is a ChannelItem stub payload as /channel/list returns it:
+// the server already resolves team_name and creator_name.
+func channelItemRow() map[string]any {
+	return map[string]any{
+		"account_id":   1001,
+		"channel_id":   4201,
+		"channel_name": "payments",
+		"description":  "payment gateway alerts, HTTP and TCP probes",
+		"status":       "enabled",
+		"team_id":      11,
+		"team_name":    "SRE",
+		"creator_id":   101,
+		"creator_name": "Alice",
+		"event_group":  map[string]any{"enabled": true, "window": 1440},
+		"created_at":   1712000000,
+	}
+}
+
+// TestChannelListStructuredProjection: --fields narrows channel list rows to
+// the named keys, and table mode shows the description column.
+func TestChannelListStructuredProjection(t *testing.T) {
+	t.Run("explicit fields win", func(t *testing.T) {
+		saveAndResetGlobals(t)
+		stub := newGFStub(t)
+		stub.data = map[string]any{"items": []any{channelItemRow()}, "total": 1}
+
+		out, err := execCommand("channel", "list", "--fields", "channel_id,description", "--output-format", "json")
+		if err != nil {
+			t.Fatalf("execCommand: %v", err)
+		}
+		assertProjectedJSONFields(t, out, []string{"channel_id", "description"})
+	})
+
+	t.Run("table mode headers", func(t *testing.T) {
+		saveAndResetGlobals(t)
+		stub := newGFStub(t)
+		stub.data = map[string]any{"items": []any{channelItemRow()}, "total": 1}
+
+		out, err := execCommand("channel", "list")
+		if err != nil {
+			t.Fatalf("execCommand: %v", err)
+		}
+		for _, want := range []string{"DESCRIPTION", "payment gateway alerts", "SRE", "Alice"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("table output missing %q, got:\n%s", want, out)
+			}
 		}
 	})
 }

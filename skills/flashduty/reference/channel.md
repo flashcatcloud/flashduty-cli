@@ -83,6 +83,7 @@ List channels
 - `--asc` bool
 - `--channel-ids` int64Slice
 - `--channel-name` string
+- `--fields` string
 - `--is-brief` bool
 - `--is-my-managed` bool
 - `--is-my-starred` bool
