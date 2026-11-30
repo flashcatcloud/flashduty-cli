@@ -15,6 +15,17 @@ func newAuditCmd() *cobra.Command {
 	return cmd
 }
 
+// auditRetentionNote rides the window note: an empty result for a window
+// older than the plan's retention is not evidence that nothing happened.
+const auditRetentionNote = "audit retention: 10d Standard, 30d Professional, license-set on-premises, none on Free; " +
+	"older rows are never returned, so 0 rows inside retention is final"
+
+const auditSearchIntro = `Search audit logs within a time window, optionally filtered by person, operation type, write/read, risk level and request ID. Rows come newest first.
+
+Retention: an account keeps audit logs only for its plan's audit retention — none on Free, 10 days on Standard, 30 days on Professional, the license's setting on-premises. The server moves the window start up to 00:00 (server time) of the oldest retained day, and a window that ends before that floor returns 0 rows. 0 rows for a window inside retention is the answer. Older rows are never returned, so do not re-query shifted or older windows to look for more. On SaaS one --since 31d query covers everything the account still has.
+
+Window: --since/--until may span at most 90 days. --limit max is 99. --page N follows the server's cursor from the first page, one request per page; the result reports the total match count, so read it instead of paging to count.`
+
 func newAuditSearchCmd() *cobra.Command {
 	var since, until, operation, requestID string
 	var isWrite, isDangerous bool
@@ -24,10 +35,10 @@ func newAuditSearchCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "search",
 		Short: "Search audit logs",
-		Long:  curatedLong("Search audit logs within a time window, optionally filtered by person, operation type, write/read, risk level and request ID. The --since/--until window must be < 90 days; --limit max is 99.", "AuditLogs", "Search"),
+		Long:  curatedLong(auditSearchIntro, "AuditLogs", "Search"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
-				startTime, endTime, err := parseWindow(cmd, since, until, "")
+				startTime, endTime, err := parseWindow(cmd, since, until, auditRetentionNote)
 				if err != nil {
 					return err
 				}
