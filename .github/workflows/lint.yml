@@ -2,9 +2,22 @@ name: golangci-lint
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
+    paths-ignore:
+      - "*.md"
+      - LICENSE
+      - .github/ISSUE_TEMPLATE/**
+      - .github/pull_request_template.md
   pull_request:
+    paths-ignore:
+      - "*.md"
+      - LICENSE
+      - .github/ISSUE_TEMPLATE/**
+      - .github/pull_request_template.md
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
