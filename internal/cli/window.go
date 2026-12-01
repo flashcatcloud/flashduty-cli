@@ -41,7 +41,8 @@ var nowFn = time.Now
 
 // parseWindow parses a curated verb's --since/--until pair into unix seconds
 // and announces the effective window on stderr (see noteWindow). why, when
-// non-empty, says which default produced the window.
+// non-empty, is context the note carries: which default produced the window,
+// or a limit on what the window can return.
 //
 // A defaulted lookback --since ("24h", "30d") spans back from --until, not
 // from now: with --until moved, a now-relative default would stretch the

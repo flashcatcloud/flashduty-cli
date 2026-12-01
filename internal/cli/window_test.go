@@ -180,3 +180,22 @@ func TestOpenStateDefaultWindow(t *testing.T) {
 		})
 	}
 }
+
+// TestAuditSearchRetentionNote: an audit search window note states the plan
+// retention, so an empty result for an old window reads as "gone", not as a
+// cue to keep shifting the window; stdout stays pure.
+func TestAuditSearchRetentionNote(t *testing.T) {
+	saveAndResetGlobals(t)
+	stub := newGFStub(t)
+	stub.data = map[string]any{"docs": []any{}, "total": 0, "search_after_ctx": ""}
+	stdout, stderr, err := execCommandSplit("audit", "search", "--since", "89d", "--until", "45d", "--output-format", "json")
+	if err != nil {
+		t.Fatalf("execCommand: %v", err)
+	}
+	if !strings.Contains(stderr, "note: window ") || !strings.Contains(stderr, auditRetentionNote+")") {
+		t.Errorf("want the window note to carry the retention note, got %q", stderr)
+	}
+	if strings.Contains(stdout, "note:") {
+		t.Errorf("stdout must stay pure, got %q", stdout)
+	}
+}
