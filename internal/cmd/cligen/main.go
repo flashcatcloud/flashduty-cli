@@ -11,6 +11,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"go/format"
@@ -19,6 +20,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 
 	flashduty "github.com/flashcatcloud/go-flashduty"
@@ -147,11 +149,11 @@ type specOp struct {
 	Path          string
 	Summary       string
 	Desc          string
-	Example       string        // compact request-body example JSON, "" if none
-	Fields        []specField   // flat top-level request fields (drives flag help)
-	DeclaredPaths []string      // top-level + nested request field paths (with "*" for dynamic map keys)
-	ReqTree       []schemaField // full nested request body tree (for --data expansion)
-	RespTree      []schemaField // 200 response `data` field tree (output shape)
+	Example       string         // compact request-body example JSON, "" if none
+	Fields        []specField    // flat top-level request fields (drives flag help)
+	DeclaredPaths []declaredPath // top-level + nested structured request field paths
+	ReqTree       []schemaField  // full nested request body tree (for --data expansion)
+	RespTree      []schemaField  // 200 response `data` field tree (output shape)
 	// RespArray is true when the 200 `data` payload is itself a bare top-level
 	// array (`type:array, items:$ref`) rather than an object or {items,total}
 	// envelope. RespTree then holds the ROW (array-element) fields, and help must
@@ -502,16 +504,78 @@ func (w *specWalker) fields(op map[string]any) []specField {
 	return fields
 }
 
+type declaredSegKind uint8
+
+const (
+	declaredSegProp declaredSegKind = iota
+	declaredSegMap
+	declaredSegElem
+)
+
+type declaredSeg struct {
+	Kind declaredSegKind
+	Name string
+}
+
+type declaredPath []declaredSeg
+
+func appendDeclaredSeg(prefix declaredPath, seg declaredSeg) declaredPath {
+	p := make(declaredPath, len(prefix)+1)
+	copy(p, prefix)
+	p[len(prefix)] = seg
+	return p
+}
+
+func compareDeclaredPaths(a, b declaredPath) int {
+	for i := 0; i < len(a) && i < len(b); i++ {
+		if c := cmp.Compare(a[i].Kind, b[i].Kind); c != 0 {
+			return c
+		}
+		if c := strings.Compare(a[i].Name, b[i].Name); c != 0 {
+			return c
+		}
+	}
+	return cmp.Compare(len(a), len(b))
+}
+
+func (p declaredPath) key() string {
+	var b strings.Builder
+	for _, s := range p {
+		b.WriteByte(byte('0' + s.Kind))
+		b.WriteByte(':')
+		b.WriteString(strconv.Itoa(len(s.Name)))
+		b.WriteByte(':')
+		b.WriteString(s.Name)
+		b.WriteByte(';')
+	}
+	return b.String()
+}
+
+func (p declaredPath) goLiteral() string {
+	parts := make([]string, len(p))
+	for i, s := range p {
+		switch s.Kind {
+		case declaredSegProp:
+			parts[i] = fmt.Sprintf("propSeg(%q)", s.Name)
+		case declaredSegMap:
+			parts[i] = "mapSeg()"
+		case declaredSegElem:
+			parts[i] = "elemSeg()"
+		}
+	}
+	return "{" + strings.Join(parts, ", ") + "}"
+}
+
 // declaredRequestPaths walks an operation's request schema (including $ref,
-// allOf, oneOf/anyOf, nested object properties, array items as "[]", and
-// schema-valued additionalProperties maps as wildcard "*") and returns every
-// declared wire field path. Used by genBindBody to fail closed before HTTP
-// whenever a declared top-level or nested field is missing from the linked SDK.
-func (w *specWalker) declaredRequestPaths(op map[string]any) []string {
-	out := map[string]bool{}
+// allOf, oneOf/anyOf, nested object properties, array items, and schema-valued
+// additionalProperties maps) and returns structured field path patterns.
+// Keeping segments structured preserves literal property/map-key boundaries
+// (e.g. dotted JSON keys like "action.days" or "extra.keep_latest_activity").
+func (w *specWalker) declaredRequestPaths(op map[string]any) []declaredPath {
+	out := map[string]declaredPath{}
 	if rb := asMap(op["requestBody"]); rb != nil {
 		sch := asMap(asMap(asMap(rb["content"])["application/json"])["schema"])
-		w.collectDeclaredPaths(sch, "", map[string]bool{}, 0, out)
+		w.collectDeclaredPaths(sch, nil, map[string]bool{}, 0, out)
 	}
 	for _, raw := range asSlice(op["parameters"]) {
 		pm := asMap(raw)
@@ -519,18 +583,21 @@ func (w *specWalker) declaredRequestPaths(op map[string]any) []string {
 			continue
 		}
 		if name := str(pm, "name"); name != "" {
-			out[name] = true
+			p := declaredPath{{Kind: declaredSegProp, Name: name}}
+			out[p.key()] = p
 		}
 	}
-	paths := make([]string, 0, len(out))
-	for p := range out {
+	paths := make([]declaredPath, 0, len(out))
+	for _, p := range out {
 		paths = append(paths, p)
 	}
-	sort.Strings(paths)
+	sort.Slice(paths, func(i, j int) bool {
+		return compareDeclaredPaths(paths[i], paths[j]) < 0
+	})
 	return paths
 }
 
-func (w *specWalker) collectDeclaredPaths(s map[string]any, prefix string, activeRefs map[string]bool, depth int, out map[string]bool) {
+func (w *specWalker) collectDeclaredPaths(s map[string]any, prefix declaredPath, activeRefs map[string]bool, depth int, out map[string]declaredPath) {
 	if s == nil || depth > 12 {
 		return
 	}
@@ -564,23 +631,22 @@ func (w *specWalker) collectDeclaredPaths(s map[string]any, prefix string, activ
 	}
 	if props := asMap(s["properties"]); len(props) > 0 {
 		for wire, raw := range props {
-			p := wire
-			if prefix != "" {
-				p = prefix + "." + wire
-			}
-			out[p] = true
+			p := appendDeclaredSeg(prefix, declaredSeg{Kind: declaredSegProp, Name: wire})
+			out[p.key()] = p
 			w.collectDeclaredPaths(asMap(raw), p, activeRefs, depth+1, out)
 		}
 	}
-	if ap := asMap(s["additionalProperties"]); ap != nil && prefix != "" {
+	if ap := asMap(s["additionalProperties"]); ap != nil && len(prefix) > 0 {
 		// Dynamic map keys (e.g. incident_card_footers.<channel>.* or i18n.<locale>.*):
-		// recurse under wildcard "*" so declared child fields fail closed without
-		// falsely declaring arbitrary unknown map keys themselves.
-		w.collectDeclaredPaths(ap, prefix+".*", activeRefs, depth+1, out)
+		// recurse under a single map-key wildcard segment so declared child fields
+		// fail closed without falsely declaring arbitrary unknown map keys themselves.
+		p := appendDeclaredSeg(prefix, declaredSeg{Kind: declaredSegMap})
+		w.collectDeclaredPaths(ap, p, activeRefs, depth+1, out)
 	}
-	if typeStr(s) == "array" && prefix != "" {
+	if typeStr(s) == "array" && len(prefix) > 0 {
 		if items := asMap(s["items"]); items != nil {
-			w.collectDeclaredPaths(items, prefix+"[]", activeRefs, depth+1, out)
+			p := appendDeclaredSeg(prefix, declaredSeg{Kind: declaredSegElem})
+			w.collectDeclaredPaths(items, p, activeRefs, depth+1, out)
 		}
 	}
 }
@@ -1640,13 +1706,13 @@ func emitListDefaults(services []service) string {
 	return b.String()
 }
 
-// emitRequestFields emits a map from SDK request struct type name to the set of
-// declared wire field path patterns (top-level and nested, using "[]" for array
-// items and "*" for dynamic map keys) declared by this CLI's OpenAPI schema.
-// genBindBody uses it to fail closed instead of silently dropping an advertised
-// top-level or nested field when built against an older go-flashduty SDK.
+// emitRequestFields emits a map from SDK request struct type name to the
+// structured wire field paths (distinguishing struct properties, dynamic map
+// keys, and array elements) declared by this CLI's OpenAPI schema. genBindBody
+// uses it to fail closed instead of silently dropping an advertised top-level
+// or nested field when built against an older go-flashduty SDK.
 func emitRequestFields(services []service, sdk map[string]map[string]methodInfo) string {
-	byType := map[string]map[string]bool{}
+	byType := map[string]map[string]declaredPath{}
 	for _, s := range services {
 		for _, o := range s.Ops {
 			mi, ok := sdk[s.Name][o.Method]
@@ -1655,12 +1721,12 @@ func emitRequestFields(services []service, sdk map[string]map[string]methodInfo)
 			}
 			fields := byType[mi.ReqType]
 			if fields == nil {
-				fields = map[string]bool{}
+				fields = map[string]declaredPath{}
 				byType[mi.ReqType] = fields
 			}
 			for _, p := range o.DeclaredPaths {
-				if p != "" {
-					fields[p] = true
+				if len(p) > 0 {
+					fields[p.key()] = p
 				}
 			}
 		}
@@ -1678,20 +1744,22 @@ func emitRequestFields(services []service, sdk map[string]map[string]methodInfo)
 	b.WriteString(genHeader)
 	b.WriteString("package cli\n\n")
 	b.WriteString("// declaredRequestFieldsBySDKType maps each generated SDK request struct name\n")
-	b.WriteString("// to the top-level and nested wire field path patterns (\"[]\" for array items,\n")
-	b.WriteString("// \"*\" for dynamic map keys) declared by this CLI's OpenAPI schema.\n")
-	b.WriteString("// genBindBody refuses to send a partial request when a caller supplies a\n")
-	b.WriteString("// declared field or child that the linked SDK struct cannot carry.\n")
-	b.WriteString("var declaredRequestFieldsBySDKType = map[string]map[string]bool{\n")
+	b.WriteString("// to the structured wire field paths (struct properties, dynamic map keys,\n")
+	b.WriteString("// and array elements) declared by this CLI's OpenAPI schema. genBindBody\n")
+	b.WriteString("// refuses to send a partial request when a caller supplies a declared field\n")
+	b.WriteString("// or child that the linked SDK struct cannot carry.\n")
+	b.WriteString("var declaredRequestFieldsBySDKType = map[string][]fieldPath{\n")
 	for _, rt := range reqTypes {
-		wires := make([]string, 0, len(byType[rt]))
-		for w := range byType[rt] {
-			wires = append(wires, w)
+		paths := make([]declaredPath, 0, len(byType[rt]))
+		for _, p := range byType[rt] {
+			paths = append(paths, p)
 		}
-		sort.Strings(wires)
+		sort.Slice(paths, func(i, j int) bool {
+			return compareDeclaredPaths(paths[i], paths[j]) < 0
+		})
 		fmt.Fprintf(&b, "\t%q: {\n", rt)
-		for _, w := range wires {
-			fmt.Fprintf(&b, "\t\t%q: true,\n", w)
+		for _, p := range paths {
+			fmt.Fprintf(&b, "\t\t%s,\n", p.goLiteral())
 		}
 		b.WriteString("\t},\n")
 	}

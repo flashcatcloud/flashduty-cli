@@ -184,26 +184,54 @@ func TestCommandTemplatePreviewIncidentCardFootersAndStageWireFormat(t *testing.
 
 func TestCommandTemplateUpdateUnknownExtraFooterChildWarnsOnly(t *testing.T) {
 	requireIncidentCardFootersSDK(t)
-	saveAndResetGlobals(t)
-	gotPath, gotBody := newRawBodyStub(t, map[string]any{})
+	cases := []struct {
+		name     string
+		data     string
+		wantWarn string
+		wantBody string
+	}{
+		{
+			name:     "ordinary unknown extra child",
+			data:     `{"incident_card_footers":{"slack_app":{"mode":"pinned_comment","unknown_extra":true}}}`,
+			wantWarn: "warning: --data fields not sent, unknown to this CLI version: incident_card_footers.slack_app.unknown_extra\n",
+			wantBody: `{"incident_card_footers":{"slack_app":{"mode":"pinned_comment"}},"template_id":"6605a1b2c3d4e5f6a7b8c9d0","template_name":"Prod"}`,
+		},
+		{
+			name:     "unknown literal dotted key ending with declared child name",
+			data:     `{"incident_card_footers":{"slack_app":{"mode":"pinned_comment","extra.keep_latest_activity":true}}}`,
+			wantWarn: "warning: --data fields not sent, unknown to this CLI version: incident_card_footers.slack_app.extra.keep_latest_activity\n",
+			wantBody: `{"incident_card_footers":{"slack_app":{"mode":"pinned_comment"}},"template_id":"6605a1b2c3d4e5f6a7b8c9d0","template_name":"Prod"}`,
+		},
+		{
+			name:     "mixed-case declared fields bind cleanly without warning",
+			data:     `{"Incident_Card_Footers":{"slack_app":{"Mode":"pinned_comment","Keep_Latest_Activity":false}}}`,
+			wantWarn: "",
+			wantBody: `{"incident_card_footers":{"slack_app":{"keep_latest_activity":false,"mode":"pinned_comment"}},"template_id":"6605a1b2c3d4e5f6a7b8c9d0","template_name":"Prod"}`,
+		},
+	}
 
-	_, stderrText, err := execCommandSplit(
-		"template", "update", "6605a1b2c3d4e5f6a7b8c9d0",
-		"--template-name", "Prod",
-		"--data", `{"incident_card_footers":{"slack_app":{"mode":"pinned_comment","unknown_extra":true}}}`,
-	)
-	if err != nil {
-		t.Fatalf("unexpected error for unknown extra nested child: %v (stderr=%q)", err, stderrText)
-	}
-	wantWarn := "warning: --data fields not sent, unknown to this CLI version: incident_card_footers.slack_app.unknown_extra\n"
-	if stderrText != wantWarn {
-		t.Errorf("stderr = %q, want %q", stderrText, wantWarn)
-	}
-	if *gotPath != "/template/update" {
-		t.Errorf("path = %q, want /template/update", *gotPath)
-	}
-	want := `{"incident_card_footers":{"slack_app":{"mode":"pinned_comment"}},"template_id":"6605a1b2c3d4e5f6a7b8c9d0","template_name":"Prod"}`
-	if *gotBody != want {
-		t.Errorf("wire JSON = %s\nwant      = %s", *gotBody, want)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			saveAndResetGlobals(t)
+			gotPath, gotBody := newRawBodyStub(t, map[string]any{})
+
+			_, stderrText, err := execCommandSplit(
+				"template", "update", "6605a1b2c3d4e5f6a7b8c9d0",
+				"--template-name", "Prod",
+				"--data", tc.data,
+			)
+			if err != nil {
+				t.Fatalf("unexpected error: %v (stderr=%q)", err, stderrText)
+			}
+			if stderrText != tc.wantWarn {
+				t.Errorf("stderr = %q, want %q", stderrText, tc.wantWarn)
+			}
+			if *gotPath != "/template/update" {
+				t.Errorf("path = %q, want /template/update", *gotPath)
+			}
+			if *gotBody != tc.wantBody {
+				t.Errorf("wire JSON = %s\nwant      = %s", *gotBody, tc.wantBody)
+			}
+		})
 	}
 }

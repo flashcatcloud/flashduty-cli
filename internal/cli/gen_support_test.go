@@ -76,29 +76,34 @@ func TestGenBindBodyFailsWhenDeclaredFieldMissingOnSDKStruct(t *testing.T) {
 		TemplateID   string `json:"template_id"`
 		TemplateName string `json:"template_name"`
 	})
-	declared := map[string]bool{
-		"template_id":           true,
-		"template_name":         true,
-		"incident_card_footers": true,
+	declared := []fieldPath{
+		{propSeg("template_id")},
+		{propSeg("template_name")},
+		{propSeg("incident_card_footers")},
 	}
 
-	var warn bytes.Buffer
-	err := genBindBodyWithDeclared(&warn, map[string]any{
-		"template_id":           "6605a1b2c3d4e5f6a7b8c9d0",
-		"template_name":         "Prod",
-		"incident_card_footers": map[string]any{},
-	}, req, declared)
-	if err == nil {
-		t.Fatal("expected error when declared field incident_card_footers is absent from SDK struct")
-	}
-	if !strings.Contains(err.Error(), "incident_card_footers") || !strings.Contains(err.Error(), "refusing to send a partial request") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if warn.Len() != 0 {
-		t.Fatalf("expected hard error instead of warning; got stderr %q", warn.String())
+	for _, key := range []string{"incident_card_footers", "Incident_Card_Footers"} {
+		t.Run("missing_declared_"+key, func(t *testing.T) {
+			var warn bytes.Buffer
+			err := genBindBodyWithDeclared(&warn, map[string]any{
+				"template_id":   "6605a1b2c3d4e5f6a7b8c9d0",
+				"template_name": "Prod",
+				key:             map[string]any{},
+			}, req, declared)
+			if err == nil {
+				t.Fatalf("expected error when declared field %q is absent from SDK struct", key)
+			}
+			if !strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), "refusing to send a partial request") {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if warn.Len() != 0 {
+				t.Fatalf("expected hard error instead of warning; got stderr %q", warn.String())
+			}
+		})
 	}
 
 	// Undeclared extra fields still warn rather than error.
+	var warn bytes.Buffer
 	if err := genBindBodyWithDeclared(&warn, map[string]any{
 		"template_id":   "6605a1b2c3d4e5f6a7b8c9d0",
 		"template_name": "Prod",
@@ -118,64 +123,226 @@ func TestGenBindBodyFailsOnMissingDeclaredNestedChildAndWarnsOnUnknownChild(t *t
 		Mode     string `json:"mode"`
 		PinAISre *bool  `json:"pin_ai_sre,omitempty"`
 	}
-	req := new(struct {
+	type partialTemplateUpdateRequest struct {
 		TemplateID          string                         `json:"template_id"`
 		TemplateName        string                         `json:"template_name"`
 		IncidentCardFooters map[string]partialFooterConfig `json:"incident_card_footers,omitzero"`
-	})
+	}
 
 	declared := declaredRequestFieldsBySDKType["TemplateUpdateRequest"]
-	for _, wantPath := range []string{
-		"incident_card_footers",
-		"incident_card_footers.*.mode",
-		"incident_card_footers.*.pin_ai_sre",
-		"incident_card_footers.*.pin_comment_type_ids",
-		"incident_card_footers.*.keep_latest_activity",
-	} {
-		if !declared[wantPath] {
-			t.Fatalf("declaredRequestFieldsBySDKType[TemplateUpdateRequest] missing %q", wantPath)
+	wantDeclared := []fieldPath{
+		{propSeg("incident_card_footers")},
+		{propSeg("incident_card_footers"), mapSeg(), propSeg("mode")},
+		{propSeg("incident_card_footers"), mapSeg(), propSeg("pin_ai_sre")},
+		{propSeg("incident_card_footers"), mapSeg(), propSeg("pin_comment_type_ids")},
+		{propSeg("incident_card_footers"), mapSeg(), propSeg("keep_latest_activity")},
+	}
+	for _, wantPath := range wantDeclared {
+		found := false
+		for _, got := range declared {
+			if compareFieldPaths(got, wantPath) == 0 {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("declaredRequestFieldsBySDKType[TemplateUpdateRequest] missing %v", wantPath)
 		}
 	}
 
-	// 1. Dropped nested declared child -> hard error before HTTP, no warning.
-	var warn bytes.Buffer
-	err := genBindBodyWithDeclared(&warn, map[string]any{
-		"template_id":   "6605a1b2c3d4e5f6a7b8c9d0",
-		"template_name": "Prod",
-		"incident_card_footers": map[string]any{
-			"slack_app": map[string]any{
-				"mode":                 "pinned_comment",
-				"pin_ai_sre":           false,
-				"keep_latest_activity": true,
+	failClosedCases := []struct {
+		name     string
+		body     map[string]any
+		wantPath string
+	}{
+		{
+			name: "exact declared nested child",
+			body: map[string]any{
+				"template_id":   "6605a1b2c3d4e5f6a7b8c9d0",
+				"template_name": "Prod",
+				"incident_card_footers": map[string]any{
+					"slack_app": map[string]any{
+						"mode":                 "pinned_comment",
+						"pin_ai_sre":           false,
+						"keep_latest_activity": true,
+					},
+				},
 			},
+			wantPath: "incident_card_footers.slack_app.keep_latest_activity",
 		},
-	}, req, declared)
-	if err == nil {
-		t.Fatal("expected error when declared nested child incident_card_footers.slack_app.keep_latest_activity is absent from SDK struct")
-	}
-	if !strings.Contains(err.Error(), "incident_card_footers.slack_app.keep_latest_activity") || !strings.Contains(err.Error(), "refusing to send a partial request") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if warn.Len() != 0 {
-		t.Fatalf("expected hard error instead of warning; got stderr %q", warn.String())
+		{
+			name: "mixed-case declared nested child",
+			body: map[string]any{
+				"template_id":   "6605a1b2c3d4e5f6a7b8c9d0",
+				"template_name": "Prod",
+				"incident_card_footers": map[string]any{
+					"slack_app": map[string]any{
+						"mode":                 "pinned_comment",
+						"Keep_Latest_Activity": true,
+					},
+				},
+			},
+			wantPath: "incident_card_footers.slack_app.Keep_Latest_Activity",
+		},
+		{
+			name: "mixed-case parent and mixed-case declared nested child",
+			body: map[string]any{
+				"template_id":   "6605a1b2c3d4e5f6a7b8c9d0",
+				"template_name": "Prod",
+				"Incident_Card_Footers": map[string]any{
+					"slack_app": map[string]any{
+						"mode":                 "pinned_comment",
+						"Keep_Latest_Activity": true,
+					},
+				},
+			},
+			wantPath: "Incident_Card_Footers.slack_app.Keep_Latest_Activity",
+		},
+		{
+			name: "dotted map key with missing declared child",
+			body: map[string]any{
+				"template_id":   "6605a1b2c3d4e5f6a7b8c9d0",
+				"template_name": "Prod",
+				"incident_card_footers": map[string]any{
+					"my.dotted.channel": map[string]any{
+						"mode":                 "pinned_comment",
+						"keep_latest_activity": true,
+					},
+				},
+			},
+			wantPath: "incident_card_footers.my.dotted.channel.keep_latest_activity",
+		},
+		{
+			name: "bracketed map key with missing declared child",
+			body: map[string]any{
+				"template_id":   "6605a1b2c3d4e5f6a7b8c9d0",
+				"template_name": "Prod",
+				"incident_card_footers": map[string]any{
+					"slack[]app": map[string]any{
+						"mode":                 "pinned_comment",
+						"keep_latest_activity": true,
+					},
+				},
+			},
+			wantPath: "incident_card_footers.slack[]app.keep_latest_activity",
+		},
 	}
 
-	// 2. Unknown extra child -> warning only, binding succeeds.
-	warn.Reset()
-	err = genBindBodyWithDeclared(&warn, map[string]any{
-		"template_id":   "6605a1b2c3d4e5f6a7b8c9d0",
-		"template_name": "Prod",
-		"incident_card_footers": map[string]any{
-			"slack_app": map[string]any{
-				"mode":          "pinned_comment",
-				"unknown_extra": true,
-			},
-		},
-	}, req, declared)
-	if err != nil {
-		t.Fatalf("unexpected error for unknown extra child: %v", err)
+	for _, tc := range failClosedCases {
+		t.Run("fail_closed/"+tc.name, func(t *testing.T) {
+			req := new(partialTemplateUpdateRequest)
+			var warn bytes.Buffer
+			err := genBindBodyWithDeclared(&warn, tc.body, req, declared)
+			if err == nil {
+				t.Fatalf("expected error for %s", tc.wantPath)
+			}
+			if !strings.Contains(err.Error(), tc.wantPath) || !strings.Contains(err.Error(), "refusing to send a partial request") {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if warn.Len() != 0 {
+				t.Fatalf("expected hard error instead of warning; got stderr %q", warn.String())
+			}
+		})
 	}
-	wantWarn := "warning: --data fields not sent, unknown to this CLI version: incident_card_footers.slack_app.unknown_extra\n"
+
+	warnOnlyCases := []struct {
+		name     string
+		body     map[string]any
+		wantWarn string
+	}{
+		{
+			name: "ordinary unknown extra child",
+			body: map[string]any{
+				"template_id":   "6605a1b2c3d4e5f6a7b8c9d0",
+				"template_name": "Prod",
+				"incident_card_footers": map[string]any{
+					"slack_app": map[string]any{
+						"mode":          "pinned_comment",
+						"unknown_extra": true,
+					},
+				},
+			},
+			wantWarn: "warning: --data fields not sent, unknown to this CLI version: incident_card_footers.slack_app.unknown_extra\n",
+		},
+		{
+			name: "unknown literal dotted key ending with declared child name",
+			body: map[string]any{
+				"template_id":   "6605a1b2c3d4e5f6a7b8c9d0",
+				"template_name": "Prod",
+				"incident_card_footers": map[string]any{
+					"slack_app": map[string]any{
+						"mode":                       "pinned_comment",
+						"extra.keep_latest_activity": true,
+					},
+				},
+			},
+			wantWarn: "warning: --data fields not sent, unknown to this CLI version: incident_card_footers.slack_app.extra.keep_latest_activity\n",
+		},
+		{
+			name: "dotted map key with unknown literal dotted child",
+			body: map[string]any{
+				"template_id":   "6605a1b2c3d4e5f6a7b8c9d0",
+				"template_name": "Prod",
+				"incident_card_footers": map[string]any{
+					"my.dotted.channel": map[string]any{
+						"mode":                       "pinned_comment",
+						"extra.keep_latest_activity": true,
+					},
+				},
+			},
+			wantWarn: "warning: --data fields not sent, unknown to this CLI version: incident_card_footers.my.dotted.channel.extra.keep_latest_activity\n",
+		},
+	}
+
+	for _, tc := range warnOnlyCases {
+		t.Run("warn_only/"+tc.name, func(t *testing.T) {
+			req := new(partialTemplateUpdateRequest)
+			var warn bytes.Buffer
+			if err := genBindBodyWithDeclared(&warn, tc.body, req, declared); err != nil {
+				t.Fatalf("unexpected error for %s: %v", tc.name, err)
+			}
+			if warn.String() != tc.wantWarn {
+				t.Fatalf("warning = %q, want %q", warn.String(), tc.wantWarn)
+			}
+		})
+	}
+}
+
+func TestGenBindBodyPreservesDottedPropertyBoundaries(t *testing.T) {
+	// Ensures a literal dotted declared property ("action.days") is distinct from
+	// a nested struct path ("action" -> "days"), and vice versa.
+	type actionObj struct {
+		Other string `json:"other,omitempty"`
+	}
+	type metricsObj struct {
+		Action actionObj `json:"action,omitempty"`
+	}
+	type reqStruct struct {
+		Metrics metricsObj `json:"metrics,omitempty"`
+	}
+	declared := []fieldPath{
+		{propSeg("metrics")},
+		{propSeg("metrics"), propSeg("action.days")},
+	}
+
+	// Literal dotted declared property missing on SDK struct -> fails closed.
+	var warn bytes.Buffer
+	err := genBindBodyWithDeclared(&warn, map[string]any{
+		"metrics": map[string]any{"action.days": 7},
+	}, new(reqStruct), declared)
+	if err == nil || !strings.Contains(err.Error(), "metrics.action.days") {
+		t.Fatalf("expected fail-closed error for literal dotted property; got err=%v warn=%q", err, warn.String())
+	}
+
+	// Nested {"action":{"days":7}} has two segments ("action", "days"), not one
+	// literal property ("action.days") -> warns only.
+	warn.Reset()
+	if err := genBindBodyWithDeclared(&warn, map[string]any{
+		"metrics": map[string]any{"action": map[string]any{"days": 7}},
+	}, new(reqStruct), declared); err != nil {
+		t.Fatalf("expected warn-only for nested action.days; got error: %v", err)
+	}
+	wantWarn := "warning: --data fields not sent, unknown to this CLI version: metrics.action.days\n"
 	if warn.String() != wantWarn {
 		t.Fatalf("warning = %q, want %q", warn.String(), wantWarn)
 	}
