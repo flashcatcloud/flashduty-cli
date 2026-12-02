@@ -142,16 +142,17 @@ Upsert status page component
 ### create
 Create status page
 - `--contact-info` string — Get-in-touch contact, such as a mailto or website URL.
-- `--custom-domain` string — Custom domain; allowed only for public pages and must not be used by another status page. (≤255 chars)
+- `--custom-domain` string — Custom domain; allowed only for public pages and must not be used by another status page. Must be a valid public hostname (at least two labels, no IP literal). Rejected: the platform's console and API hosts ('flashcat.cloud', 'flashduty.com', 'flashcat.cn', 'console.flashcat.cloud', 'api.flashcat.cloud', 'console.flashduty.com', 'api.flashduty.com'); the deployment's own status page, account-domain, API and one-click-unsubscribe hosts, its DNS-01 zone, and their subdomains; and internal-use suffixes such as 'localhost', '.internal' and '.local'. Business subdomains of the corporate domains (for example 'status.flashcat.cloud') stay claimable. (≤255 chars)
 - `--date-view` string (required) — How change dates are displayed: 'calendar' calendar view, 'list' list view. · enum: calendar | list
 - `--display-uptime-mode` string (required) — Uptime display mode: 'chart_and_percentage' chart plus percentage, 'chart' chart only, 'none' hidden. · enum: chart_and_percentage | chart | none
-- `--name` string (required) — Display name of the status page. (≤255 chars)
+- `--enabled-locales` stringSlice — Languages the page is published in: 'zh' Chinese, 'en' English. Values are normalized from forms such as 'zh-CN' and stored in the fixed order 'zh', 'en'; at least one is required and an unknown locale is rejected. Omit to enable both. Removing a language keeps its stored translations, so re-enabling it restores them. · enum: zh | en
+- `--name` string — Display name of the status page. Required unless 'i18n' supplies a name for an enabled locale, in which case it defaults to that translation. At most 255 characters. (≤255 chars)
 - `--page-footer` string — Footer content shown on the status page.
 - `--page-header` string — Header content shown on the status page.
 - `--page-title` string — Accepted for compatibility but not stored; it has no effect.
 - `--type` string (required) — Visibility type: 'public' accessible to anyone, 'internal' restricted to logged-in members of this account. · enum: public | internal
 - `--url-name` string (required) — URL-safe slug; normalized to lowercase with non-alphanumeric characters replaced by hyphens, and must be unique among the account's pages of the same type. (≤255 chars)
-- body-only (`--data`): custom_links (array<object>); subscription (object)
+- body-only (`--data`): custom_links (array<object>); i18n (object); subscription (object)
 - response: single object (`data` unwrapped to the top level) — fields: page_id (integer); page_name (string); page_url_name (string)
 
 ### delete <page-id>
@@ -172,11 +173,11 @@ Get status page draft
 ### info <page-id>
 Get status page detail
 - `<page-id>` (positional, required) int64 — Status page ID.
-- response: single object (`data` unwrapped to the top level) — fields: components (array<object>); contact_info (string); custom_domain (string); custom_links (array<object>); dark_logo (string); date_view (string); display_uptime_mode (string); favicon (string); logo (string); logo_url (string); managed_domain_feature_enabled (boolean); name (string); page_footer (string); page_header (string); page_id (integer); sections (array<object>); subscription (object); template_preference (string); type (string); url_name (string)
+- response: single object (`data` unwrapped to the top level) — fields: components (array<object>); contact_info (string); custom_domain (string); custom_links (array<object>); dark_logo (string); date_view (string); display_uptime_mode (string); enabled_locales (array<string>); favicon (string); i18n (object); logo (string); logo_url (string); managed_domain_feature_enabled (boolean); name (string); page_footer (string); page_header (string); page_id (integer); sections (array<object>); subscription (object); template_preference (string); type (string); url_name (string)
 
 ### list
 List status pages
-- response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: components (array<object>); contact_info (string); custom_domain (string); custom_links (array<object>); dark_logo (string); date_view (string); display_uptime_mode (string); favicon (string); logo (string); logo_url (string); name (string); page_footer (string); page_header (string); page_id (integer); sections (array<object>); subscription (object); template_preference (string); type (string); url_name (string)
+- response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: components (array<object>); contact_info (string); custom_domain (string); custom_links (array<object>); dark_logo (string); date_view (string); display_uptime_mode (string); enabled_locales (array<string>); favicon (string); i18n (object); logo (string); logo_url (string); name (string); page_footer (string); page_header (string); page_id (integer); sections (array<object>); subscription (object); template_preference (string); type (string); url_name (string)
 
 ### migrate-email-subscribers
 Migrate email subscribers
@@ -253,10 +254,11 @@ Upsert status page template
 ### update <page-id>
 Update status page
 - `--contact-info` string — Get-in-touch contact, such as a mailto or website URL. Omit or pass null to keep the existing value.
-- `--custom-domain` string — Custom domain for a public status page; must not be used by another status page. Rejected for internal pages. Omit or pass null to keep the existing value; an empty string removes the domain. (≤255 chars)
+- `--custom-domain` string — Custom domain for a public status page; must not be used by another status page. Rejected for internal pages. Omit or pass null to keep the existing value; an empty string removes the domain. A new domain must be a valid public hostname (at least two labels, no IP literal) and is checked against the same reserved hosts as on create. (≤255 chars)
 - `--dark-logo` string — Dark-mode logo image of the status page. Omit or pass null to keep the existing value.
 - `--date-view` string — How event dates are displayed: 'calendar' uses a calendar view, 'list' uses a list view. Omit or pass null to keep the current value; an empty string clears the setting. · enum: calendar | list
 - `--display-uptime-mode` string — How uptime is displayed: 'chart_and_percentage' shows the chart and the percentage, 'chart' shows only the chart, 'none' hides uptime. Omit or pass null to keep the current value; an empty string clears the setting. · enum: chart_and_percentage | chart | none
+- `--enabled-locales` stringSlice — Languages the page is published in: 'zh' Chinese, 'en' English. Values are normalized from forms such as 'zh-CN' and stored in the fixed order 'zh', 'en'; at least one is required. Omit or pass null to keep the current value. Removing a language keeps its stored translations. · enum: zh | en
 - `--favicon` string — Favicon of the status page. Omit or pass null to keep the existing value.
 - `--logo` string — Logo image of the status page. Omit or pass null to keep the existing value.
 - `--logo-url` string — URL opened when the logo is clicked. Omit or pass null to keep the existing value. (≤255 chars)
@@ -267,7 +269,7 @@ Update status page
 - `--page-title` string — Accepted for compatibility but not stored; it has no effect.
 - `--template-preference` string — Event template mode used when publishing events in the console: 'message' (status descriptions: per-status texts) or 'pre_defined' (full status updates: complete examples with title, status, and description). Omit or pass null to keep the current value; the value is not validated. · enum: pre_defined | message
 - `--url-name` string — URL-safe slug; normalized to lowercase with non-alphanumeric characters replaced by hyphens, and must be unique among the account's pages of the same type. Omit or pass null to keep the existing value. (≤255 chars)
-- body-only (`--data`): custom_links (array<object>); subscription (object)
+- body-only (`--data`): custom_links (array<object>); i18n (object); subscription (object)
 
 <!-- GENERATED:status-page END -->
 

@@ -27,18 +27,23 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - description (string) — Component description. Omitted when empty.
       - hide_all (boolean) — When true, the component is hidden entirely from summary endpoints. Omitted when false.
       - hide_uptime (boolean) — When true, uptime data is hidden from summary responses. Omitted when false.
+      - i18n (object) — Per-language overrides of the component's name and description, keyed by locale ('zh' Chinese, 'en' English). Omitted when the component has no translations.
       - name (string) (required) — Component display name.
       - order_id (integer) — Display order within its section. Omitted when 0.
       - section_id (string) — Parent section ID. Omitted when the component sits at the top level.
     - contact_info (string) — Get-in-touch contact, a mailto or website URL. Omitted when not set.
     - custom_domain (string) — Custom domain pointing to the status page. Omitted when not set.
     - custom_links (array<object>) — Custom navigation links shown on the status page. Omitted when not set.
+      - i18n (object) — Per-language overrides of the link's label and URL, keyed by locale ('zh' Chinese, 'en' English). An entry may set 'key' (label) and 'value' (URL); an omitted field falls back to the top-level 'key' or 'value'.
+      - id (string) — Stable ID of the link, echoed back so a caller can match an entry across saves. Omit for a new link.
       - key (string) — Link text shown on the page.
       - value (string) — URL the link text points to, such as 'https://www.example.com'.
     - dark_logo (string) — Dark-mode logo image of the status page. Omitted when not set.
     - date_view (string) — How the timeline displays change dates. 'calendar' uses a calendar view; 'list' uses a list view. Omitted when not set. [calendar, list]
     - display_uptime_mode (string) — How uptime is displayed. 'chart_and_percentage' shows both the uptime chart and the percentage figure; 'chart' shows only the chart; 'none' hides uptime entirely. Omitted when not set. [chart_and_percentage, chart, none]
+    - enabled_locales (array<string>) — Languages the page is published in: 'zh' Chinese, 'en' English. Values are normalized from forms such as 'zh-CN' and stored in the fixed order 'zh', 'en'; at least one is required and an unknown locale is rejected. Omit to enable both. Removing a language keeps its stored translations, so re-enabling it restores them. [zh, en]
     - favicon (string) — Favicon of the status page. Omitted when not set.
+    - i18n (object) — Per-language overrides of the page's static copy, keyed by locale ('zh' Chinese, 'en' English). Omitted when the page has no translations.
     - logo (string) — Logo image of the status page. Omitted when not set.
     - logo_url (string) — URL opened when the logo is clicked. Omitted when not set.
     - name (string) (required) — Display name of the status page.
@@ -49,6 +54,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - description (string) (required) — Section description.
       - hide_all (boolean) (required) — Whether the section and its components are hidden from summary endpoints.
       - hide_uptime (boolean) (required) — Whether uptime data is hidden from summary responses.
+      - i18n (object) — Per-language overrides of the section's name and description, keyed by locale ('zh' Chinese, 'en' English). Omitted when the section has no translations.
       - name (string) (required) — Section name.
       - order_id (integer) — Display order of the section. Omitted when 0.
       - section_id (string) — Section ID. Omitted when empty.
@@ -963,6 +969,7 @@ func genStatusPagesCreateCmd() *cobra.Command {
 	var fCustomDomain string
 	var fDateView string
 	var fDisplayUptimeMode string
+	var fEnabledLocales []string
 	var fName string
 	var fPageFooter string
 	var fPageHeader string
@@ -980,18 +987,22 @@ API: POST /status-page/create (statusPageCreate)
 
 Request fields:
   --contact-info string — Get-in-touch contact, such as a mailto or website URL.
-  --custom-domain string — Custom domain; allowed only for public pages and must not be used by another status page. (≤255 chars)
+  --custom-domain string — Custom domain; allowed only for public pages and must not be used by another status page. Must be a valid public hostname (at least two labels, no IP literal). Rejected: the platform's console and API hosts ('flashcat.cloud', 'flashduty.com', 'flashcat.cn', 'console.flashcat.cloud', 'api.flashcat.cloud', 'console.flashduty.com', 'api.flashduty.com'); the deployment's own status page, account-domain, API and one-click-unsubscribe hosts, its DNS-01 zone, and their subdomains; and internal-use suffixes such as 'localhost', '.internal' and '.local'. Business subdomains of the corporate domains (for example 'status.flashcat.cloud') stay claimable. (≤255 chars)
   --date-view string (required) — How change dates are displayed: 'calendar' calendar view, 'list' list view. [calendar, list]
   --display-uptime-mode string (required) — Uptime display mode: 'chart_and_percentage' chart plus percentage, 'chart' chart only, 'none' hidden. [chart_and_percentage, chart, none]
-  --name string (required) — Display name of the status page. (≤255 chars)
+  --enabled-locales []string — Languages the page is published in: 'zh' Chinese, 'en' English. Values are normalized from forms such as 'zh-CN' and stored in the fixed order 'zh', 'en'; at least one is required and an unknown locale is rejected. Omit to enable both. Removing a language keeps its stored translations, so re-enabling it restores them. [zh, en]
+  --name string — Display name of the status page. Required unless 'i18n' supplies a name for an enabled locale, in which case it defaults to that translation. At most 255 characters. (≤255 chars)
   --page-footer string — Footer content shown on the status page.
   --page-header string — Header content shown on the status page.
   --page-title string — Accepted for compatibility but not stored; it has no effect.
   --type string (required) — Visibility type: 'public' accessible to anyone, 'internal' restricted to logged-in members of this account. [public, internal]
   --url-name string (required) — URL-safe slug; normalized to lowercase with non-alphanumeric characters replaced by hyphens, and must be unique among the account's pages of the same type. (≤255 chars)
   custom_links (array<object>, via --data) — Custom navigation links shown on the status page.
+    - i18n (object) — Per-language overrides of the link's label and URL, keyed by locale ('zh' Chinese, 'en' English). An entry may set 'key' (label) and 'value' (URL); an omitted field falls back to the top-level 'key' or 'value'.
+    - id (string) — Stable ID of the link, echoed back so a caller can match an entry across saves. Omit for a new link.
     - key (string) — Link text shown on the page.
     - value (string) — URL the link text points to, such as 'https://www.example.com'.
+  i18n (object, via --data) — Per-language overrides of the page's static copy, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. An entry may set 'name', 'page_header' and 'page_footer'. The top-level 'name' may be omitted when a locale supplies one, and the stored page name is then taken from the first enabled locale that has a translation.
   subscription (object, via --data) — Subscription channel toggles; both default to 'false'. A public page can enable only 'email' and an internal page only 'im'.
     - email (boolean) (required) — Whether email subscription is enabled.
     - im (boolean) (required) — Whether IM subscription is enabled.
@@ -1016,6 +1027,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					}
 					if cmd.Flags().Changed("display-uptime-mode") {
 						body["display_uptime_mode"] = fDisplayUptimeMode
+					}
+					if cmd.Flags().Changed("enabled-locales") {
+						body["enabled_locales"] = fEnabledLocales
 					}
 					if cmd.Flags().Changed("name") {
 						body["name"] = fName
@@ -1053,10 +1067,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 		},
 	}
 	cmd.Flags().StringVar(&fContactInfo, "contact-info", "", "Get-in-touch contact, such as a mailto or website URL.")
-	cmd.Flags().StringVar(&fCustomDomain, "custom-domain", "", "Custom domain; allowed only for public pages and must not be used by another status page. (≤255 chars)")
+	cmd.Flags().StringVar(&fCustomDomain, "custom-domain", "", "Custom domain; allowed only for public pages and must not be used by another status page. Must be a valid public hostname (at least two labels, no IP literal). Rejected: the platform's console and API hosts ('flashcat.cloud', 'flashduty.com', 'flashcat.cn', 'console.flashcat.cloud', 'api.flashcat.cloud', 'console.flashduty.com', 'api.flashduty.com'); the deployment's own status page, account-domain, API and one-click-unsubscribe hosts, its DNS-01 zone, and their subdomains; and internal-use suffixes such as 'localhost', '.internal' and '.local'. Business subdomains of the corporate domains (for example 'status.flashcat.cloud') stay claimable. (≤255 chars)")
 	cmd.Flags().StringVar(&fDateView, "date-view", "", "How change dates are displayed: 'calendar' calendar view, 'list' list view. (required) [calendar, list]")
 	cmd.Flags().StringVar(&fDisplayUptimeMode, "display-uptime-mode", "", "Uptime display mode: 'chart_and_percentage' chart plus percentage, 'chart' chart only, 'none' hidden. (required) [chart_and_percentage, chart, none]")
-	cmd.Flags().StringVar(&fName, "name", "", "Display name of the status page. (required) (≤255 chars)")
+	cmd.Flags().StringSliceVar(&fEnabledLocales, "enabled-locales", nil, "Languages the page is published in: 'zh' Chinese, 'en' English. Values are normalized from forms such as 'zh-CN' and stored in the fixed order 'zh', 'en'; at least one is required and an unknown locale is rejected. Omit to enable both. Removing a language keeps its stored translations, so re-enabling it restores them. [zh, en]")
+	cmd.Flags().StringVar(&fName, "name", "", "Display name of the status page. Required unless 'i18n' supplies a name for an enabled locale, in which case it defaults to that translation. At most 255 characters. (≤255 chars)")
 	cmd.Flags().StringVar(&fPageFooter, "page-footer", "", "Footer content shown on the status page.")
 	cmd.Flags().StringVar(&fPageHeader, "page-header", "", "Header content shown on the status page.")
 	cmd.Flags().StringVar(&fPageTitle, "page-title", "", "Accepted for compatibility but not stored; it has no effect.")
@@ -1260,18 +1275,23 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - description (string) — Component description. Omitted when empty.
     - hide_all (boolean) — When true, the component is hidden entirely from summary endpoints. Omitted when false.
     - hide_uptime (boolean) — When true, uptime data is hidden from summary responses. Omitted when false.
+    - i18n (object) — Per-language overrides of the component's name and description, keyed by locale ('zh' Chinese, 'en' English). Omitted when the component has no translations.
     - name (string) (required) — Component display name.
     - order_id (integer) — Display order within its section. Omitted when 0.
     - section_id (string) — Parent section ID. Omitted when the component sits at the top level.
   - contact_info (string) — Get-in-touch contact, a mailto or website URL. Omitted when not set.
   - custom_domain (string) — Custom domain pointing to the status page. Omitted when not set.
   - custom_links (array<object>) — Custom navigation links shown on the status page. Omitted when not set.
+    - i18n (object) — Per-language overrides of the link's label and URL, keyed by locale ('zh' Chinese, 'en' English). An entry may set 'key' (label) and 'value' (URL); an omitted field falls back to the top-level 'key' or 'value'.
+    - id (string) — Stable ID of the link, echoed back so a caller can match an entry across saves. Omit for a new link.
     - key (string) — Link text shown on the page.
     - value (string) — URL the link text points to, such as 'https://www.example.com'.
   - dark_logo (string) — Dark-mode logo image of the status page. Omitted when not set.
   - date_view (string) — How the timeline displays change dates. 'calendar' uses a calendar view; 'list' uses a list view. Omitted when not set. [calendar, list]
   - display_uptime_mode (string) — How uptime is displayed. 'chart_and_percentage' shows both the uptime chart and the percentage figure; 'chart' shows only the chart; 'none' hides uptime entirely. Omitted when not set. [chart_and_percentage, chart, none]
+  - enabled_locales (array<string>) — Languages the page is published in: 'zh' Chinese, 'en' English. Values are normalized from forms such as 'zh-CN' and stored in the fixed order 'zh', 'en'; at least one is required and an unknown locale is rejected. Omit to enable both. Removing a language keeps its stored translations, so re-enabling it restores them. [zh, en]
   - favicon (string) — Favicon of the status page. Omitted when not set.
+  - i18n (object) — Per-language overrides of the page's static copy, keyed by locale ('zh' Chinese, 'en' English). Omitted when the page has no translations.
   - logo (string) — Logo image of the status page. Omitted when not set.
   - logo_url (string) — URL opened when the logo is clicked. Omitted when not set.
   - managed_domain_feature_enabled (boolean) (required) — Whether the managed custom-domain feature is enabled for this page. 'true' for public pages, always 'false' for internal pages.
@@ -1283,6 +1303,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - description (string) (required) — Section description.
     - hide_all (boolean) (required) — Whether the section and its components are hidden from summary endpoints.
     - hide_uptime (boolean) (required) — Whether uptime data is hidden from summary responses.
+    - i18n (object) — Per-language overrides of the section's name and description, keyed by locale ('zh' Chinese, 'en' English). Omitted when the section has no translations.
     - name (string) (required) — Section name.
     - order_id (integer) — Display order of the section. Omitted when 0.
     - section_id (string) — Section ID. Omitted when empty.
@@ -1821,6 +1842,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - description (string) — Component description. Omitted when empty.
       - hide_all (boolean) — When true, the component is hidden entirely from summary endpoints. Omitted when false.
       - hide_uptime (boolean) — When true, uptime data is hidden from summary responses. Omitted when false.
+      - i18n (object) — Per-language overrides of the component's name and description, keyed by locale ('zh' Chinese, 'en' English). Omitted when the component has no translations.
       - name (string) (required) — Component display name.
       - order_id (integer) — Display order within its section. Omitted when 0.
       - section_id (string) — Parent section ID. Omitted when the component sits at the top level.
@@ -2062,6 +2084,7 @@ func genStatusPagesUpdateCmd() *cobra.Command {
 	var fDarkLogo string
 	var fDateView string
 	var fDisplayUptimeMode string
+	var fEnabledLocales []string
 	var fFavicon string
 	var fLogo string
 	var fLogoURL string
@@ -2083,10 +2106,11 @@ API: POST /status-page/update (statusPageUpdate)
 
 Request fields:
   --contact-info string — Get-in-touch contact, such as a mailto or website URL. Omit or pass null to keep the existing value.
-  --custom-domain string — Custom domain for a public status page; must not be used by another status page. Rejected for internal pages. Omit or pass null to keep the existing value; an empty string removes the domain. (≤255 chars)
+  --custom-domain string — Custom domain for a public status page; must not be used by another status page. Rejected for internal pages. Omit or pass null to keep the existing value; an empty string removes the domain. A new domain must be a valid public hostname (at least two labels, no IP literal) and is checked against the same reserved hosts as on create. (≤255 chars)
   --dark-logo string — Dark-mode logo image of the status page. Omit or pass null to keep the existing value.
   --date-view string — How event dates are displayed: 'calendar' uses a calendar view, 'list' uses a list view. Omit or pass null to keep the current value; an empty string clears the setting. [calendar, list]
   --display-uptime-mode string — How uptime is displayed: 'chart_and_percentage' shows the chart and the percentage, 'chart' shows only the chart, 'none' hides uptime. Omit or pass null to keep the current value; an empty string clears the setting. [chart_and_percentage, chart, none]
+  --enabled-locales []string — Languages the page is published in: 'zh' Chinese, 'en' English. Values are normalized from forms such as 'zh-CN' and stored in the fixed order 'zh', 'en'; at least one is required. Omit or pass null to keep the current value. Removing a language keeps its stored translations. [zh, en]
   --favicon string — Favicon of the status page. Omit or pass null to keep the existing value.
   --logo string — Logo image of the status page. Omit or pass null to keep the existing value.
   --logo-url string — URL opened when the logo is clicked. Omit or pass null to keep the existing value. (≤255 chars)
@@ -2098,8 +2122,11 @@ Request fields:
   --template-preference string — Event template mode used when publishing events in the console: 'message' (status descriptions: per-status texts) or 'pre_defined' (full status updates: complete examples with title, status, and description). Omit or pass null to keep the current value; the value is not validated. [pre_defined, message]
   --url-name string — URL-safe slug; normalized to lowercase with non-alphanumeric characters replaced by hyphens, and must be unique among the account's pages of the same type. Omit or pass null to keep the existing value. (≤255 chars)
   custom_links (array<object>, via --data) — Custom navigation links shown on the status page. Omit or pass an empty array to keep the current links.
+    - i18n (object) — Per-language overrides of the link's label and URL, keyed by locale ('zh' Chinese, 'en' English). An entry may set 'key' (label) and 'value' (URL); an omitted field falls back to the top-level 'key' or 'value'.
+    - id (string) — Stable ID of the link, echoed back so a caller can match an entry across saves. Omit for a new link.
     - key (string) — Link text shown on the page.
     - value (string) — URL the link text points to, such as 'https://www.example.com'.
+  i18n (object, via --data) — Per-language overrides of the page's static copy, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. Entries merge into the stored translations: a field sent is replaced, an empty string clears it, an omitted field keeps its value. Omit or pass null to leave the translations untouched.
   subscription (object, via --data) — Subscription channel toggles. A public page can enable only 'email' and an internal page only 'im'. Omit or pass null to keep the existing value.
     - email (boolean) (required) — Whether email subscription is enabled.
     - im (boolean) (required) — Whether IM subscription is enabled.
@@ -2126,6 +2153,9 @@ Request fields:
 					}
 					if cmd.Flags().Changed("display-uptime-mode") {
 						body["display_uptime_mode"] = fDisplayUptimeMode
+					}
+					if cmd.Flags().Changed("enabled-locales") {
+						body["enabled_locales"] = fEnabledLocales
 					}
 					if cmd.Flags().Changed("favicon") {
 						body["favicon"] = fFavicon
@@ -2175,10 +2205,11 @@ Request fields:
 		},
 	}
 	cmd.Flags().StringVar(&fContactInfo, "contact-info", "", "Get-in-touch contact, such as a mailto or website URL. Omit or pass null to keep the existing value.")
-	cmd.Flags().StringVar(&fCustomDomain, "custom-domain", "", "Custom domain for a public status page; must not be used by another status page. Rejected for internal pages. Omit or pass null to keep the existing value; an empty string removes the domain. (≤255 chars)")
+	cmd.Flags().StringVar(&fCustomDomain, "custom-domain", "", "Custom domain for a public status page; must not be used by another status page. Rejected for internal pages. Omit or pass null to keep the existing value; an empty string removes the domain. A new domain must be a valid public hostname (at least two labels, no IP literal) and is checked against the same reserved hosts as on create. (≤255 chars)")
 	cmd.Flags().StringVar(&fDarkLogo, "dark-logo", "", "Dark-mode logo image of the status page. Omit or pass null to keep the existing value.")
 	cmd.Flags().StringVar(&fDateView, "date-view", "", "How event dates are displayed: 'calendar' uses a calendar view, 'list' uses a list view. Omit or pass null to keep the current value; an empty string clears the setting. [calendar, list]")
 	cmd.Flags().StringVar(&fDisplayUptimeMode, "display-uptime-mode", "", "How uptime is displayed: 'chart_and_percentage' shows the chart and the percentage, 'chart' shows only the chart, 'none' hides uptime. Omit or pass null to keep the current value; an empty string clears the setting. [chart_and_percentage, chart, none]")
+	cmd.Flags().StringSliceVar(&fEnabledLocales, "enabled-locales", nil, "Languages the page is published in: 'zh' Chinese, 'en' English. Values are normalized from forms such as 'zh-CN' and stored in the fixed order 'zh', 'en'; at least one is required. Omit or pass null to keep the current value. Removing a language keeps its stored translations. [zh, en]")
 	cmd.Flags().StringVar(&fFavicon, "favicon", "", "Favicon of the status page. Omit or pass null to keep the existing value.")
 	cmd.Flags().StringVar(&fLogo, "logo", "", "Logo image of the status page. Omit or pass null to keep the existing value.")
 	cmd.Flags().StringVar(&fLogoURL, "logo-url", "", "URL opened when the logo is clicked. Omit or pass null to keep the existing value. (≤255 chars)")
