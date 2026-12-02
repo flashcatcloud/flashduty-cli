@@ -17,3 +17,7 @@ require (
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 )
+
+// TODO(post-sdk-merge): remove this local replace and bump go-flashduty to the
+// released tag/commit once go-flashduty feat/incident-card-footers merges.
+replace github.com/flashcatcloud/go-flashduty => ../icf-sdk
