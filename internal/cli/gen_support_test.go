@@ -68,6 +68,49 @@ func TestGenBindBodyWarnsOnFieldsTheRequestCannotCarry(t *testing.T) {
 	}
 }
 
+func TestGenBindBodyFailsWhenDeclaredFieldMissingOnSDKStruct(t *testing.T) {
+	// Simulates an older go-flashduty SDK struct that lacks incident_card_footers
+	// even though the CLI's schema declares it. genBindBody must fail closed
+	// instead of warning and allowing a partial update to reach the server.
+	req := new(struct {
+		TemplateID   string `json:"template_id"`
+		TemplateName string `json:"template_name"`
+	})
+	declared := map[string]bool{
+		"template_id":           true,
+		"template_name":         true,
+		"incident_card_footers": true,
+	}
+
+	var warn bytes.Buffer
+	err := genBindBodyWithDeclared(&warn, map[string]any{
+		"template_id":           "6605a1b2c3d4e5f6a7b8c9d0",
+		"template_name":         "Prod",
+		"incident_card_footers": map[string]any{},
+	}, req, declared)
+	if err == nil {
+		t.Fatal("expected error when declared field incident_card_footers is absent from SDK struct")
+	}
+	if !strings.Contains(err.Error(), "incident_card_footers") || !strings.Contains(err.Error(), "refusing to send a partial request") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if warn.Len() != 0 {
+		t.Fatalf("expected hard error instead of warning; got stderr %q", warn.String())
+	}
+
+	// Undeclared extra fields still warn rather than error.
+	if err := genBindBodyWithDeclared(&warn, map[string]any{
+		"template_id":   "6605a1b2c3d4e5f6a7b8c9d0",
+		"template_name": "Prod",
+		"future_field":  true,
+	}, req, declared); err != nil {
+		t.Fatalf("unexpected error for undeclared extra field: %v", err)
+	}
+	if !strings.Contains(warn.String(), "future_field") {
+		t.Fatalf("expected warning for undeclared extra field; got %q", warn.String())
+	}
+}
+
 // oversizedInsightRows returns n insight-incident rows whose fat description
 // fields push a page of 40 well past 16 KiB, plus the incident IDs in row
 // order so a test can tell emitted rows from dropped ones.

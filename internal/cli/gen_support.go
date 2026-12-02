@@ -218,10 +218,16 @@ func genFoldPositional(args []string, body map[string]any, wire, kind string) er
 // field from the body by its url wire-name. For POST structs the url pass is a
 // no-op, so existing behavior is unchanged.
 //
-// json.Unmarshal discards body fields the request struct has no field for, so a
-// --data field newer than this build's SDK would vanish before the request is
-// sent while the call still succeeds. Each such field is named on warn instead.
+// json.Unmarshal discards body fields the request struct has no field for.
+// When a caller supplies a field declared in this CLI's own schema that the
+// linked SDK struct cannot carry, genBindBody returns an error before any
+// request is sent so a partial update cannot silently drop the advertised field.
+// Genuinely unknown extra fields (not declared by this CLI) continue to warn.
 func genBindBody(warn io.Writer, body map[string]any, req any) error {
+	return genBindBodyWithDeclared(warn, body, req, declaredRequestFieldsForType(reflect.TypeOf(req)))
+}
+
+func genBindBodyWithDeclared(warn io.Writer, body map[string]any, req any, declared map[string]bool) error {
 	var missing []string
 	var inspect func(reflect.Type)
 	inspect = func(rt reflect.Type) {
@@ -278,10 +284,37 @@ func genBindBody(warn io.Writer, body map[string]any, req any) error {
 	}
 	bindURLTagged(body, reflect.ValueOf(req))
 	if dropped := unboundFields(body, reflect.TypeOf(req), ""); len(dropped) > 0 {
+		if unsupported := unsupportedDeclaredFields(dropped, declared); len(unsupported) > 0 {
+			return fmt.Errorf("request field(s) %s are declared by this CLI schema but unsupported by the linked go-flashduty SDK; refusing to send a partial request",
+				strings.Join(unsupported, ", "))
+		}
 		_, _ = fmt.Fprintf(warn, "warning: --data fields not sent, unknown to this CLI version: %s\n",
 			strings.Join(dropped, ", "))
 	}
 	return nil
+}
+
+func declaredRequestFieldsForType(t reflect.Type) map[string]bool {
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == nil || t.Name() == "" {
+		return nil
+	}
+	return declaredRequestFieldsBySDKType[t.Name()]
+}
+
+func unsupportedDeclaredFields(dropped []string, declared map[string]bool) []string {
+	if len(declared) == 0 {
+		return nil
+	}
+	var out []string
+	for _, field := range dropped {
+		if declared[field] {
+			out = append(out, field)
+		}
+	}
+	return out
 }
 
 var jsonUnmarshalerType = reflect.TypeFor[json.Unmarshaler]()

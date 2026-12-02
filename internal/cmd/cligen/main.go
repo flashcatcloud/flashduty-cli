@@ -104,6 +104,9 @@ func run(only string) error {
 		if err := writeGo(filepath.Join(genDir, "zz_generated_list_defaults.go"), emitListDefaults(services)); err != nil {
 			return err
 		}
+		if err := writeGo(filepath.Join(genDir, "zz_generated_request_fields.go"), emitRequestFields(services, sdk)); err != nil {
+			return err
+		}
 		if err := writeGo(filepath.Join(genDir, "zz_generated_response_help.go"), emitResponseHelp(services)); err != nil {
 			return err
 		}
@@ -1547,6 +1550,63 @@ func emitListDefaults(services []service) string {
 	b.WriteString("var listDefaultsBySDKMethod = map[string]listDefaults{\n")
 	for _, r := range rows {
 		fmt.Fprintf(&b, "\t%q: %s,\n", r.k, r.v)
+	}
+	b.WriteString("}\n")
+	return b.String()
+}
+
+// emitRequestFields emits a map from SDK request struct type name to the set of
+// top-level wire field names declared by this CLI's OpenAPI schema. genBindBody
+// uses it to fail closed instead of silently dropping an advertised field when
+// built against an older go-flashduty SDK.
+func emitRequestFields(services []service, sdk map[string]map[string]methodInfo) string {
+	byType := map[string]map[string]bool{}
+	for _, s := range services {
+		for _, o := range s.Ops {
+			mi, ok := sdk[s.Name][o.Method]
+			if !ok || mi.ReqType == "" {
+				continue
+			}
+			fields := byType[mi.ReqType]
+			if fields == nil {
+				fields = map[string]bool{}
+				byType[mi.ReqType] = fields
+			}
+			for _, f := range o.Fields {
+				if f.Wire != "" {
+					fields[f.Wire] = true
+				}
+			}
+		}
+	}
+
+	reqTypes := make([]string, 0, len(byType))
+	for t, fields := range byType {
+		if len(fields) > 0 {
+			reqTypes = append(reqTypes, t)
+		}
+	}
+	sort.Strings(reqTypes)
+
+	var b strings.Builder
+	b.WriteString(genHeader)
+	b.WriteString("package cli\n\n")
+	b.WriteString("// declaredRequestFieldsBySDKType maps each generated SDK request struct name\n")
+	b.WriteString("// to the top-level wire field names declared by this CLI's OpenAPI schema.\n")
+	b.WriteString("// genBindBody refuses to send a partial request when a caller supplies a\n")
+	b.WriteString("// declared field that the linked SDK struct cannot carry.\n")
+	b.WriteString("var declaredRequestFieldsBySDKType = map[string]map[string]bool{\n")
+	for _, rt := range reqTypes {
+		wires := make([]string, 0, len(byType[rt]))
+		for w := range byType[rt] {
+			wires = append(wires, w)
+		}
+		sort.Strings(wires)
+		fmt.Fprintf(&b, "\t%q: {\n", rt)
+		for _, w := range wires {
+			fmt.Fprintf(&b, "\t\t%q: true,\n", w)
+		}
+		b.WriteString("\t},\n")
 	}
 	b.WriteString("}\n")
 	return b.String()
