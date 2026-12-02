@@ -116,7 +116,7 @@ Create a template
 - `--zoom` string — Zoom bot message template source.
 - `--zoom-app` string — Zoom app message template source.
 - `--zoom-app-war-room-enabled` bool — Whether Zoom app cards sent with this template carry the Create War Room button. Defaults to 'false'.
-- body-only (`--data`): incident_card_footers (object); incident_card_hidden_fields (object)
+- body-only (`--data`): incident_card_footers (any); incident_card_hidden_fields (object)
 - response: single object (`data` unwrapped to the top level) — fields: template_id (string); template_name (string)
 
 ### delete <template-id>
@@ -130,7 +130,7 @@ List available template functions
 ### get-preset
 Get the preset template for a channel
 - `--channel` string
-- response: single object (`data` unwrapped to the top level) — fields: account_id (integer); created_at (string); creator_id (integer); deleted_at (string); description (string); dingtalk (string); dingtalk_app (string); dingtalk_app_war_room_enabled (boolean); email (string); feishu (string); feishu_app (string); feishu_app_card_v2_preserve_blank_lines (boolean); feishu_app_card_v2_table_enabled (boolean); feishu_app_war_room_enabled (boolean); incident_card_closed_action_apps (array<string>); incident_card_footers (object); incident_card_hidden_fields (object); slack (string); slack_app (string); slack_app_war_room_enabled (boolean); sms (string); status (string); team_id (integer); teams_app (string); teams_app_war_room_enabled (boolean); telegram (string); template_id (string); template_name (string); updated_at (string); updated_by (integer); voice (string); wecom (string); wecom_app (string); wecom_markdown_v2_enabled (boolean); zoom (string); zoom_app (string); zoom_app_war_room_enabled (boolean)
+- response: single object (`data` unwrapped to the top level) — fields: account_id (integer); created_at (string); creator_id (integer); deleted_at (string); description (string); dingtalk (string); dingtalk_app (string); dingtalk_app_war_room_enabled (boolean); email (string); feishu (string); feishu_app (string); feishu_app_card_v2_preserve_blank_lines (boolean); feishu_app_card_v2_table_enabled (boolean); feishu_app_war_room_enabled (boolean); incident_card_closed_action_apps (array<string>); incident_card_footers (any); incident_card_hidden_fields (object); slack (string); slack_app (string); slack_app_war_room_enabled (boolean); sms (string); status (string); team_id (integer); teams_app (string); teams_app_war_room_enabled (boolean); telegram (string); template_id (string); template_name (string); updated_at (string); updated_by (integer); voice (string); wecom (string); wecom_app (string); wecom_markdown_v2_enabled (boolean); zoom (string); zoom_app (string); zoom_app_war_room_enabled (boolean)
 
 ### info <template-id>
 Get template detail
@@ -148,7 +148,7 @@ List templates
 - `--query` string — Case-insensitive regular expression matched against 'template_name'; an invalid expression is matched as literal text.
 - `--search-after-ctx` string
 - `--team-ids` intSlice — Return only templates of these team IDs (from 'POST /team/list'); '0' selects account-wide templates. Empty or omitted applies no team filter. See 'is_my_team' for how the two combine.
-- response: `{items: [...], has_next_page, total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: account_id (integer); created_at (string); creator_id (integer); deleted_at (string); description (string); dingtalk (string); dingtalk_app (string); dingtalk_app_war_room_enabled (boolean); email (string); feishu (string); feishu_app (string); feishu_app_card_v2_preserve_blank_lines (boolean); feishu_app_card_v2_table_enabled (boolean); feishu_app_war_room_enabled (boolean); incident_card_closed_action_apps (array<string>); incident_card_footers (object); incident_card_hidden_fields (object); slack (string); slack_app (string); slack_app_war_room_enabled (boolean); sms (string); status (string); team_id (integer); teams_app (string); teams_app_war_room_enabled (boolean); telegram (string); template_id (string); template_name (string); updated_at (string); updated_by (integer); voice (string); wecom (string); wecom_app (string); wecom_markdown_v2_enabled (boolean); zoom (string); zoom_app (string); zoom_app_war_room_enabled (boolean)
+- response: `{items: [...], has_next_page, total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: account_id (integer); created_at (string); creator_id (integer); deleted_at (string); description (string); dingtalk (string); dingtalk_app (string); dingtalk_app_war_room_enabled (boolean); email (string); feishu (string); feishu_app (string); feishu_app_card_v2_preserve_blank_lines (boolean); feishu_app_card_v2_table_enabled (boolean); feishu_app_war_room_enabled (boolean); incident_card_closed_action_apps (array<string>); incident_card_footers (any); incident_card_hidden_fields (object); slack (string); slack_app (string); slack_app_war_room_enabled (boolean); sms (string); status (string); team_id (integer); teams_app (string); teams_app_war_room_enabled (boolean); telegram (string); template_id (string); template_name (string); updated_at (string); updated_by (integer); voice (string); wecom (string); wecom_app (string); wecom_markdown_v2_enabled (boolean); zoom (string); zoom_app (string); zoom_app_war_room_enabled (boolean)
 
 ### preview
 Preview template
@@ -156,10 +156,10 @@ Preview template
 - `--feishu-app-card-v2-preserve-blank-lines` bool — Keep blank lines in the body of the Feishu app card v2 preview.
 - `--feishu-app-card-v2-table-enabled` bool — Render Markdown tables in 'feishu_app' content as native Feishu card tables, as the template setting of the same name does.
 - `--incident-id` string — Incident whose data is rendered (24-character hex ID from '/incident/list'); must exist in the account, otherwise 'InvalidParameter'. When omitted a mock incident is used.
-- `--preview-stage` string — Lifecycle stage used for the built-in mock incident preview; ignored when 'incident_id' is provided. Supported mock stages include 'triggered', 'acked', 'ai_comment', 'normal_comment', 'typed_comment', and 'closed'.
+- `--preview-stage` string — Lifecycle stage used for the built-in mock incident preview; ignored when 'incident_id' is provided. For mock previews, any other non-empty value returns 'InvalidParameter'. - 'triggered': incident just fired with no comments yet. - 'acked': incident acknowledged. - 'ai_comment': AI SRE posted an investigation comment. - 'normal_comment': a responder posted a regular comment after AI SRE. - 'typed_comment': a responder posted a custom-typed comment. - 'closed': incident closed. · enum: triggered | acked | ai_comment | normal_comment | typed_comment | closed
 - `--type` string (required) — Channel to preview; other values return 'InvalidParameter'. - 'email': email body (HTML template). - 'sms', 'voice': SMS text and voice call script. - 'push': mobile app push (fixed content; 'content' is ignored). - 'dingtalk', 'wecom', 'feishu', 'zoom', 'telegram', 'slack': robot (webhook) messages. - 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app', 'zoom_app': IM app cards. · enum: email | sms | voice | push | dingtalk | wecom | feishu | zoom | telegram | slack | feishu_app | dingtalk_app | wecom_app | slack_app | teams_app | zoom_app
 - `--wecom-markdown-v2-enabled` bool — Preview 'wecom' content as a 'markdown_v2' message, as the template setting of the same name does (size limit 4,096 bytes).
-- body-only (`--data`): incident_card_footers (object); incident_card_hidden_fields (object)
+- body-only (`--data`): incident_card_footers (any); incident_card_hidden_fields (object)
 - response: single object (`data` unwrapped to the top level) — fields: blocks (array<object>); card (object); content (string); message (string); notices (array<object>); size_bytes (integer); size_limit_bytes (integer); success (boolean)
 
 ### update <template-id>
@@ -192,7 +192,7 @@ Update a template
 - `--zoom` string — Zoom bot message template source. Omit to keep the current content; send an empty string to clear it.
 - `--zoom-app` string — Zoom app message template source. Omit to keep the current content; send an empty string to clear it.
 - `--zoom-app-war-room-enabled` bool — When set, show or hide the Create War Room button on Zoom app cards. Omit to keep the existing setting.
-- body-only (`--data`): incident_card_footers (object); incident_card_hidden_fields (object)
+- body-only (`--data`): incident_card_footers (any); incident_card_hidden_fields (object)
 
 ### validate
 Validate and preview a template
@@ -223,7 +223,7 @@ Pass `incident_card_footers` as a JSON object via `--data` (or `--data -`) on `c
 - **Per-channel object**:
   - `mode` (required): `latest` (default latest activity), `pinned_comment` (pin latest matching comment, falling back to latest activity until matched), or `hidden` (hide the footer activity line without affecting system banners, buttons, or chat replies).
   - `pin_ai_sre` (optional bool): when `mode` is `pinned_comment`, whether AI SRE comments can be pinned; send explicit `false` to exclude AI SRE comments.
-  - `pin_comment_type_ids` (optional string array, max 10): custom comment type ObjectIDs belonging to the account.
+  - `pin_comment_type_ids` (optional string array, max 10): non-zero 24-character hex custom comment type ObjectIDs belonging to the account.
   - `keep_latest_activity` (optional bool, default `false`): when `mode` is `pinned_comment`, also display one latest activity line below a divider (auto-deduplicated when identical to the pinned comment).
 - **`update` semantics**: omit `incident_card_footers` or pass `null` to leave it unchanged; pass `{}` to clear all channels; pass a non-empty object to replace the stored map as a whole.
 - **`preview` mock stages**: when `incident_id` is omitted, `--preview-stage` selects the built-in mock lifecycle stage (`triggered`, `acked`, `ai_comment`, `normal_comment`, `typed_comment`, `closed`).

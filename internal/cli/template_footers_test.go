@@ -5,11 +5,19 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/flashcatcloud/go-flashduty"
 )
+
+func requireIncidentCardFootersSDK(t *testing.T) {
+	t.Helper()
+	if _, ok := reflect.TypeFor[flashduty.TemplateUpdateRequest]().FieldByName("IncidentCardFooters"); !ok {
+		t.Fatalf("linked go-flashduty module lacks TemplateUpdateRequest.IncidentCardFooters; publish/tag go-flashduty feat/incident-card-footers and bump require in go.mod (or run locally with GOWORK including go-flashduty)")
+	}
+}
 
 func newRawBodyStub(t *testing.T, respData any) (lastPath, lastRawBody *string) {
 	t.Helper()
@@ -36,6 +44,7 @@ func newRawBodyStub(t *testing.T, respData any) (lastPath, lastRawBody *string) 
 }
 
 func TestCommandTemplateUpdateIncidentCardFootersWireFormat(t *testing.T) {
+	requireIncidentCardFootersSDK(t)
 	cases := []struct {
 		name     string
 		args     []string
@@ -101,6 +110,7 @@ func TestCommandTemplateUpdateIncidentCardFootersWireFormat(t *testing.T) {
 }
 
 func TestCommandTemplateCreateIncidentCardFootersWireFormat(t *testing.T) {
+	requireIncidentCardFootersSDK(t)
 	saveAndResetGlobals(t)
 	gotPath, gotBody := newRawBodyStub(t, map[string]any{
 		"template_id":   "6605a1b2c3d4e5f6a7b8c9d0",
@@ -128,6 +138,7 @@ func TestCommandTemplateCreateIncidentCardFootersWireFormat(t *testing.T) {
 }
 
 func TestCommandTemplatePreviewIncidentCardFootersAndStageWireFormat(t *testing.T) {
+	requireIncidentCardFootersSDK(t)
 	saveAndResetGlobals(t)
 	gotPath, gotBody := newRawBodyStub(t, map[string]any{
 		"success":          true,
