@@ -141,16 +141,17 @@ type service struct {
 }
 
 type specOp struct {
-	OpID     string
-	Method   string // Go SDK method name
-	HTTP     string
-	Path     string
-	Summary  string
-	Desc     string
-	Example  string        // compact request-body example JSON, "" if none
-	Fields   []specField   // flat top-level request fields (drives flag help)
-	ReqTree  []schemaField // full nested request body tree (for --data expansion)
-	RespTree []schemaField // 200 response `data` field tree (output shape)
+	OpID          string
+	Method        string // Go SDK method name
+	HTTP          string
+	Path          string
+	Summary       string
+	Desc          string
+	Example       string        // compact request-body example JSON, "" if none
+	Fields        []specField   // flat top-level request fields (drives flag help)
+	DeclaredPaths []string      // top-level + nested request field paths (with "*" for dynamic map keys)
+	ReqTree       []schemaField // full nested request body tree (for --data expansion)
+	RespTree      []schemaField // 200 response `data` field tree (output shape)
 	// RespArray is true when the 200 `data` payload is itself a bare top-level
 	// array (`type:array, items:$ref`) rather than an object or {items,total}
 	// envelope. RespTree then holds the ROW (array-element) fields, and help must
@@ -268,18 +269,19 @@ func collectServices(paths, schemas map[string]any, sdk map[string]map[string]me
 				}
 			}
 			svc.Ops = append(svc.Ops, specOp{
-				OpID:       opID,
-				Method:     method,
-				HTTP:       e.http,
-				Path:       e.path,
-				Summary:    str(e.op, "summary"),
-				Desc:       str(e.op, "description"),
-				Example:    walker.example(e.op),
-				Fields:     walker.fields(e.op),
-				ReqTree:    walker.requestTree(e.op),
-				RespTree:   respTree,
-				RespArray:  respArray,
-				Deprecated: opDeprecated,
+				OpID:          opID,
+				Method:        method,
+				HTTP:          e.http,
+				Path:          e.path,
+				Summary:       str(e.op, "summary"),
+				Desc:          str(e.op, "description"),
+				Example:       walker.example(e.op),
+				Fields:        walker.fields(e.op),
+				DeclaredPaths: walker.declaredRequestPaths(e.op),
+				ReqTree:       walker.requestTree(e.op),
+				RespTree:      respTree,
+				RespArray:     respArray,
+				Deprecated:    opDeprecated,
 			})
 		}
 		if len(svc.Ops) > 0 {
@@ -498,6 +500,89 @@ func (w *specWalker) fields(op map[string]any) []specField {
 	}
 	sort.Slice(fields, func(i, j int) bool { return fields[i].Wire < fields[j].Wire })
 	return fields
+}
+
+// declaredRequestPaths walks an operation's request schema (including $ref,
+// allOf, oneOf/anyOf, nested object properties, array items as "[]", and
+// schema-valued additionalProperties maps as wildcard "*") and returns every
+// declared wire field path. Used by genBindBody to fail closed before HTTP
+// whenever a declared top-level or nested field is missing from the linked SDK.
+func (w *specWalker) declaredRequestPaths(op map[string]any) []string {
+	out := map[string]bool{}
+	if rb := asMap(op["requestBody"]); rb != nil {
+		sch := asMap(asMap(asMap(rb["content"])["application/json"])["schema"])
+		w.collectDeclaredPaths(sch, "", map[string]bool{}, 0, out)
+	}
+	for _, raw := range asSlice(op["parameters"]) {
+		pm := asMap(raw)
+		if str(pm, "in") != "query" {
+			continue
+		}
+		if name := str(pm, "name"); name != "" {
+			out[name] = true
+		}
+	}
+	paths := make([]string, 0, len(out))
+	for p := range out {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	return paths
+}
+
+func (w *specWalker) collectDeclaredPaths(s map[string]any, prefix string, activeRefs map[string]bool, depth int, out map[string]bool) {
+	if s == nil || depth > 12 {
+		return
+	}
+	if boolOf(s["x-flashduty-raw-json"]) {
+		return
+	}
+	if ref := refName(s); ref != "" {
+		if activeRefs[ref] {
+			return
+		}
+		target := asMap(w.schemas[ref])
+		if target == nil {
+			return
+		}
+		activeRefs[ref] = true
+		defer delete(activeRefs, ref)
+		w.collectDeclaredPaths(target, prefix, activeRefs, depth+1, out)
+		return
+	}
+	for _, part := range asSlice(s["allOf"]) {
+		w.collectDeclaredPaths(asMap(part), prefix, activeRefs, depth+1, out)
+	}
+	for _, key := range []string{"oneOf", "anyOf"} {
+		for _, branch := range asSlice(s[key]) {
+			bs := asMap(branch)
+			if typeStr(bs) == "null" && len(bs) == 1 {
+				continue
+			}
+			w.collectDeclaredPaths(bs, prefix, activeRefs, depth+1, out)
+		}
+	}
+	if props := asMap(s["properties"]); len(props) > 0 {
+		for wire, raw := range props {
+			p := wire
+			if prefix != "" {
+				p = prefix + "." + wire
+			}
+			out[p] = true
+			w.collectDeclaredPaths(asMap(raw), p, activeRefs, depth+1, out)
+		}
+	}
+	if ap := asMap(s["additionalProperties"]); ap != nil && prefix != "" {
+		// Dynamic map keys (e.g. incident_card_footers.<channel>.* or i18n.<locale>.*):
+		// recurse under wildcard "*" so declared child fields fail closed without
+		// falsely declaring arbitrary unknown map keys themselves.
+		w.collectDeclaredPaths(ap, prefix+".*", activeRefs, depth+1, out)
+	}
+	if typeStr(s) == "array" && prefix != "" {
+		if items := asMap(s["items"]); items != nil {
+			w.collectDeclaredPaths(items, prefix+"[]", activeRefs, depth+1, out)
+		}
+	}
 }
 
 func (w *specWalker) example(op map[string]any) string {
@@ -1556,9 +1641,10 @@ func emitListDefaults(services []service) string {
 }
 
 // emitRequestFields emits a map from SDK request struct type name to the set of
-// top-level wire field names declared by this CLI's OpenAPI schema. genBindBody
-// uses it to fail closed instead of silently dropping an advertised field when
-// built against an older go-flashduty SDK.
+// declared wire field path patterns (top-level and nested, using "[]" for array
+// items and "*" for dynamic map keys) declared by this CLI's OpenAPI schema.
+// genBindBody uses it to fail closed instead of silently dropping an advertised
+// top-level or nested field when built against an older go-flashduty SDK.
 func emitRequestFields(services []service, sdk map[string]map[string]methodInfo) string {
 	byType := map[string]map[string]bool{}
 	for _, s := range services {
@@ -1572,9 +1658,9 @@ func emitRequestFields(services []service, sdk map[string]map[string]methodInfo)
 				fields = map[string]bool{}
 				byType[mi.ReqType] = fields
 			}
-			for _, f := range o.Fields {
-				if f.Wire != "" {
-					fields[f.Wire] = true
+			for _, p := range o.DeclaredPaths {
+				if p != "" {
+					fields[p] = true
 				}
 			}
 		}
@@ -1592,9 +1678,10 @@ func emitRequestFields(services []service, sdk map[string]map[string]methodInfo)
 	b.WriteString(genHeader)
 	b.WriteString("package cli\n\n")
 	b.WriteString("// declaredRequestFieldsBySDKType maps each generated SDK request struct name\n")
-	b.WriteString("// to the top-level wire field names declared by this CLI's OpenAPI schema.\n")
+	b.WriteString("// to the top-level and nested wire field path patterns (\"[]\" for array items,\n")
+	b.WriteString("// \"*\" for dynamic map keys) declared by this CLI's OpenAPI schema.\n")
 	b.WriteString("// genBindBody refuses to send a partial request when a caller supplies a\n")
-	b.WriteString("// declared field that the linked SDK struct cannot carry.\n")
+	b.WriteString("// declared field or child that the linked SDK struct cannot carry.\n")
 	b.WriteString("var declaredRequestFieldsBySDKType = map[string]map[string]bool{\n")
 	for _, rt := range reqTypes {
 		wires := make([]string, 0, len(byType[rt]))

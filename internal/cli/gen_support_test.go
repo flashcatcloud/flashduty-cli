@@ -111,6 +111,76 @@ func TestGenBindBodyFailsWhenDeclaredFieldMissingOnSDKStruct(t *testing.T) {
 	}
 }
 
+func TestGenBindBodyFailsOnMissingDeclaredNestedChildAndWarnsOnUnknownChild(t *testing.T) {
+	// Simulates a mismatched SDK that knows incident_card_footers and mode/pin_ai_sre,
+	// but lacks keep_latest_activity on IncidentCardFooterConfig.
+	type partialFooterConfig struct {
+		Mode     string `json:"mode"`
+		PinAISre *bool  `json:"pin_ai_sre,omitempty"`
+	}
+	req := new(struct {
+		TemplateID          string                         `json:"template_id"`
+		TemplateName        string                         `json:"template_name"`
+		IncidentCardFooters map[string]partialFooterConfig `json:"incident_card_footers,omitzero"`
+	})
+
+	declared := declaredRequestFieldsBySDKType["TemplateUpdateRequest"]
+	for _, wantPath := range []string{
+		"incident_card_footers",
+		"incident_card_footers.*.mode",
+		"incident_card_footers.*.pin_ai_sre",
+		"incident_card_footers.*.pin_comment_type_ids",
+		"incident_card_footers.*.keep_latest_activity",
+	} {
+		if !declared[wantPath] {
+			t.Fatalf("declaredRequestFieldsBySDKType[TemplateUpdateRequest] missing %q", wantPath)
+		}
+	}
+
+	// 1. Dropped nested declared child -> hard error before HTTP, no warning.
+	var warn bytes.Buffer
+	err := genBindBodyWithDeclared(&warn, map[string]any{
+		"template_id":   "6605a1b2c3d4e5f6a7b8c9d0",
+		"template_name": "Prod",
+		"incident_card_footers": map[string]any{
+			"slack_app": map[string]any{
+				"mode":                 "pinned_comment",
+				"pin_ai_sre":           false,
+				"keep_latest_activity": true,
+			},
+		},
+	}, req, declared)
+	if err == nil {
+		t.Fatal("expected error when declared nested child incident_card_footers.slack_app.keep_latest_activity is absent from SDK struct")
+	}
+	if !strings.Contains(err.Error(), "incident_card_footers.slack_app.keep_latest_activity") || !strings.Contains(err.Error(), "refusing to send a partial request") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if warn.Len() != 0 {
+		t.Fatalf("expected hard error instead of warning; got stderr %q", warn.String())
+	}
+
+	// 2. Unknown extra child -> warning only, binding succeeds.
+	warn.Reset()
+	err = genBindBodyWithDeclared(&warn, map[string]any{
+		"template_id":   "6605a1b2c3d4e5f6a7b8c9d0",
+		"template_name": "Prod",
+		"incident_card_footers": map[string]any{
+			"slack_app": map[string]any{
+				"mode":          "pinned_comment",
+				"unknown_extra": true,
+			},
+		},
+	}, req, declared)
+	if err != nil {
+		t.Fatalf("unexpected error for unknown extra child: %v", err)
+	}
+	wantWarn := "warning: --data fields not sent, unknown to this CLI version: incident_card_footers.slack_app.unknown_extra\n"
+	if warn.String() != wantWarn {
+		t.Fatalf("warning = %q, want %q", warn.String(), wantWarn)
+	}
+}
+
 // oversizedInsightRows returns n insight-incident rows whose fat description
 // fields push a page of 40 well past 16 KiB, plus the incident IDs in row
 // order so a test can tell emitted rows from dropped ones.

@@ -181,3 +181,29 @@ func TestCommandTemplatePreviewIncidentCardFootersAndStageWireFormat(t *testing.
 		t.Errorf("preview output missing footer elements:\n%s", stdoutText)
 	}
 }
+
+func TestCommandTemplateUpdateUnknownExtraFooterChildWarnsOnly(t *testing.T) {
+	requireIncidentCardFootersSDK(t)
+	saveAndResetGlobals(t)
+	gotPath, gotBody := newRawBodyStub(t, map[string]any{})
+
+	_, stderrText, err := execCommandSplit(
+		"template", "update", "6605a1b2c3d4e5f6a7b8c9d0",
+		"--template-name", "Prod",
+		"--data", `{"incident_card_footers":{"slack_app":{"mode":"pinned_comment","unknown_extra":true}}}`,
+	)
+	if err != nil {
+		t.Fatalf("unexpected error for unknown extra nested child: %v (stderr=%q)", err, stderrText)
+	}
+	wantWarn := "warning: --data fields not sent, unknown to this CLI version: incident_card_footers.slack_app.unknown_extra\n"
+	if stderrText != wantWarn {
+		t.Errorf("stderr = %q, want %q", stderrText, wantWarn)
+	}
+	if *gotPath != "/template/update" {
+		t.Errorf("path = %q, want /template/update", *gotPath)
+	}
+	want := `{"incident_card_footers":{"slack_app":{"mode":"pinned_comment"}},"template_id":"6605a1b2c3d4e5f6a7b8c9d0","template_name":"Prod"}`
+	if *gotBody != want {
+		t.Errorf("wire JSON = %s\nwant      = %s", *gotBody, want)
+	}
+}

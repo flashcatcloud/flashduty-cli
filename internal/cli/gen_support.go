@@ -310,11 +310,71 @@ func unsupportedDeclaredFields(dropped []string, declared map[string]bool) []str
 	}
 	var out []string
 	for _, field := range dropped {
-		if declared[field] {
+		if matchesDeclaredFieldPath(field, declared) {
 			out = append(out, field)
 		}
 	}
 	return out
+}
+
+func matchesDeclaredFieldPath(dropped string, declared map[string]bool) bool {
+	if declared[dropped] {
+		return true
+	}
+	droppedSegs := strings.Split(dropped, ".")
+	for pattern := range declared {
+		if !strings.Contains(pattern, "*") {
+			continue
+		}
+		if matchFieldPathSegments(strings.Split(pattern, "."), droppedSegs) {
+			return true
+		}
+	}
+	return false
+}
+
+// matchFieldPathSegments matches a declared field path pattern against a path
+// returned by unboundFields. Wildcard "*" matches one or more dot-separated
+// map-key segments (without crossing array brackets "[]"); "*[]" matches a map
+// key whose value is an array element.
+func matchFieldPathSegments(pattern, actual []string) bool {
+	if len(pattern) == 0 {
+		return len(actual) == 0
+	}
+	switch pattern[0] {
+	case "*":
+		for take := 1; take <= len(actual); take++ {
+			if actual[take-1] == "" || strings.Contains(actual[take-1], "[]") {
+				break
+			}
+			if matchFieldPathSegments(pattern[1:], actual[take:]) {
+				return true
+			}
+		}
+		return false
+	case "*[]":
+		for take := 1; take <= len(actual); take++ {
+			seg := actual[take-1]
+			if seg == "" {
+				break
+			}
+			if strings.HasSuffix(seg, "[]") {
+				if matchFieldPathSegments(pattern[1:], actual[take:]) {
+					return true
+				}
+				break
+			}
+			if strings.Contains(seg, "[]") {
+				break
+			}
+		}
+		return false
+	default:
+		if len(actual) == 0 || pattern[0] != actual[0] {
+			return false
+		}
+		return matchFieldPathSegments(pattern[1:], actual[1:])
+	}
 }
 
 var jsonUnmarshalerType = reflect.TypeFor[json.Unmarshaler]()
