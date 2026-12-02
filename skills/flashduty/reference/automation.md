@@ -100,21 +100,25 @@ flashduty automation create \
   --name "War room responder" \
   --war-room-trigger \
   --war-room-channel-ids 3521074710131,3521074710132 \
-  --war-room-severities Critical,Warning \
+  --war-room-filters '[[{"key":"severity","oper":"IN","vals":["Critical","Warning"]}]]' \
   --prompt "Triage the incident inside the war room" \
   --output-format toon
 ```
 
-When an AI SRE war room (IM group chat) is created for a matching incident in
-one of the watched channels and with a watched severity, the agent runs inside
-that group chat; runs have `trigger_kind=war_room_created`. `--war-room-trigger`
-requires both `--war-room-channel-ids` and `--war-room-severities` (at least one
-value each). A war-room-only rule needs no schedule flags: the CLI sends a
-placeholder cron and disables the schedule trigger, same as an HTTP POST-only
-rule. Afterwards, toggle the trigger with `update <rule-id>
---enable-war-room-trigger` / `--disable-war-room-trigger` and replace its
-filters with `--war-room-channel-ids` / `--war-room-severities`; creating the
-trigger through update requires both filter lists.
+When an AI SRE war room (IM group chat) is created for an incident in one of
+the watched channels that matches `--war-room-filters`, the agent runs inside
+that group chat; runs have `trigger_kind=war_room_created`. `--war-room-filters`
+is a JSON array of condition groups: groups are ORed, conditions in a group are
+ANDed, and each condition is `{"key","oper","vals"}` with key `title`,
+`description`, `severity` (`Critical`, `Warning`, `Info`) or `labels.<name>` and
+oper `IN` or `NOTIN`. Omit it to match every incident in the channels.
+`--war-room-trigger` requires `--war-room-channel-ids`. A war-room-only rule
+needs no schedule flags: the CLI sends a placeholder cron and disables the
+schedule trigger, same as an HTTP POST-only rule. Afterwards, toggle the trigger
+with `update <rule-id> --enable-war-room-trigger` / `--disable-war-room-trigger`,
+replace its channels with `--war-room-channel-ids`, and replace its conditions
+with `--war-room-filters` (`[]` clears them); creating the trigger through
+update requires `--war-room-channel-ids`.
 
 ## Hot flow - exact cron
 
@@ -168,10 +172,10 @@ Create an Automation
 - `--team-id` int64
 - `--timezone` string
 - `--war-room-channel-ids` int64Slice
-- `--war-room-severities` stringSlice
+- `--war-room-filters` string
 - `--war-room-trigger` bool
 - `--weekday` string
-- response: single object (`data` unwrapped to the top level) — fields: account_id (integer); can_edit (boolean); created_at (string); cron_expr (string); enabled (boolean); environment_id (string); environment_kind (string); execution_location (object); execution_place (string); http_post_token (string); http_post_trigger_enabled (boolean); http_post_trigger_id (string); http_post_trigger_url (string); last_run (object); name (string); oncall_incident_channel_ids (array<integer>); oncall_incident_merge_similar (boolean); oncall_incident_severities (array<string>); oncall_incident_trigger_enabled (boolean); oncall_incident_trigger_id (string); owner_id (integer); prompt (string); rule_id (string); run_scope (string); schedule_next_fire_at_ms (string); schedule_trigger_enabled (boolean); schedule_trigger_id (string); team_id (integer); timezone (string); updated_at (string); war_room_channel_ids (array<integer>); war_room_severities (array<string>); war_room_trigger_enabled (boolean); war_room_trigger_id (string)
+- response: single object (`data` unwrapped to the top level) — fields: account_id (integer); can_edit (boolean); created_at (string); cron_expr (string); enabled (boolean); environment_id (string); environment_kind (string); execution_location (object); execution_place (string); http_post_token (string); http_post_trigger_enabled (boolean); http_post_trigger_id (string); http_post_trigger_url (string); last_run (object); name (string); oncall_incident_channel_ids (array<integer>); oncall_incident_filters (array<array<object>>); oncall_incident_merge_similar (boolean); oncall_incident_trigger_enabled (boolean); oncall_incident_trigger_id (string); owner_id (integer); prompt (string); rule_id (string); run_scope (string); schedule_next_fire_at_ms (string); schedule_trigger_enabled (boolean); schedule_trigger_id (string); team_id (integer); timezone (string); updated_at (string); war_room_channel_ids (array<integer>); war_room_filters (array<array<object>>); war_room_trigger_enabled (boolean); war_room_trigger_id (string)
 
 ### delete <rule_id>
 Delete an Automation
@@ -232,7 +236,7 @@ Update an Automation
 - `--schedule` string
 - `--timezone` string
 - `--war-room-channel-ids` int64Slice
-- `--war-room-severities` stringSlice
+- `--war-room-filters` string
 - `--weekday` string
 - response: same shape as `create` above
 
