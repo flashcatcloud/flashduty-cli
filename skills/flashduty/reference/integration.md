@@ -56,9 +56,10 @@ Create public integration
 - `--is-test` bool — Run the plugin test during creation; false when omitted. Inspect the returned 'test.success' for the test outcome.
 - `--name` string — Integration name, 2–49 characters when nonempty; defaults to the integration type name when omitted or empty. (2-49 chars)
 - `--plugin-type` string (required) — Integration type. Must be one listed by 'POST /integration/type/list' with 'supports_api_create: true'.
+- `--push-url-file` string
 - `--team-id` int64 — Owning team ID; omit or use '0' for no team. A nonzero ID must belong to the current account. (min 0)
 - body-only (`--data`): settings (object)
-- response: single object (`data` unwrapped to the top level) — fields: integration_id (integer); integration_key (string); test (object)
+- response: single object (`data` unwrapped to the top level) — fields: detail_url (string); integration_id (integer); integration_key (string); push_url (string); test (object)
 
 ### delete <integration-id>
 Delete public integration
@@ -75,7 +76,8 @@ Enable public integration
 ### info <integration-id>
 Get public integration detail
 - `<integration-id>` (positional, required) int64 — ID of a public integration, returned by 'POST /integration/list'. An unknown ID or a channel-owned integration returns 'ResourceNotFound'. (min 1)
-- response: single object (`data` unwrapped to the top level) — fields: category (string); created_at (string); creator_id (integer); description (string); editable (boolean); integration_id (integer); integration_key (string); last_source_time (string); last_time (string); name (string); no_editable (boolean); plugin_id (integer); plugin_type (string); plugin_type_name (string); ref_id (string); settings (object); status (string); team_id (integer); test (object); updated_at (string); updated_by (integer)
+- `--push-url-file` string
+- response: single object (`data` unwrapped to the top level) — fields: category (string); created_at (string); creator_id (integer); description (string); detail_url (string); editable (boolean); integration_id (integer); integration_key (string); last_source_time (string); last_time (string); name (string); no_editable (boolean); plugin_id (integer); plugin_type (string); plugin_type_name (string); push_url (string); ref_id (string); settings (object); status (string); team_id (integer); test (object); updated_at (string); updated_by (integer)
 
 ### key-rotate <integration-id>
 Rotate public integration key
@@ -97,7 +99,7 @@ List public integrations
 - `--status` string — Comma-separated status filter: 'enabled' (accepting events) and/or 'disabled' (paused).
 - `--team-ids` intSlice — Filter by team IDs. With 'is_my_team', the values narrow that set further.
 - `--type` string — Deprecated alias of 'plugin_type' (comma-separated type keys such as 'prometheus.alert', 'zabbix.alert'). Ignored when 'plugin_type' is also set.
-- response: `{items: [...], limit, p, total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: account_id (integer); category (string); created_at (string); creator_id (integer); data_source_id (integer); description (string); editable (boolean); exclusive_data_source_id (integer); integration_id (integer); integration_key (string); last_source_time (string); last_time (string); name (string); no_editable (boolean); plugin_id (integer); plugin_type (string); plugin_type_name (string); ref_id (string); settings (object); status (string); team_id (integer); updated_at (string); updated_by (integer)
+- response: `{items: [...], limit, p, total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: account_id (integer); category (string); created_at (string); creator_id (integer); data_source_id (integer); description (string); detail_url (string); editable (boolean); exclusive_data_source_id (integer); integration_id (integer); integration_key (string); last_source_time (string); last_time (string); name (string); no_editable (boolean); plugin_id (integer); plugin_type (string); plugin_type_name (string); push_url (string); ref_id (string); settings (object); status (string); team_id (integer); updated_at (string); updated_by (integer)
 
 ### type-list
 List integration types
@@ -115,6 +117,7 @@ Update public integration
 - `<integration-id>` (positional, required) int64 — ID of a public integration, returned by 'POST /integration/list'. An unknown ID or a channel-owned integration returns 'ResourceNotFound'. (min 1)
 - `--is-test` bool — Run the plugin test when submitting 'settings'; no test is performed for a metadata-only update.
 - `--name` string — New name, 2–49 characters. (2-49 chars)
+- `--push-url-file` string
 - `--team-id` int64 — New owning team ID; '0' clears the team assignment. (min 0)
 - body-only (`--data`): settings (object)
 - response: same shape as `info <integration-id>` above
@@ -151,8 +154,9 @@ Create dedicated integration
 - `--integration-key` string — Optional supplied integration key. A non-empty value must have 35 characters, match the account suffix, and be unique. (≤35 chars)
 - `--name` string — Integration name, 2–49 characters when supplied; omitted or empty uses the integration type default. (≤49 chars)
 - `--plugin-type` string (required) — Enabled alert integration type identifier, such as 'standard.alert'.
+- `--push-url-file` string
 - body-only (`--data`): settings (object)
-- response: single object (`data` unwrapped to the top level) — fields: integration_id (integer); integration_key (string)
+- response: single object (`data` unwrapped to the top level) — fields: detail_url (string); integration_id (integer); integration_key (string); push_url (string)
 
 ### integration-delete <integration-id>
 Delete dedicated integration
@@ -169,7 +173,8 @@ Enable dedicated integration
 ### integration-info <integration-id>
 Get dedicated integration detail
 - `<integration-id>` (positional, required) int64 — Dedicated integration ID returned by create, list, or info. Public integration IDs are not accepted. (min 1)
-- response: single object (`data` unwrapped to the top level) — fields: category (string); channel_id (integer); created_at (string); description (string); exclusive_data_source_id (integer); integration_id (integer); integration_key (string); last_source_time (string); last_time (string); name (string); plugin_id (integer); plugin_type (string); plugin_type_name (string); settings (object); status (string); updated_at (string)
+- `--push-url-file` string
+- response: single object (`data` unwrapped to the top level) — fields: category (string); channel_id (integer); created_at (string); description (string); detail_url (string); exclusive_data_source_id (integer); integration_id (integer); integration_key (string); last_source_time (string); last_time (string); name (string); plugin_id (integer); plugin_type (string); plugin_type_name (string); push_url (string); settings (object); status (string); updated_at (string)
 
 ### integration-key-rotate <integration-id>
 Rotate dedicated integration key
@@ -185,13 +190,14 @@ List dedicated integrations
 - `--plugin-type` string — Filter by one integration type.
 - `--search-after-ctx` string
 - `--status` string — Filter by 'enabled' integrations that accept alerts or 'disabled' integrations that pause ingestion. · enum: enabled | disabled
-- response: `{items: [...], limit, p, total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: category (string); channel_id (integer); created_at (string); description (string); exclusive_data_source_id (integer); integration_id (integer); integration_key (string); last_source_time (string); last_time (string); name (string); plugin_id (integer); plugin_type (string); plugin_type_name (string); settings (object); status (string); updated_at (string)
+- response: `{items: [...], limit, p, total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: category (string); channel_id (integer); created_at (string); description (string); detail_url (string); exclusive_data_source_id (integer); integration_id (integer); integration_key (string); last_source_time (string); last_time (string); name (string); plugin_id (integer); plugin_type (string); plugin_type_name (string); push_url (string); settings (object); status (string); updated_at (string)
 
 ### integration-update <integration-id>
 Update dedicated integration
 - `--description` string — New description, at most 499 characters; empty clears it, omitted or null keeps it. (≤499 chars)
 - `<integration-id>` (positional, required) int64 — Dedicated integration ID returned by create, list, or info. Public integration IDs are not accepted. (min 1)
 - `--name` string — New name, 2–49 characters; omitted or null keeps the stored name. (2-49 chars)
+- `--push-url-file` string
 - body-only (`--data`): settings (object)
 - response: same shape as `integration-info <integration-id>` above
 
