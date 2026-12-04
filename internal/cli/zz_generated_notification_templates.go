@@ -39,6 +39,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - feishu_app_card_v2_table_enabled (boolean) (required) — Whether Markdown tables in the 'feishu_app' content are rendered as native Feishu card tables.
   - feishu_app_war_room_enabled (boolean) (required) — Whether Feishu app cards show the Create War Room button. Hidden when the incident has no responders.
   - incident_card_closed_action_apps (array<string>) (required) — IM apps whose cards for closed incidents keep the custom action buttons (open incidents always show them). Values: 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app'. Empty or 'null' hides the buttons on closed-incident cards in every app. [feishu_app, dingtalk_app, wecom_app, slack_app, teams_app]
+  - incident_card_footers (any) — Incident card footer configuration per IM app type ('feishu_app', 'dingtalk_app', 'slack_app', 'teams_app', 'zoom_app'); omitted or empty when none are configured.
   - incident_card_hidden_fields (object) (required) — Incident card fields hidden per IM app type; an empty object when none are configured.
   - slack (string) (required) — Slack robot message template source.
   - slack_app (string) (required) — Slack app message template source.
@@ -47,6 +48,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - status (string) (required) — Template status. - 'enabled': usable by escalation rules. - 'disabled': not used for new notifications; cannot be set through this API. - 'deleted': soft-deleted by '/template/delete'; excluded from '/template/list' but still returned by '/template/info'. [enabled, disabled, deleted]
   - team_id (integer) (required) — ID of the team this template is scoped to, or 0 for account-wide.
   - teams_app (string) (required) — Microsoft Teams app message template source.
+  - teams_app_war_room_enabled (boolean) (required) — Whether Microsoft Teams app cards show the Create War Room button. Hidden for closed incidents and when the incident has no responders.
   - telegram (string) (required) — Telegram bot message template source.
   - template_id (string) (required) — Template ID (24-character hex). The built-in preset template always has the ID '6321aad26c12104586a88916'.
   - template_name (string) (required) — Unique template name within the account.
@@ -57,6 +59,8 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - wecom_app (string) (required) — WeCom app message template source.
   - wecom_markdown_v2_enabled (boolean) (required) — Whether WeCom robot notifications use the 'markdown_v2' message format.
   - zoom (string) (required) — Zoom bot message template source.
+  - zoom_app (string) (required) — Zoom app message template source.
+  - zoom_app_war_room_enabled (boolean) (required) — Whether Zoom app cards show the Create War Room button. Hidden for closed incidents and when the incident has no responders.
 `,
 		Args:    requireBodyFieldOrExactArg("template_id", "template-id"),
 		Example: `  flashduty template info --data '{"template_id":"6605a1b2c3d4e5f6a7b8c9d0"}'`,
@@ -140,6 +144,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - feishu_app_card_v2_table_enabled (boolean) (required) — Whether Markdown tables in the 'feishu_app' content are rendered as native Feishu card tables.
     - feishu_app_war_room_enabled (boolean) (required) — Whether Feishu app cards show the Create War Room button. Hidden when the incident has no responders.
     - incident_card_closed_action_apps (array<string>) (required) — IM apps whose cards for closed incidents keep the custom action buttons (open incidents always show them). Values: 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app'. Empty or 'null' hides the buttons on closed-incident cards in every app. [feishu_app, dingtalk_app, wecom_app, slack_app, teams_app]
+    - incident_card_footers (any) — Incident card footer configuration per IM app type ('feishu_app', 'dingtalk_app', 'slack_app', 'teams_app', 'zoom_app'); omitted or empty when none are configured.
     - incident_card_hidden_fields (object) (required) — Incident card fields hidden per IM app type; an empty object when none are configured.
     - slack (string) (required) — Slack robot message template source.
     - slack_app (string) (required) — Slack app message template source.
@@ -148,6 +153,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - status (string) (required) — Template status. - 'enabled': usable by escalation rules. - 'disabled': not used for new notifications; cannot be set through this API. - 'deleted': soft-deleted by '/template/delete'; excluded from '/template/list' but still returned by '/template/info'. [enabled, disabled, deleted]
     - team_id (integer) (required) — ID of the team this template is scoped to, or 0 for account-wide.
     - teams_app (string) (required) — Microsoft Teams app message template source.
+    - teams_app_war_room_enabled (boolean) (required) — Whether Microsoft Teams app cards show the Create War Room button. Hidden for closed incidents and when the incident has no responders.
     - telegram (string) (required) — Telegram bot message template source.
     - template_id (string) (required) — Template ID (24-character hex). The built-in preset template always has the ID '6321aad26c12104586a88916'.
     - template_name (string) (required) — Unique template name within the account.
@@ -158,6 +164,8 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - wecom_app (string) (required) — WeCom app message template source.
     - wecom_markdown_v2_enabled (boolean) (required) — Whether WeCom robot notifications use the 'markdown_v2' message format.
     - zoom (string) (required) — Zoom bot message template source.
+    - zoom_app (string) (required) — Zoom app message template source.
+    - zoom_app_war_room_enabled (boolean) (required) — Whether Zoom app cards show the Create War Room button. Hidden for closed incidents and when the incident has no responders.
   - total (integer) (required) — Total number of templates matching the filter, across all pages (including the built-in preset template).
 `,
 		Example: `  flashduty template list --data '{"asc":false,"is_my_team":false,"limit":20,"orderby":"updated_at","p":1}'`,
@@ -227,6 +235,7 @@ func genNotificationTemplatesReadPreviewCmd() *cobra.Command {
 	var fFeishuAppCardV2PreserveBlankLines bool
 	var fFeishuAppCardV2TableEnabled bool
 	var fIncidentID string
+	var fPreviewStage string
 	var fType string
 	var fWecomMarkdownV2Enabled bool
 	cmd := &cobra.Command{
@@ -242,9 +251,11 @@ Request fields:
   --content string — Template source to render for the channel 'type'. Empty or omitted previews the channel's built-in preset content. Ignored for 'push'.
   --feishu-app-card-v2-preserve-blank-lines bool — Keep blank lines in the body of the Feishu app card v2 preview.
   --feishu-app-card-v2-table-enabled bool — Render Markdown tables in 'feishu_app' content as native Feishu card tables, as the template setting of the same name does.
-  --incident-id string — Incident whose data is rendered (24-character hex ID from '/incident/list'); must exist in the account, otherwise 'InvalidParameter'. When omitted a mock incident is used.
-  --type string (required) — Channel to preview; other values return 'InvalidParameter'. - 'email': email body (HTML template). - 'sms', 'voice': SMS text and voice call script. - 'push': mobile app push (fixed content; 'content' is ignored). - 'dingtalk', 'wecom', 'feishu', 'zoom', 'telegram', 'slack': robot (webhook) messages. - 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app': IM app cards. [email, sms, voice, push, dingtalk, wecom, feishu, zoom, telegram, slack, feishu_app, dingtalk_app, wecom_app, slack_app, teams_app]
+  --incident-id string — Incident whose data is rendered (non-zero 24-character hex ID from '/incident/list'); must exist in the account, otherwise 'InvalidParameter'. When omitted or empty ('""'), a mock incident is used.
+  --preview-stage string — Lifecycle stage used for the built-in mock incident preview; ignored when 'incident_id' is non-empty (any string is accepted and ignored for real incidents). When 'incident_id' is omitted or empty, pass '""' or one of the six mock stages (any other non-empty value returns 'InvalidParameter'): - 'triggered': incident just fired with no comments yet. - 'acked': incident acknowledged. - 'ai_comment': AI SRE posted an investigation comment. - 'normal_comment': a responder posted a regular comment after AI SRE. - 'typed_comment': a responder posted a custom-typed comment. - 'closed': incident closed.
+  --type string (required) — Channel to preview; other values return 'InvalidParameter'. - 'email': email body (HTML template). - 'sms', 'voice': SMS text and voice call script. - 'push': mobile app push (fixed content; 'content' is ignored). - 'dingtalk', 'wecom', 'feishu', 'zoom', 'telegram', 'slack': robot (webhook) messages. - 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app', 'zoom_app': IM app cards. [email, sms, voice, push, dingtalk, wecom, feishu, zoom, telegram, slack, feishu_app, dingtalk_app, wecom_app, slack_app, teams_app, zoom_app]
   --wecom-markdown-v2-enabled bool — Preview 'wecom' content as a 'markdown_v2' message, as the template setting of the same name does (size limit 4,096 bytes).
+  incident_card_footers (any, via --data) — Incident card footer configuration per IM app type ('feishu_app', 'dingtalk_app', 'slack_app', 'teams_app', 'zoom_app'; 'wecom_app' is not supported) when previewing.
   incident_card_hidden_fields (object, via --data) — Incident card fields to hide per IM app when previewing.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
@@ -255,13 +266,14 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - page_size (integer) — Rows shown per page in a native table; omitted when not set.
     - rows (array<array<string>>) — Cell values of a 'table' block, one array per row.
     - type (string) (required) — Block kind: 'markdown' (text in 'content') or 'table' (a table in 'columns'/'rows'). [markdown, table]
-  - card (object) — Message frame around the rendered template, in the account language. Returned for 'email', 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app' and 'teams_app'; omitted otherwise.
+  - card (object) — Message frame around the rendered template, in the account language. Returned for 'email', 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app', and 'zoom_app'; omitted otherwise.
     - elements (array<object>) (required) — Card elements in display order.
       - actions (array<object>) — Buttons of an 'actions' element; omitted for other kinds.
         - style (string) — Button style: 'primary' (highlighted), 'danger' (destructive), 'select' (a drop-down menu). Omitted for a plain button. [primary, danger, select]
         - text (string) (required) — Button label.
-      - content (string) — Markdown text of a 'markdown' element; omitted for other kinds.
-      - type (string) (required) — Element kind. - 'template': where the rendered template ('content') appears. - 'markdown': fixed text in the channel's Markdown, in 'content'. - 'divider': a horizontal rule. - 'actions': a row of buttons, in 'actions'. [template, markdown, divider, actions]
+      - content (string) — Markdown text of a 'markdown', 'footer_pinned', or 'footer_note' element; omitted for other kinds.
+      - label (string) — Optional label of a 'footer_pinned' element; omitted for other kinds.
+      - type (string) (required) — Element kind. - 'template': where the rendered template ('content') appears. - 'markdown': fixed text in the channel's Markdown, in 'content'. - 'divider': a horizontal rule. - 'actions': a row of buttons, in 'actions'. - 'footer_pinned': pinned comment block in the card footer, with 'content' and optional 'label'. - 'footer_note': secondary latest-activity note in the card footer, in 'content'. [template, markdown, divider, actions, footer_pinned, footer_note]
     - title (string) (required) — Email subject or card title.
   - content (string) (required) — Rendered template output; an empty string when 'success' is 'false'.
   - message (string) (required) — Why rendering failed, in the caller's language; an empty string when 'success' is 'true'.
@@ -287,6 +299,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					}
 					if cmd.Flags().Changed("incident-id") {
 						body["incident_id"] = fIncidentID
+					}
+					if cmd.Flags().Changed("preview-stage") {
+						body["preview_stage"] = fPreviewStage
 					}
 					if cmd.Flags().Changed("type") {
 						body["type"] = fType
@@ -314,8 +329,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fContent, "content", "", "Template source to render for the channel 'type'. Empty or omitted previews the channel's built-in preset content. Ignored for 'push'.")
 	cmd.Flags().BoolVar(&fFeishuAppCardV2PreserveBlankLines, "feishu-app-card-v2-preserve-blank-lines", false, "Keep blank lines in the body of the Feishu app card v2 preview.")
 	cmd.Flags().BoolVar(&fFeishuAppCardV2TableEnabled, "feishu-app-card-v2-table-enabled", false, "Render Markdown tables in 'feishu_app' content as native Feishu card tables, as the template setting of the same name does.")
-	cmd.Flags().StringVar(&fIncidentID, "incident-id", "", "Incident whose data is rendered (24-character hex ID from '/incident/list'); must exist in the account, otherwise 'InvalidParameter'. When omitted a mock incident is used.")
-	cmd.Flags().StringVar(&fType, "type", "", "Channel to preview; other values return 'InvalidParameter'. - 'email': email body (HTML template). - 'sms', 'voice': SMS text and voice call script. - 'push': mobile app push (fixed content; 'content' is ignored). - 'dingtalk', 'wecom', 'feishu', 'zoom', 'telegram', 'slack': robot (webhook) messages. - 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app': IM app cards. (required) [email, sms, voice, push, dingtalk, wecom, feishu, zoom, telegram, slack, feishu_app, dingtalk_app, wecom_app, slack_app, teams_app]")
+	cmd.Flags().StringVar(&fIncidentID, "incident-id", "", "Incident whose data is rendered (non-zero 24-character hex ID from '/incident/list'); must exist in the account, otherwise 'InvalidParameter'. When omitted or empty ('\"\"'), a mock incident is used.")
+	cmd.Flags().StringVar(&fPreviewStage, "preview-stage", "", "Lifecycle stage used for the built-in mock incident preview; ignored when 'incident_id' is non-empty (any string is accepted and ignored for real incidents). When 'incident_id' is omitted or empty, pass '\"\"' or one of the six mock stages (any other non-empty value returns 'InvalidParameter'): - 'triggered': incident just fired with no comments yet. - 'acked': incident acknowledged. - 'ai_comment': AI SRE posted an investigation comment. - 'normal_comment': a responder posted a regular comment after AI SRE. - 'typed_comment': a responder posted a custom-typed comment. - 'closed': incident closed.")
+	cmd.Flags().StringVar(&fType, "type", "", "Channel to preview; other values return 'InvalidParameter'. - 'email': email body (HTML template). - 'sms', 'voice': SMS text and voice call script. - 'push': mobile app push (fixed content; 'content' is ignored). - 'dingtalk', 'wecom', 'feishu', 'zoom', 'telegram', 'slack': robot (webhook) messages. - 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app', 'zoom_app': IM app cards. (required) [email, sms, voice, push, dingtalk, wecom, feishu, zoom, telegram, slack, feishu_app, dingtalk_app, wecom_app, slack_app, teams_app, zoom_app]")
 	cmd.Flags().BoolVar(&fWecomMarkdownV2Enabled, "wecom-markdown-v2-enabled", false, "Preview 'wecom' content as a 'markdown_v2' message, as the template setting of the same name does (size limit 4,096 bytes).")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
@@ -340,6 +356,7 @@ func genNotificationTemplatesWriteCreateCmd() *cobra.Command {
 	var fSMS string
 	var fTeamID int64
 	var fTeamsApp string
+	var fTeamsAppWarRoomEnabled bool
 	var fTelegram string
 	var fTemplateName string
 	var fVoice string
@@ -347,6 +364,8 @@ func genNotificationTemplatesWriteCreateCmd() *cobra.Command {
 	var fWecomApp string
 	var fWecomMarkdownV2Enabled bool
 	var fZoom string
+	var fZoomApp string
+	var fZoomAppWarRoomEnabled bool
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Create a template",
@@ -374,6 +393,7 @@ Request fields:
   --sms string — SMS template source (Go 'text/template' syntax).
   --team-id int — Owning team ID from 'POST /team/list'; '0' (default) means account-wide. A non-zero ID must be an existing team.
   --teams-app string — Microsoft Teams app message template source.
+  --teams-app-war-room-enabled bool — Whether Microsoft Teams app cards sent with this template carry the Create War Room button. Defaults to 'false'.
   --telegram string — Telegram bot message template source.
   --template-name string (required) — Template name, 1–39 characters, unique among the account's non-deleted templates and different from the built-in preset template's name in every supported language. (1-39 chars)
   --voice string — Voice call script template source.
@@ -381,6 +401,9 @@ Request fields:
   --wecom-app string — WeCom app message template source.
   --wecom-markdown-v2-enabled bool — Send WeCom robot notifications as 'markdown_v2' messages instead of plain markdown. While enabled, the rendered 'wecom' content must be at most 4,096 bytes.
   --zoom string — Zoom bot message template source.
+  --zoom-app string — Zoom app message template source.
+  --zoom-app-war-room-enabled bool — Whether Zoom app cards sent with this template carry the Create War Room button. Defaults to 'false'.
+  incident_card_footers (any, via --data) — Incident card footer configuration per IM app type ('feishu_app', 'dingtalk_app', 'slack_app', 'teams_app', 'zoom_app'; 'wecom_app' is not supported).
   incident_card_hidden_fields (object, via --data) — Incident card fields to hide per IM app type.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
@@ -442,6 +465,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("teams-app") {
 						body["teams_app"] = fTeamsApp
 					}
+					if cmd.Flags().Changed("teams-app-war-room-enabled") {
+						body["teams_app_war_room_enabled"] = fTeamsAppWarRoomEnabled
+					}
 					if cmd.Flags().Changed("telegram") {
 						body["telegram"] = fTelegram
 					}
@@ -462,6 +488,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					}
 					if cmd.Flags().Changed("zoom") {
 						body["zoom"] = fZoom
+					}
+					if cmd.Flags().Changed("zoom-app") {
+						body["zoom_app"] = fZoomApp
+					}
+					if cmd.Flags().Changed("zoom-app-war-room-enabled") {
+						body["zoom_app_war_room_enabled"] = fZoomAppWarRoomEnabled
 					}
 					return nil
 				})
@@ -497,6 +529,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fSMS, "sms", "", "SMS template source (Go 'text/template' syntax).")
 	cmd.Flags().Int64Var(&fTeamID, "team-id", 0, "Owning team ID from 'POST /team/list'; '0' (default) means account-wide. A non-zero ID must be an existing team.")
 	cmd.Flags().StringVar(&fTeamsApp, "teams-app", "", "Microsoft Teams app message template source.")
+	cmd.Flags().BoolVar(&fTeamsAppWarRoomEnabled, "teams-app-war-room-enabled", false, "Whether Microsoft Teams app cards sent with this template carry the Create War Room button. Defaults to 'false'.")
 	cmd.Flags().StringVar(&fTelegram, "telegram", "", "Telegram bot message template source.")
 	cmd.Flags().StringVar(&fTemplateName, "template-name", "", "Template name, 1–39 characters, unique among the account's non-deleted templates and different from the built-in preset template's name in every supported language. (required) (1-39 chars)")
 	cmd.Flags().StringVar(&fVoice, "voice", "", "Voice call script template source.")
@@ -504,6 +537,8 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fWecomApp, "wecom-app", "", "WeCom app message template source.")
 	cmd.Flags().BoolVar(&fWecomMarkdownV2Enabled, "wecom-markdown-v2-enabled", false, "Send WeCom robot notifications as 'markdown_v2' messages instead of plain markdown. While enabled, the rendered 'wecom' content must be at most 4,096 bytes.")
 	cmd.Flags().StringVar(&fZoom, "zoom", "", "Zoom bot message template source.")
+	cmd.Flags().StringVar(&fZoomApp, "zoom-app", "", "Zoom app message template source.")
+	cmd.Flags().BoolVar(&fZoomAppWarRoomEnabled, "zoom-app-war-room-enabled", false, "Whether Zoom app cards sent with this template carry the Create War Room button. Defaults to 'false'.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -575,6 +610,7 @@ func genNotificationTemplatesWriteUpdateCmd() *cobra.Command {
 	var fSMS string
 	var fTeamID int64
 	var fTeamsApp string
+	var fTeamsAppWarRoomEnabled bool
 	var fTelegram string
 	var fTemplateID string
 	var fTemplateName string
@@ -583,6 +619,8 @@ func genNotificationTemplatesWriteUpdateCmd() *cobra.Command {
 	var fWecomApp string
 	var fWecomMarkdownV2Enabled bool
 	var fZoom string
+	var fZoomApp string
+	var fZoomAppWarRoomEnabled bool
 	cmd := &cobra.Command{
 		Use:   "update <template-id>",
 		Short: "Update a template",
@@ -610,6 +648,7 @@ Request fields:
   --sms string — SMS template source (Go 'text/template' syntax). Omit to keep the current content; send an empty string to clear it.
   --team-id int — Team scope. 0 for account-wide. Omit to keep the template's current team.
   --teams-app string — Microsoft Teams app message template source. Omit to keep the current content; send an empty string to clear it.
+  --teams-app-war-room-enabled bool — When set, show or hide the Create War Room button on Microsoft Teams app cards. Omit to keep the existing setting.
   --telegram string — Telegram bot message template source. Omit to keep the current content; send an empty string to clear it.
   --template-id string (required) — Target template ID; obtain it from 'POST /template/list'.
   --template-name string (required) — Template name, 1–39 characters. Required and written on every call; must not be used by another template. (1-39 chars)
@@ -618,6 +657,9 @@ Request fields:
   --wecom-app string — WeCom app message template source. Omit to keep the current content; send an empty string to clear it.
   --wecom-markdown-v2-enabled bool — Send WeCom robot notifications as 'markdown_v2' messages instead of plain markdown. While enabled, the rendered 'wecom' content must be at most 4,096 bytes. Omit to keep the current setting.
   --zoom string — Zoom bot message template source. Omit to keep the current content; send an empty string to clear it.
+  --zoom-app string — Zoom app message template source. Omit to keep the current content; send an empty string to clear it.
+  --zoom-app-war-room-enabled bool — When set, show or hide the Create War Room button on Zoom app cards. Omit to keep the existing setting.
+  incident_card_footers (any, via --data) — Incident card footer configuration per IM app type ('feishu_app', 'dingtalk_app', 'slack_app', 'teams_app', 'zoom_app'; 'wecom_app' is not supported). Omit or send 'null' to keep the stored value; send '{}' to clear all channels; send a non-empty object to replace the stored configuration as a whole.
   incident_card_hidden_fields (object, via --data) — Incident card fields to hide per IM app type. When sent, replaces the stored value as a whole; omit to keep.
 `,
 		Args:    requireBodyFieldOrExactArg("template_id", "template-id"),
@@ -679,6 +721,9 @@ Request fields:
 					if cmd.Flags().Changed("teams-app") {
 						body["teams_app"] = fTeamsApp
 					}
+					if cmd.Flags().Changed("teams-app-war-room-enabled") {
+						body["teams_app_war_room_enabled"] = fTeamsAppWarRoomEnabled
+					}
 					if cmd.Flags().Changed("telegram") {
 						body["telegram"] = fTelegram
 					}
@@ -702,6 +747,12 @@ Request fields:
 					}
 					if cmd.Flags().Changed("zoom") {
 						body["zoom"] = fZoom
+					}
+					if cmd.Flags().Changed("zoom-app") {
+						body["zoom_app"] = fZoomApp
+					}
+					if cmd.Flags().Changed("zoom-app-war-room-enabled") {
+						body["zoom_app_war_room_enabled"] = fZoomAppWarRoomEnabled
 					}
 					return nil
 				})
@@ -737,6 +788,7 @@ Request fields:
 	cmd.Flags().StringVar(&fSMS, "sms", "", "SMS template source (Go 'text/template' syntax). Omit to keep the current content; send an empty string to clear it.")
 	cmd.Flags().Int64Var(&fTeamID, "team-id", 0, "Team scope. 0 for account-wide. Omit to keep the template's current team.")
 	cmd.Flags().StringVar(&fTeamsApp, "teams-app", "", "Microsoft Teams app message template source. Omit to keep the current content; send an empty string to clear it.")
+	cmd.Flags().BoolVar(&fTeamsAppWarRoomEnabled, "teams-app-war-room-enabled", false, "When set, show or hide the Create War Room button on Microsoft Teams app cards. Omit to keep the existing setting.")
 	cmd.Flags().StringVar(&fTelegram, "telegram", "", "Telegram bot message template source. Omit to keep the current content; send an empty string to clear it.")
 	cmd.Flags().StringVar(&fTemplateID, "template-id", "", "Target template ID; obtain it from 'POST /template/list'. (required)")
 	cmd.Flags().StringVar(&fTemplateName, "template-name", "", "Template name, 1–39 characters. Required and written on every call; must not be used by another template. (required) (1-39 chars)")
@@ -745,6 +797,8 @@ Request fields:
 	cmd.Flags().StringVar(&fWecomApp, "wecom-app", "", "WeCom app message template source. Omit to keep the current content; send an empty string to clear it.")
 	cmd.Flags().BoolVar(&fWecomMarkdownV2Enabled, "wecom-markdown-v2-enabled", false, "Send WeCom robot notifications as 'markdown_v2' messages instead of plain markdown. While enabled, the rendered 'wecom' content must be at most 4,096 bytes. Omit to keep the current setting.")
 	cmd.Flags().StringVar(&fZoom, "zoom", "", "Zoom bot message template source. Omit to keep the current content; send an empty string to clear it.")
+	cmd.Flags().StringVar(&fZoomApp, "zoom-app", "", "Zoom app message template source. Omit to keep the current content; send an empty string to clear it.")
+	cmd.Flags().BoolVar(&fZoomAppWarRoomEnabled, "zoom-app-war-room-enabled", false, "When set, show or hide the Create War Room button on Zoom app cards. Omit to keep the existing setting.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }

@@ -106,6 +106,7 @@ Create a template
 - `--sms` string — SMS template source (Go 'text/template' syntax).
 - `--team-id` int64 — Owning team ID from 'POST /team/list'; '0' (default) means account-wide. A non-zero ID must be an existing team.
 - `--teams-app` string — Microsoft Teams app message template source.
+- `--teams-app-war-room-enabled` bool — Whether Microsoft Teams app cards sent with this template carry the Create War Room button. Defaults to 'false'.
 - `--telegram` string — Telegram bot message template source.
 - `--template-name` string (required) — Template name, 1–39 characters, unique among the account's non-deleted templates and different from the built-in preset template's name in every supported language. (1-39 chars)
 - `--voice` string — Voice call script template source.
@@ -113,7 +114,9 @@ Create a template
 - `--wecom-app` string — WeCom app message template source.
 - `--wecom-markdown-v2-enabled` bool — Send WeCom robot notifications as 'markdown_v2' messages instead of plain markdown. While enabled, the rendered 'wecom' content must be at most 4,096 bytes.
 - `--zoom` string — Zoom bot message template source.
-- body-only (`--data`): incident_card_hidden_fields (object)
+- `--zoom-app` string — Zoom app message template source.
+- `--zoom-app-war-room-enabled` bool — Whether Zoom app cards sent with this template carry the Create War Room button. Defaults to 'false'.
+- body-only (`--data`): incident_card_footers (any); incident_card_hidden_fields (object)
 - response: single object (`data` unwrapped to the top level) — fields: template_id (string); template_name (string)
 
 ### delete <template-id>
@@ -127,7 +130,7 @@ List available template functions
 ### get-preset
 Get the preset template for a channel
 - `--channel` string
-- response: single object (`data` unwrapped to the top level) — fields: account_id (integer); created_at (string); creator_id (integer); deleted_at (string); description (string); dingtalk (string); dingtalk_app (string); dingtalk_app_war_room_enabled (boolean); email (string); feishu (string); feishu_app (string); feishu_app_card_v2_preserve_blank_lines (boolean); feishu_app_card_v2_table_enabled (boolean); feishu_app_war_room_enabled (boolean); incident_card_closed_action_apps (array<string>); incident_card_hidden_fields (object); slack (string); slack_app (string); slack_app_war_room_enabled (boolean); sms (string); status (string); team_id (integer); teams_app (string); telegram (string); template_id (string); template_name (string); updated_at (string); updated_by (integer); voice (string); wecom (string); wecom_app (string); wecom_markdown_v2_enabled (boolean); zoom (string)
+- response: single object (`data` unwrapped to the top level) — fields: account_id (integer); created_at (string); creator_id (integer); deleted_at (string); description (string); dingtalk (string); dingtalk_app (string); dingtalk_app_war_room_enabled (boolean); email (string); feishu (string); feishu_app (string); feishu_app_card_v2_preserve_blank_lines (boolean); feishu_app_card_v2_table_enabled (boolean); feishu_app_war_room_enabled (boolean); incident_card_closed_action_apps (array<string>); incident_card_footers (any); incident_card_hidden_fields (object); slack (string); slack_app (string); slack_app_war_room_enabled (boolean); sms (string); status (string); team_id (integer); teams_app (string); teams_app_war_room_enabled (boolean); telegram (string); template_id (string); template_name (string); updated_at (string); updated_by (integer); voice (string); wecom (string); wecom_app (string); wecom_markdown_v2_enabled (boolean); zoom (string); zoom_app (string); zoom_app_war_room_enabled (boolean)
 
 ### info <template-id>
 Get template detail
@@ -145,17 +148,18 @@ List templates
 - `--query` string — Case-insensitive regular expression matched against 'template_name'; an invalid expression is matched as literal text.
 - `--search-after-ctx` string
 - `--team-ids` intSlice — Return only templates of these team IDs (from 'POST /team/list'); '0' selects account-wide templates. Empty or omitted applies no team filter. See 'is_my_team' for how the two combine.
-- response: `{items: [...], has_next_page, total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: account_id (integer); created_at (string); creator_id (integer); deleted_at (string); description (string); dingtalk (string); dingtalk_app (string); dingtalk_app_war_room_enabled (boolean); email (string); feishu (string); feishu_app (string); feishu_app_card_v2_preserve_blank_lines (boolean); feishu_app_card_v2_table_enabled (boolean); feishu_app_war_room_enabled (boolean); incident_card_closed_action_apps (array<string>); incident_card_hidden_fields (object); slack (string); slack_app (string); slack_app_war_room_enabled (boolean); sms (string); status (string); team_id (integer); teams_app (string); telegram (string); template_id (string); template_name (string); updated_at (string); updated_by (integer); voice (string); wecom (string); wecom_app (string); wecom_markdown_v2_enabled (boolean); zoom (string)
+- response: `{items: [...], has_next_page, total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: account_id (integer); created_at (string); creator_id (integer); deleted_at (string); description (string); dingtalk (string); dingtalk_app (string); dingtalk_app_war_room_enabled (boolean); email (string); feishu (string); feishu_app (string); feishu_app_card_v2_preserve_blank_lines (boolean); feishu_app_card_v2_table_enabled (boolean); feishu_app_war_room_enabled (boolean); incident_card_closed_action_apps (array<string>); incident_card_footers (any); incident_card_hidden_fields (object); slack (string); slack_app (string); slack_app_war_room_enabled (boolean); sms (string); status (string); team_id (integer); teams_app (string); teams_app_war_room_enabled (boolean); telegram (string); template_id (string); template_name (string); updated_at (string); updated_by (integer); voice (string); wecom (string); wecom_app (string); wecom_markdown_v2_enabled (boolean); zoom (string); zoom_app (string); zoom_app_war_room_enabled (boolean)
 
 ### preview
 Preview template
 - `--content` string — Template source to render for the channel 'type'. Empty or omitted previews the channel's built-in preset content. Ignored for 'push'.
 - `--feishu-app-card-v2-preserve-blank-lines` bool — Keep blank lines in the body of the Feishu app card v2 preview.
 - `--feishu-app-card-v2-table-enabled` bool — Render Markdown tables in 'feishu_app' content as native Feishu card tables, as the template setting of the same name does.
-- `--incident-id` string — Incident whose data is rendered (24-character hex ID from '/incident/list'); must exist in the account, otherwise 'InvalidParameter'. When omitted a mock incident is used.
-- `--type` string (required) — Channel to preview; other values return 'InvalidParameter'. - 'email': email body (HTML template). - 'sms', 'voice': SMS text and voice call script. - 'push': mobile app push (fixed content; 'content' is ignored). - 'dingtalk', 'wecom', 'feishu', 'zoom', 'telegram', 'slack': robot (webhook) messages. - 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app': IM app cards. · enum: email | sms | voice | push | dingtalk | wecom | feishu | zoom | telegram | slack | feishu_app | dingtalk_app | wecom_app | slack_app | teams_app
+- `--incident-id` string — Incident whose data is rendered (non-zero 24-character hex ID from '/incident/list'); must exist in the account, otherwise 'InvalidParameter'. When omitted or empty ('""'), a mock incident is used.
+- `--preview-stage` string — Lifecycle stage used for the built-in mock incident preview; ignored when 'incident_id' is non-empty (any string is accepted and ignored for real incidents). When 'incident_id' is omitted or empty, pass '""' or one of the six mock stages (any other non-empty value returns 'InvalidParameter'): - 'triggered': incident just fired with no comments yet. - 'acked': incident acknowledged. - 'ai_comment': AI SRE posted an investigation comment. - 'normal_comment': a responder posted a regular comment after AI SRE. - 'typed_comment': a responder posted a custom-typed comment. - 'closed': incident closed.
+- `--type` string (required) — Channel to preview; other values return 'InvalidParameter'. - 'email': email body (HTML template). - 'sms', 'voice': SMS text and voice call script. - 'push': mobile app push (fixed content; 'content' is ignored). - 'dingtalk', 'wecom', 'feishu', 'zoom', 'telegram', 'slack': robot (webhook) messages. - 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app', 'zoom_app': IM app cards. · enum: email | sms | voice | push | dingtalk | wecom | feishu | zoom | telegram | slack | feishu_app | dingtalk_app | wecom_app | slack_app | teams_app | zoom_app
 - `--wecom-markdown-v2-enabled` bool — Preview 'wecom' content as a 'markdown_v2' message, as the template setting of the same name does (size limit 4,096 bytes).
-- body-only (`--data`): incident_card_hidden_fields (object)
+- body-only (`--data`): incident_card_footers (any); incident_card_hidden_fields (object)
 - response: single object (`data` unwrapped to the top level) — fields: blocks (array<object>); card (object); content (string); message (string); notices (array<object>); size_bytes (integer); size_limit_bytes (integer); success (boolean)
 
 ### update <template-id>
@@ -177,6 +181,7 @@ Update a template
 - `--sms` string — SMS template source (Go 'text/template' syntax). Omit to keep the current content; send an empty string to clear it.
 - `--team-id` int64 — Team scope. 0 for account-wide. Omit to keep the template's current team.
 - `--teams-app` string — Microsoft Teams app message template source. Omit to keep the current content; send an empty string to clear it.
+- `--teams-app-war-room-enabled` bool — When set, show or hide the Create War Room button on Microsoft Teams app cards. Omit to keep the existing setting.
 - `--telegram` string — Telegram bot message template source. Omit to keep the current content; send an empty string to clear it.
 - `<template-id>` (positional, required) string — Target template ID; obtain it from 'POST /template/list'.
 - `--template-name` string (required) — Template name, 1–39 characters. Required and written on every call; must not be used by another template. (1-39 chars)
@@ -185,7 +190,9 @@ Update a template
 - `--wecom-app` string — WeCom app message template source. Omit to keep the current content; send an empty string to clear it.
 - `--wecom-markdown-v2-enabled` bool — Send WeCom robot notifications as 'markdown_v2' messages instead of plain markdown. While enabled, the rendered 'wecom' content must be at most 4,096 bytes. Omit to keep the current setting.
 - `--zoom` string — Zoom bot message template source. Omit to keep the current content; send an empty string to clear it.
-- body-only (`--data`): incident_card_hidden_fields (object)
+- `--zoom-app` string — Zoom app message template source. Omit to keep the current content; send an empty string to clear it.
+- `--zoom-app-war-room-enabled` bool — When set, show or hide the Create War Room button on Zoom app cards. Omit to keep the existing setting.
+- body-only (`--data`): incident_card_footers (any); incident_card_hidden_fields (object)
 
 ### validate
 Validate and preview a template
@@ -204,9 +211,22 @@ List available template variables
 
 `--channel` / `--type` values (both flags use the same enum):
 
-`dingtalk` · `dingtalk_app` · `email` · `feishu` · `feishu_app` · `slack` · `slack_app` · `sms` · `teams_app` · `telegram` · `wecom` · `wecom_app` · `zoom`
+`dingtalk` · `dingtalk_app` · `email` · `feishu` · `feishu_app` · `slack` · `slack_app` · `sms` · `teams_app` · `telegram` · `wecom` · `wecom_app` · `zoom` · `zoom_app`
 
-Note: `create` / `update` flags use **hyphenated** names (`--dingtalk-app`, `--feishu-app`, `--slack-app`, `--wecom-app`, `--teams-app`). `get-preset` / `validate` / `preview` use **underscored enum values** (`dingtalk_app`, `feishu_app` …).
+Note: `create` / `update` flags use **hyphenated** names (`--dingtalk-app`, `--feishu-app`, `--slack-app`, `--wecom-app`, `--teams-app`, `--zoom-app`). `get-preset` / `validate` / `preview` use **underscored enum values** (`dingtalk_app`, `feishu_app`, `zoom_app` …).
+
+## Incident card footers (`incident_card_footers`)
+
+Pass `incident_card_footers` as a JSON object via `--data` (or `--data -`) on `create`, `update`, and `preview`:
+
+- **Supported IM app keys (5 only)**: `feishu_app`, `dingtalk_app`, `slack_app`, `teams_app`, `zoom_app` (`wecom_app` is not supported and rejected with `InvalidParameter`).
+- **Per-channel object**:
+  - `mode` (required): `latest` (default latest activity), `pinned_comment` (pin latest matching comment, falling back to latest activity until matched), or `hidden` (hide the footer activity line without affecting system banners, buttons, or chat replies).
+  - `pin_ai_sre` (optional bool): when `mode` is `pinned_comment`, whether AI SRE comments can be pinned; send explicit `false` to exclude AI SRE comments.
+  - `pin_comment_type_ids` (optional string array, max 10): non-zero 24-character hex custom comment type ObjectIDs belonging to the account.
+  - `keep_latest_activity` (optional bool, default `false`): when `mode` is `pinned_comment`, also display one latest activity line below a divider (auto-deduplicated when identical to the pinned comment).
+- **`update` semantics**: omit `incident_card_footers` or pass `null` to leave it unchanged; pass `{}` to clear all channels; pass a non-empty object to replace the stored map as a whole.
+- **`preview` mock stages**: when `incident_id` is omitted, `--preview-stage` selects the built-in mock lifecycle stage (`triggered`, `acked`, `ai_comment`, `normal_comment`, `typed_comment`, `closed`).
 
 ## Gotchas
 
@@ -214,7 +234,8 @@ Note: `create` / `update` flags use **hyphenated** names (`--dingtalk-app`, `--f
 - **`update` is a partial update: omitting a field leaves it alone.** The server writes
   only what the request contains, so naming one channel rewrites that channel and nothing
   else. All 14 channel-content fields plus `description`, `team_id`,
-  `feishu_app_card_v2_table_enabled` and `incident_card_hidden_fields` behave this way.
+  `feishu_app_card_v2_table_enabled`, `incident_card_hidden_fields`, and
+  `incident_card_footers` behave this way.
   (`status` is not part of `update`'s request at all — it moves only through the separate
   enable/disable endpoints, which the CLI does not expose — so `update` can never change
   it.) `--template-name` is still required on every update even when unchanged.
