@@ -916,6 +916,21 @@ func (w *specWalker) responseTree(op map[string]any, respType reflect.Type) ([]s
 
 // ---- reflection over the compiled SDK -------------------------------------
 
+// pushURLFileUsage is the --push-url-file help on every command that gets it.
+const pushURLFileUsage = "Write the integration's push address (push_url) to this file with mode 0600, " +
+	"and print the address and integration key masked as '******'. " +
+	"Lets a monitoring tool read the address from a file without the key appearing in output."
+
+// hasPushURL reports whether a response is a single integration carrying a
+// push address (string field PushURL): those commands get --push-url-file.
+func hasPushURL(t reflect.Type) bool {
+	if t == nil || t.Kind() != reflect.Struct {
+		return false
+	}
+	f, ok := t.FieldByName("PushURL")
+	return ok && f.Type.Kind() == reflect.String
+}
+
 type methodInfo struct {
 	ReqType  string       // request struct name ("" => no body param)
 	HasData  bool         // method returns (*Data, *Response, error)
@@ -1423,6 +1438,10 @@ func emitCmd(fn string, s service, o specOp, mi methodInfo) string {
 	if hasWin {
 		b.WriteString("\tvar fSince, fUntil string\n")
 	}
+	pushURL := mi.HasData && hasPushURL(mi.RespType)
+	if pushURL {
+		b.WriteString("\tvar fPushURLFile string\n")
+	}
 
 	// Command literal. The leaf verb must match the name registered in
 	// emitService (cliVerb), so they share the same derivation.
@@ -1561,6 +1580,9 @@ func emitCmd(fn string, s service, o specOp, mi methodInfo) string {
 	case mi.HasData:
 		fmt.Fprintf(&b, "\t\t\t\tout, _, err := %s\n", call)
 		b.WriteString("\t\t\t\tif err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n")
+		if pushURL {
+			b.WriteString("\t\t\t\tif err := genWritePushURL(out, fPushURLFile); err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n")
+		}
 		fmt.Fprintf(&b, "\t\t\t\treturn printGenericResult(ctx, out, body, listDefaultsFor(%q, %q))\n", s.Name, o.Method)
 	default:
 		// (*Response, error): a mutation, OR an export/attachment endpoint
@@ -1595,6 +1617,9 @@ func emitCmd(fn string, s service, o specOp, mi methodInfo) string {
 	if hasWin {
 		fmt.Fprintf(&b, "\tcmd.Flags().StringVar(&fSince, \"since\", \"\", %q)\n", win.sinceUsage())
 		fmt.Fprintf(&b, "\tcmd.Flags().StringVar(&fUntil, \"until\", \"\", %q)\n", win.untilUsage())
+	}
+	if pushURL {
+		fmt.Fprintf(&b, "\tcmd.Flags().StringVar(&fPushURLFile, \"push-url-file\", \"\", %q)\n", pushURLFileUsage)
 	}
 	b.WriteString("\tcmd.Flags().StringVar(&dataJSON, \"data\", \"\", \"Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.\")\n")
 	b.WriteString("\treturn cmd\n}\n\n")
