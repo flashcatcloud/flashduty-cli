@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strconv"
@@ -55,7 +56,7 @@ func newAutomationCreateCmd() *cobra.Command {
 		timezone          string
 		warRoomTrigger    bool
 		warRoomChannels   []int64
-		warRoomSeverities []string
+		warRoomFilters    string
 	)
 
 	cmd := &cobra.Command{
@@ -94,9 +95,10 @@ or session identifiers: the server resolves and authorizes the current chat.
 	sends a valid placeholder cron and disables the schedule trigger.
 
 	For a war room trigger, pass --war-room-trigger together with
-	--war-room-channel-ids and --war-room-severities. When an AI SRE war room
-	(IM group chat) is created for a matching incident, the agent runs inside
-	that group chat. A war-room-only rule needs no schedule flags: the CLI
+	--war-room-channel-ids, and --war-room-filters to narrow which incidents
+	match (omit it to match every incident in those channels). When an AI SRE
+	war room (IM group chat) is created for a matching incident, the agent runs
+	inside that group chat. A war-room-only rule needs no schedule flags: the CLI
 	sends a placeholder cron and disables the schedule trigger, same as an
 	HTTP POST-only rule.`, "Automations", "RuleWriteCreate"),
 		Example: `  flashduty automation create --name "Daily SRE brief" --schedule daily --at 01:30 --prompt "Summarize yesterday's incidents"
@@ -115,8 +117,8 @@ or session identifiers: the server resolves and authorizes the current chat.
 				if strings.TrimSpace(taskPrompt) == "" {
 					return fmt.Errorf("one of --prompt or --prompt-file is required")
 				}
-				if warRoomTrigger && (len(warRoomChannels) == 0 || len(warRoomSeverities) == 0) {
-					return fmt.Errorf("--war-room-trigger requires --war-room-channel-ids and --war-room-severities")
+				if warRoomTrigger && len(warRoomChannels) == 0 {
+					return fmt.Errorf("--war-room-trigger requires --war-room-channel-ids")
 				}
 				if cmd.Flags().Changed("run-in") {
 					runIn = strings.TrimSpace(runIn)
@@ -145,8 +147,12 @@ or session identifiers: the server resolves and authorizes the current chat.
 				if cmd.Flags().Changed("war-room-channel-ids") {
 					req.WarRoomChannelIDs = warRoomChannels
 				}
-				if cmd.Flags().Changed("war-room-severities") {
-					req.WarRoomSeverities = warRoomSeverities
+				if cmd.Flags().Changed("war-room-filters") {
+					filters, err := parseAutomationIncidentFilters("--war-room-filters", warRoomFilters)
+					if err != nil {
+						return err
+					}
+					req.WarRoomFilters = filters
 				}
 				if cmd.Flags().Changed("team-id") {
 					req.TeamID = flashduty.Int64(teamID)
@@ -177,9 +183,9 @@ or session identifiers: the server resolves and authorizes the current chat.
 	cmd.Flags().BoolVar(&disabled, "disabled", false, "Create the Automation disabled")
 	cmd.Flags().BoolVar(&scheduleEnabled, "schedule-enabled", true, "Whether the schedule trigger is enabled")
 	cmd.Flags().BoolVar(&httpPostTrigger, "http-post-trigger", false, "Create and enable an HTTP POST trigger")
-	cmd.Flags().BoolVar(&warRoomTrigger, "war-room-trigger", false, "Create and enable the AI SRE war room trigger; requires --war-room-channel-ids and --war-room-severities")
+	cmd.Flags().BoolVar(&warRoomTrigger, "war-room-trigger", false, "Create and enable the AI SRE war room trigger; requires --war-room-channel-ids")
 	cmd.Flags().Int64SliceVar(&warRoomChannels, "war-room-channel-ids", nil, "Channel (collaboration space) IDs whose new AI SRE war rooms trigger this Automation; at least one")
-	cmd.Flags().StringSliceVar(&warRoomSeverities, "war-room-severities", nil, "War room severities that trigger this Automation: Critical, Warning, or Info; at least one")
+	cmd.Flags().StringVar(&warRoomFilters, "war-room-filters", "", automationIncidentFiltersUsage+" Omit to match every incident in --war-room-channel-ids.")
 	cmd.Flags().StringVar(&prompt, "prompt", "", "Self-contained task prompt for the fresh AI SRE execution; include needed chat context and do not refer to earlier messages or 'above'")
 	cmd.Flags().StringVar(&promptFile, "prompt-file", "", "Read task prompt from a file, or - for stdin")
 	cmd.Flags().StringVar(&environmentKind, "environment-kind", "", "Runtime environment kind: cloud or byoc; empty means automatic")
@@ -278,7 +284,7 @@ func newAutomationUpdateCmd() *cobra.Command {
 		enableWarRoomTrigger   bool
 		disableWarRoomTrigger  bool
 		warRoomChannels        []int64
-		warRoomSeverities      []string
+		warRoomFilters         string
 	)
 
 	cmd := &cobra.Command{
@@ -299,13 +305,13 @@ func newAutomationUpdateCmd() *cobra.Command {
 	previously scheduled occurrence will still run.
 
 	Use --enable-war-room-trigger or --disable-war-room-trigger to toggle the
-	AI SRE war room trigger; --war-room-channel-ids and --war-room-severities
-	replace its filters. Creating the trigger through update requires both
-	filter lists.`, "Automations", "RuleWriteUpdate"),
+	AI SRE war room trigger; --war-room-channel-ids and --war-room-filters
+	replace its channels and incident conditions. Creating the trigger through
+	update requires --war-room-channel-ids.`, "Automations", "RuleWriteUpdate"),
 		Example: `  flashduty automation update auto_123 --name "Daily brief v2" --cron-expr "15 1 * * *"
   flashduty automation update auto_123 --disable
   flashduty automation update auto_123 --enable-http-post-trigger --rotate-http-post-token
-  flashduty automation update auto_123 --enable-war-room-trigger --war-room-channel-ids 3521074710131 --war-room-severities Critical,Warning`,
+  flashduty automation update auto_123 --enable-war-room-trigger --war-room-channel-ids 3521074710131 --war-room-filters '[[{"key":"severity","oper":"IN","vals":["Critical","Warning"]}]]'`,
 		Args: requireExactArg("rule_id"),
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			if enableRule && disableRule {
@@ -399,8 +405,12 @@ func newAutomationUpdateCmd() *cobra.Command {
 					req.WarRoomChannelIDs = &warRoomChannels
 					changed = true
 				}
-				if cmd.Flags().Changed("war-room-severities") {
-					req.WarRoomSeverities = &warRoomSeverities
+				if cmd.Flags().Changed("war-room-filters") {
+					filters, err := parseAutomationIncidentFilters("--war-room-filters", warRoomFilters)
+					if err != nil {
+						return err
+					}
+					req.WarRoomFilters = &filters
 					changed = true
 				}
 				if !changed {
@@ -433,10 +443,10 @@ func newAutomationUpdateCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&enableHTTPPostTrigger, "enable-http-post-trigger", false, "Enable or create the HTTP POST trigger")
 	cmd.Flags().BoolVar(&disableHTTPPostTrigger, "disable-http-post-trigger", false, "Disable the HTTP POST trigger")
 	cmd.Flags().BoolVar(&rotateHTTPPostToken, "rotate-http-post-token", false, "Rotate the HTTP POST trigger token")
-	cmd.Flags().BoolVar(&enableWarRoomTrigger, "enable-war-room-trigger", false, "Enable or create the AI SRE war room trigger; creating it requires both filter lists")
+	cmd.Flags().BoolVar(&enableWarRoomTrigger, "enable-war-room-trigger", false, "Enable or create the AI SRE war room trigger; creating it requires --war-room-channel-ids")
 	cmd.Flags().BoolVar(&disableWarRoomTrigger, "disable-war-room-trigger", false, "Disable the AI SRE war room trigger")
 	cmd.Flags().Int64SliceVar(&warRoomChannels, "war-room-channel-ids", nil, "Replace the war room trigger's channel (collaboration space) IDs; at least one")
-	cmd.Flags().StringSliceVar(&warRoomSeverities, "war-room-severities", nil, "Replace the war room trigger's severities: Critical, Warning, or Info; at least one")
+	cmd.Flags().StringVar(&warRoomFilters, "war-room-filters", "", "Replace the war room trigger's incident conditions. "+automationIncidentFiltersUsage+" Pass [] to match every incident in its channels.")
 	registerEnumFlag(cmd, "schedule", "hourly", "daily", "weekly", "cron")
 	registerEnumFlag(cmd, "environment-kind", "cloud", "byoc")
 	return cmd
@@ -757,4 +767,14 @@ func automationMillisFlag(cmd *cobra.Command, name, raw string) (int64, bool, er
 		return 0, false, fmt.Errorf("invalid --%s: %w", name, err)
 	}
 	return sec * 1000, true, nil
+}
+
+const automationIncidentFiltersUsage = `Incident conditions as JSON: an array of groups, each an array of {"key","oper","vals"}. Groups are ORed and conditions in a group ANDed; key is title, description, severity (Critical, Warning, Info) or labels.<name>; oper is IN or NOTIN. Example: [[{"key":"severity","oper":"IN","vals":["Critical"]}]].`
+
+func parseAutomationIncidentFilters(flag, raw string) ([][]flashduty.AutomationIncidentFilterCondition, error) {
+	filters := [][]flashduty.AutomationIncidentFilterCondition{}
+	if err := json.Unmarshal([]byte(raw), &filters); err != nil {
+		return nil, fmt.Errorf("%s must be a JSON array of condition groups: %w", flag, err)
+	}
+	return filters, nil
 }

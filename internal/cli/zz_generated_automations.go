@@ -50,8 +50,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - status (string) (required) — Run status, same meanings as 'status' in List Automation runs: 'queued', 'running', 'retrying' (in progress); 'succeeded', 'partial', 'failed', 'skipped' (did not execute or merged into another run), 'abandoned' (never completed), 'blocked' (ended waiting on a connector authorization). [queued, running, retrying, succeeded, partial, failed, skipped, abandoned, blocked]
   - name (string) (required) — Display name of the rule.
   - oncall_incident_channel_ids (array<integer>) — Channel IDs the On-call incident trigger watches. Omitted when the rule has no such trigger.
+  - oncall_incident_filters (array<array<object>>) — Incident conditions of the On-call incident trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no such trigger.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
   - oncall_incident_merge_similar (boolean) (required) — Whether similar incidents are merged into one analysis (see the create request). 'true' when the rule has no On-call incident trigger.
-  - oncall_incident_severities (array<string>) — Incident severities the On-call incident trigger watches: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no such trigger. [Critical, Warning, Info]
   - oncall_incident_trigger_enabled (boolean) (required) — Whether the On-call incident trigger is enabled.
   - oncall_incident_trigger_id (string) — On-call incident trigger ID. Omitted when the rule has no On-call incident trigger.
   - owner_id (integer) (required) — Person ID of the member who created the rule. For a personal rule, the only person who can manage it.
@@ -65,7 +68,10 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - timezone (string) (required) — IANA timezone 'cron_expr' is evaluated in. Always populated for rules created after this field shipped; empty on legacy rows created before it, which still resolve to UTC when scheduled.
   - updated_at (string) (required) — Last update time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - war_room_channel_ids (array<integer>) — Channel IDs whose war rooms start a run. Omitted when the rule has no war room trigger.
-  - war_room_severities (array<string>) — Incident severities whose war rooms start a run: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no war room trigger. [Critical, Warning, Info]
+  - war_room_filters (array<array<object>>) — Incident conditions of the war room trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no war room trigger.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
   - war_room_trigger_enabled (boolean) (required) — Whether the war room trigger is enabled.
   - war_room_trigger_id (string) — War room trigger ID. Omitted when the rule has no war room trigger.
 `,
@@ -159,8 +165,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - status (string) (required) — Run status, same meanings as 'status' in List Automation runs: 'queued', 'running', 'retrying' (in progress); 'succeeded', 'partial', 'failed', 'skipped' (did not execute or merged into another run), 'abandoned' (never completed), 'blocked' (ended waiting on a connector authorization). [queued, running, retrying, succeeded, partial, failed, skipped, abandoned, blocked]
     - name (string) (required) — Display name of the rule.
     - oncall_incident_channel_ids (array<integer>) — Channel IDs the On-call incident trigger watches. Omitted when the rule has no such trigger.
+    - oncall_incident_filters (array<array<object>>) — Incident conditions of the On-call incident trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no such trigger.
+      - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+      - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+      - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
     - oncall_incident_merge_similar (boolean) (required) — Whether similar incidents are merged into one analysis (see the create request). 'true' when the rule has no On-call incident trigger.
-    - oncall_incident_severities (array<string>) — Incident severities the On-call incident trigger watches: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no such trigger. [Critical, Warning, Info]
     - oncall_incident_trigger_enabled (boolean) (required) — Whether the On-call incident trigger is enabled.
     - oncall_incident_trigger_id (string) — On-call incident trigger ID. Omitted when the rule has no On-call incident trigger.
     - owner_id (integer) (required) — Person ID of the member who created the rule. For a personal rule, the only person who can manage it.
@@ -174,7 +183,10 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - timezone (string) (required) — IANA timezone 'cron_expr' is evaluated in. Always populated for rules created after this field shipped; empty on legacy rows created before it, which still resolve to UTC when scheduled.
     - updated_at (string) (required) — Last update time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - war_room_channel_ids (array<integer>) — Channel IDs whose war rooms start a run. Omitted when the rule has no war room trigger.
-    - war_room_severities (array<string>) — Incident severities whose war rooms start a run: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no war room trigger. [Critical, Warning, Info]
+    - war_room_filters (array<array<object>>) — Incident conditions of the war room trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no war room trigger.
+      - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+      - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+      - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
     - war_room_trigger_enabled (boolean) (required) — Whether the war room trigger is enabled.
     - war_room_trigger_id (string) — War room trigger ID. Omitted when the rule has no war room trigger.
   - total (integer) (required) — Number of rules matching the filters across all pages.
@@ -246,7 +258,6 @@ func genAutomationsRuleWriteCreateCmd() *cobra.Command {
 	var fName string
 	var fOncallIncidentChannelIDs []int
 	var fOncallIncidentMergeSimilar bool
-	var fOncallIncidentSeverities []string
 	var fOncallIncidentTriggerEnabled bool
 	var fPrompt string
 	var fRunIn string
@@ -254,7 +265,6 @@ func genAutomationsRuleWriteCreateCmd() *cobra.Command {
 	var fTeamID int64
 	var fTimezone string
 	var fWarRoomChannelIDs []int
-	var fWarRoomSeverities []string
 	var fWarRoomTriggerEnabled bool
 	cmd := &cobra.Command{
 		Use:   "automation-rule-create",
@@ -274,16 +284,22 @@ Request fields:
   --name string (required) — Display name of the rule, 1–255 characters; leading and trailing spaces are trimmed. (1-255 chars)
   --oncall-incident-channel-ids []int — Channel IDs to watch; incidents in these channels can start a run. Each ID must be positive.
   --oncall-incident-merge-similar bool — Whether to merge similar incidents into one analysis. When 'true' (default), an incident that closely resembles one already being analyzed by this rule (a run in progress or finished within the last 10 minutes) joins that run's session instead of starting a new one; its own run is recorded as 'skipped' with 'joined_session_id' set. When 'false', every matching incident starts its own run.
-  --oncall-incident-severities []string — Incident severities to watch: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. [Critical, Warning, Info]
-  --oncall-incident-trigger-enabled bool — Whether the On-call incident trigger is enabled. When the trigger is created (this is 'true', or channel IDs or severities are sent), both 'oncall_incident_channel_ids' and 'oncall_incident_severities' must be non-empty.
+  --oncall-incident-trigger-enabled bool — Whether the On-call incident trigger is enabled. The trigger is created when this is 'true' or 'oncall_incident_channel_ids' is sent; 'oncall_incident_channel_ids' must then be non-empty.
   --prompt string (required) — Task instruction sent to the AI SRE agent on every run. Must not be empty after trimming spaces. (≥1 chars)
   --run-in string — Where the rule's runs execute. 'web' (default): in a web console session. 'current-chat': in the IM chat the rule is created from; accepted only from a live IM conversation with the AI SRE agent, so API calls that send it get '400'. [web, current-chat]
   --schedule-trigger-enabled bool — Whether the schedule trigger is enabled. Defaults to 'true' when omitted; send 'false' for rules that should fire only from other triggers.
   --team-id int — Scope of the rule. '0': a personal rule owned by the caller. '>0': a team rule; the caller must be a member of that team. Omitted: a personal rule for an app key; a rule created by the AI SRE agent inherits its session's scope. The scope cannot be changed after creation. (min 0)
   --timezone string — IANA time zone name used to evaluate 'cron_expr', e.g. 'Asia/Shanghai'. Ambiguous names such as 'Local', 'CST', 'UTC+8', and 'GMT+8' are rejected. When omitted: the caller's member time zone, then the account time zone, then 'Asia/Shanghai'.
   --war-room-channel-ids []int — Channel IDs whose war rooms start a run. Each ID must be positive.
-  --war-room-severities []string — Incident severities that start a run when their war room is created: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. [Critical, Warning, Info]
-  --war-room-trigger-enabled bool — Whether the war room trigger is enabled. It fires when a war room (IM group chat) is created for an incident in one of 'war_room_channel_ids' with a severity in 'war_room_severities'; the agent then runs inside that group chat. When the trigger is created (this is 'true', or 'war_room_channel_ids' is sent), both lists must be non-empty.
+  --war-room-trigger-enabled bool — Whether the war room trigger is enabled. It fires when a war room (IM group chat) is created for an incident in one of 'war_room_channel_ids' that matches 'war_room_filters'; the agent then runs inside that group chat. The trigger is created when this is 'true' or 'war_room_channel_ids' is sent; 'war_room_channel_ids' must then be non-empty.
+  oncall_incident_filters (array<array<object>>, via --data) — Incident conditions for the On-call incident trigger. Each inner array is a group whose conditions must all match; an incident in 'oncall_incident_channel_ids' starts a run when any group matches. Empty or omitted matches every incident in those channels. A group with no condition returns 'InvalidParameter'.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
+  war_room_filters (array<array<object>>, via --data) — Incident conditions for the war room trigger, in the same form as 'oncall_incident_filters'. Empty or omitted matches every incident in 'war_room_channel_ids'.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - account_id (integer) (required) — ID of the account that owns the rule.
@@ -312,8 +328,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - status (string) (required) — Run status, same meanings as 'status' in List Automation runs: 'queued', 'running', 'retrying' (in progress); 'succeeded', 'partial', 'failed', 'skipped' (did not execute or merged into another run), 'abandoned' (never completed), 'blocked' (ended waiting on a connector authorization). [queued, running, retrying, succeeded, partial, failed, skipped, abandoned, blocked]
   - name (string) (required) — Display name of the rule.
   - oncall_incident_channel_ids (array<integer>) — Channel IDs the On-call incident trigger watches. Omitted when the rule has no such trigger.
+  - oncall_incident_filters (array<array<object>>) — Incident conditions of the On-call incident trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no such trigger.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
   - oncall_incident_merge_similar (boolean) (required) — Whether similar incidents are merged into one analysis (see the create request). 'true' when the rule has no On-call incident trigger.
-  - oncall_incident_severities (array<string>) — Incident severities the On-call incident trigger watches: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no such trigger. [Critical, Warning, Info]
   - oncall_incident_trigger_enabled (boolean) (required) — Whether the On-call incident trigger is enabled.
   - oncall_incident_trigger_id (string) — On-call incident trigger ID. Omitted when the rule has no On-call incident trigger.
   - owner_id (integer) (required) — Person ID of the member who created the rule. For a personal rule, the only person who can manage it.
@@ -327,11 +346,14 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - timezone (string) (required) — IANA timezone 'cron_expr' is evaluated in. Always populated for rules created after this field shipped; empty on legacy rows created before it, which still resolve to UTC when scheduled.
   - updated_at (string) (required) — Last update time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - war_room_channel_ids (array<integer>) — Channel IDs whose war rooms start a run. Omitted when the rule has no war room trigger.
-  - war_room_severities (array<string>) — Incident severities whose war rooms start a run: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no war room trigger. [Critical, Warning, Info]
+  - war_room_filters (array<array<object>>) — Incident conditions of the war room trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no war room trigger.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
   - war_room_trigger_enabled (boolean) (required) — Whether the war room trigger is enabled.
   - war_room_trigger_id (string) — War room trigger ID. Omitted when the rule has no war room trigger.
 `,
-		Example: `  flashduty safari automation-rule-create --data '{"cron_expr":"0 9 * * 1","enabled":true,"http_post_trigger_enabled":true,"name":"Weekly on-call review","oncall_incident_channel_ids":[456],"oncall_incident_severities":["Critical","Warning"],"oncall_incident_trigger_enabled":true,"prompt":"Summarize last week'\''s alert noise and escalation load.","schedule_trigger_enabled":true,"team_id":123,"timezone":"Asia/Shanghai"}'`,
+		Example: `  flashduty safari automation-rule-create --data '{"cron_expr":"0 9 * * 1","enabled":true,"http_post_trigger_enabled":true,"name":"Weekly on-call review","oncall_incident_channel_ids":[456],"oncall_incident_filters":[[{"key":"severity","oper":"IN","vals":["Critical","Warning"]}]],"oncall_incident_trigger_enabled":true,"prompt":"Summarize last week'\''s alert noise and escalation load.","schedule_trigger_enabled":true,"team_id":123,"timezone":"Asia/Shanghai"}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -359,9 +381,6 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("oncall-incident-merge-similar") {
 						body["oncall_incident_merge_similar"] = fOncallIncidentMergeSimilar
 					}
-					if cmd.Flags().Changed("oncall-incident-severities") {
-						body["oncall_incident_severities"] = fOncallIncidentSeverities
-					}
 					if cmd.Flags().Changed("oncall-incident-trigger-enabled") {
 						body["oncall_incident_trigger_enabled"] = fOncallIncidentTriggerEnabled
 					}
@@ -382,9 +401,6 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					}
 					if cmd.Flags().Changed("war-room-channel-ids") {
 						body["war_room_channel_ids"] = fWarRoomChannelIDs
-					}
-					if cmd.Flags().Changed("war-room-severities") {
-						body["war_room_severities"] = fWarRoomSeverities
 					}
 					if cmd.Flags().Changed("war-room-trigger-enabled") {
 						body["war_room_trigger_enabled"] = fWarRoomTriggerEnabled
@@ -414,16 +430,14 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fName, "name", "", "Display name of the rule, 1–255 characters; leading and trailing spaces are trimmed. (required) (1-255 chars)")
 	cmd.Flags().IntSliceVar(&fOncallIncidentChannelIDs, "oncall-incident-channel-ids", nil, "Channel IDs to watch; incidents in these channels can start a run. Each ID must be positive.")
 	cmd.Flags().BoolVar(&fOncallIncidentMergeSimilar, "oncall-incident-merge-similar", false, "Whether to merge similar incidents into one analysis. When 'true' (default), an incident that closely resembles one already being analyzed by this rule (a run in progress or finished within the last 10 minutes) joins that run's session instead of starting a new one; its own run is recorded as 'skipped' with 'joined_session_id' set. When 'false', every matching incident starts its own run.")
-	cmd.Flags().StringSliceVar(&fOncallIncidentSeverities, "oncall-incident-severities", nil, "Incident severities to watch: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. [Critical, Warning, Info]")
-	cmd.Flags().BoolVar(&fOncallIncidentTriggerEnabled, "oncall-incident-trigger-enabled", false, "Whether the On-call incident trigger is enabled. When the trigger is created (this is 'true', or channel IDs or severities are sent), both 'oncall_incident_channel_ids' and 'oncall_incident_severities' must be non-empty.")
+	cmd.Flags().BoolVar(&fOncallIncidentTriggerEnabled, "oncall-incident-trigger-enabled", false, "Whether the On-call incident trigger is enabled. The trigger is created when this is 'true' or 'oncall_incident_channel_ids' is sent; 'oncall_incident_channel_ids' must then be non-empty.")
 	cmd.Flags().StringVar(&fPrompt, "prompt", "", "Task instruction sent to the AI SRE agent on every run. Must not be empty after trimming spaces. (required) (≥1 chars)")
 	cmd.Flags().StringVar(&fRunIn, "run-in", "", "Where the rule's runs execute. 'web' (default): in a web console session. 'current-chat': in the IM chat the rule is created from; accepted only from a live IM conversation with the AI SRE agent, so API calls that send it get '400'. [web, current-chat]")
 	cmd.Flags().BoolVar(&fScheduleTriggerEnabled, "schedule-trigger-enabled", false, "Whether the schedule trigger is enabled. Defaults to 'true' when omitted; send 'false' for rules that should fire only from other triggers.")
 	cmd.Flags().Int64Var(&fTeamID, "team-id", 0, "Scope of the rule. '0': a personal rule owned by the caller. '>0': a team rule; the caller must be a member of that team. Omitted: a personal rule for an app key; a rule created by the AI SRE agent inherits its session's scope. The scope cannot be changed after creation. (min 0)")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA time zone name used to evaluate 'cron_expr', e.g. 'Asia/Shanghai'. Ambiguous names such as 'Local', 'CST', 'UTC+8', and 'GMT+8' are rejected. When omitted: the caller's member time zone, then the account time zone, then 'Asia/Shanghai'.")
 	cmd.Flags().IntSliceVar(&fWarRoomChannelIDs, "war-room-channel-ids", nil, "Channel IDs whose war rooms start a run. Each ID must be positive.")
-	cmd.Flags().StringSliceVar(&fWarRoomSeverities, "war-room-severities", nil, "Incident severities that start a run when their war room is created: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. [Critical, Warning, Info]")
-	cmd.Flags().BoolVar(&fWarRoomTriggerEnabled, "war-room-trigger-enabled", false, "Whether the war room trigger is enabled. It fires when a war room (IM group chat) is created for an incident in one of 'war_room_channel_ids' with a severity in 'war_room_severities'; the agent then runs inside that group chat. When the trigger is created (this is 'true', or 'war_room_channel_ids' is sent), both lists must be non-empty.")
+	cmd.Flags().BoolVar(&fWarRoomTriggerEnabled, "war-room-trigger-enabled", false, "Whether the war room trigger is enabled. It fires when a war room (IM group chat) is created for an incident in one of 'war_room_channel_ids' that matches 'war_room_filters'; the agent then runs inside that group chat. The trigger is created when this is 'true' or 'war_room_channel_ids' is sent; 'war_room_channel_ids' must then be non-empty.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -554,10 +568,8 @@ func genAutomationsRuleWriteUpdateCmd() *cobra.Command {
 	var fRotateHTTPPostTriggerToken bool
 	var fOncallIncidentTriggerEnabled bool
 	var fOncallIncidentChannelIDs []int
-	var fOncallIncidentSeverities []string
 	var fWarRoomTriggerEnabled bool
 	var fWarRoomChannelIDs []int
-	var fWarRoomSeverities []string
 	cmd := &cobra.Command{
 		Use:   "automation-rule-update <rule-id>",
 		Short: "Update Automation rule",
@@ -579,12 +591,18 @@ Request fields:
   --environment-id string — BYOC runner ID; required when the resulting 'environment_kind' is 'byoc', rejected otherwise.
   --http-post-trigger-enabled bool — Enable or disable the HTTP POST trigger. 'true' on a rule without one creates it and returns its token in this response.
   --rotate-http-post-trigger-token bool — When 'true', issues a new HTTP POST trigger token and invalidates the old one. The trigger must exist and be enabled. The new token is returned only in this response.
-  --oncall-incident-trigger-enabled bool — Enable or disable the On-call incident trigger. Creating it on a rule that has none also needs 'oncall_incident_channel_ids' and 'oncall_incident_severities'.
+  --oncall-incident-trigger-enabled bool — Enable or disable the On-call incident trigger. Creating it on a rule that has none also needs 'oncall_incident_channel_ids'.
   --oncall-incident-channel-ids []int — Replaces the watched channel IDs when non-empty; an empty or omitted list keeps the stored IDs.
-  --oncall-incident-severities []string — Replaces the watched severities when non-empty ('Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels); an empty or omitted list keeps the stored values. [Critical, Warning, Info]
-  --war-room-trigger-enabled bool — Enable or disable the war room trigger. Creating it on a rule that has none also needs 'war_room_channel_ids' and 'war_room_severities'. Omit to keep the current value.
+  --war-room-trigger-enabled bool — Enable or disable the war room trigger. Creating it on a rule that has none also needs 'war_room_channel_ids'. Omit to keep the current value.
   --war-room-channel-ids []int — Replaces the channel IDs whose war rooms start a run when non-empty; an empty or omitted list keeps the stored IDs.
-  --war-room-severities []string — Replaces the war room severities when non-empty ('Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels); an empty or omitted list keeps the stored values. [Critical, Warning, Info]
+  oncall_incident_filters (array<array<object>>, via --data) — Replaces the On-call incident trigger's conditions, in the same form as on create. Omit or send 'null' to keep them; send '[]' to match every incident in the trigger's channels.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
+  war_room_filters (array<array<object>>, via --data) — Replaces the war room trigger's conditions, in the same form as on create. Omit or send 'null' to keep them; send '[]' to match every incident in the trigger's channels.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - account_id (integer) (required) — ID of the account that owns the rule.
@@ -613,8 +631,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - status (string) (required) — Run status, same meanings as 'status' in List Automation runs: 'queued', 'running', 'retrying' (in progress); 'succeeded', 'partial', 'failed', 'skipped' (did not execute or merged into another run), 'abandoned' (never completed), 'blocked' (ended waiting on a connector authorization). [queued, running, retrying, succeeded, partial, failed, skipped, abandoned, blocked]
   - name (string) (required) — Display name of the rule.
   - oncall_incident_channel_ids (array<integer>) — Channel IDs the On-call incident trigger watches. Omitted when the rule has no such trigger.
+  - oncall_incident_filters (array<array<object>>) — Incident conditions of the On-call incident trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no such trigger.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
   - oncall_incident_merge_similar (boolean) (required) — Whether similar incidents are merged into one analysis (see the create request). 'true' when the rule has no On-call incident trigger.
-  - oncall_incident_severities (array<string>) — Incident severities the On-call incident trigger watches: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no such trigger. [Critical, Warning, Info]
   - oncall_incident_trigger_enabled (boolean) (required) — Whether the On-call incident trigger is enabled.
   - oncall_incident_trigger_id (string) — On-call incident trigger ID. Omitted when the rule has no On-call incident trigger.
   - owner_id (integer) (required) — Person ID of the member who created the rule. For a personal rule, the only person who can manage it.
@@ -628,12 +649,15 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - timezone (string) (required) — IANA timezone 'cron_expr' is evaluated in. Always populated for rules created after this field shipped; empty on legacy rows created before it, which still resolve to UTC when scheduled.
   - updated_at (string) (required) — Last update time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - war_room_channel_ids (array<integer>) — Channel IDs whose war rooms start a run. Omitted when the rule has no war room trigger.
-  - war_room_severities (array<string>) — Incident severities whose war rooms start a run: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no war room trigger. [Critical, Warning, Info]
+  - war_room_filters (array<array<object>>) — Incident conditions of the war room trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no war room trigger.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
   - war_room_trigger_enabled (boolean) (required) — Whether the war room trigger is enabled.
   - war_room_trigger_id (string) — War room trigger ID. Omitted when the rule has no war room trigger.
 `,
 		Args:    requireBodyFieldOrExactArg("rule_id", "rule-id"),
-		Example: `  flashduty safari automation-rule-update --data '{"cron_expr":"15 9 * * 1","enabled":true,"oncall_incident_channel_ids":[456],"oncall_incident_severities":["Critical","Warning"],"oncall_incident_trigger_enabled":true,"rotate_http_post_trigger_token":true,"rule_id":"arule_7NnLzY2Qp8xS4kUaV3mR6b"}'`,
+		Example: `  flashduty safari automation-rule-update --data '{"cron_expr":"15 9 * * 1","enabled":true,"oncall_incident_channel_ids":[456],"oncall_incident_filters":[[{"key":"severity","oper":"IN","vals":["Critical","Warning"]}]],"oncall_incident_trigger_enabled":true,"rotate_http_post_trigger_token":true,"rule_id":"arule_7NnLzY2Qp8xS4kUaV3mR6b"}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -679,17 +703,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("oncall-incident-channel-ids") {
 						body["oncall_incident_channel_ids"] = fOncallIncidentChannelIDs
 					}
-					if cmd.Flags().Changed("oncall-incident-severities") {
-						body["oncall_incident_severities"] = fOncallIncidentSeverities
-					}
 					if cmd.Flags().Changed("war-room-trigger-enabled") {
 						body["war_room_trigger_enabled"] = fWarRoomTriggerEnabled
 					}
 					if cmd.Flags().Changed("war-room-channel-ids") {
 						body["war_room_channel_ids"] = fWarRoomChannelIDs
-					}
-					if cmd.Flags().Changed("war-room-severities") {
-						body["war_room_severities"] = fWarRoomSeverities
 					}
 					return nil
 				})
@@ -719,12 +737,10 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fEnvironmentID, "environment-id", "", "BYOC runner ID; required when the resulting 'environment_kind' is 'byoc', rejected otherwise.")
 	cmd.Flags().BoolVar(&fHTTPPostTriggerEnabled, "http-post-trigger-enabled", false, "Enable or disable the HTTP POST trigger. 'true' on a rule without one creates it and returns its token in this response.")
 	cmd.Flags().BoolVar(&fRotateHTTPPostTriggerToken, "rotate-http-post-trigger-token", false, "When 'true', issues a new HTTP POST trigger token and invalidates the old one. The trigger must exist and be enabled. The new token is returned only in this response.")
-	cmd.Flags().BoolVar(&fOncallIncidentTriggerEnabled, "oncall-incident-trigger-enabled", false, "Enable or disable the On-call incident trigger. Creating it on a rule that has none also needs 'oncall_incident_channel_ids' and 'oncall_incident_severities'.")
+	cmd.Flags().BoolVar(&fOncallIncidentTriggerEnabled, "oncall-incident-trigger-enabled", false, "Enable or disable the On-call incident trigger. Creating it on a rule that has none also needs 'oncall_incident_channel_ids'.")
 	cmd.Flags().IntSliceVar(&fOncallIncidentChannelIDs, "oncall-incident-channel-ids", nil, "Replaces the watched channel IDs when non-empty; an empty or omitted list keeps the stored IDs.")
-	cmd.Flags().StringSliceVar(&fOncallIncidentSeverities, "oncall-incident-severities", nil, "Replaces the watched severities when non-empty ('Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels); an empty or omitted list keeps the stored values. [Critical, Warning, Info]")
-	cmd.Flags().BoolVar(&fWarRoomTriggerEnabled, "war-room-trigger-enabled", false, "Enable or disable the war room trigger. Creating it on a rule that has none also needs 'war_room_channel_ids' and 'war_room_severities'. Omit to keep the current value.")
+	cmd.Flags().BoolVar(&fWarRoomTriggerEnabled, "war-room-trigger-enabled", false, "Enable or disable the war room trigger. Creating it on a rule that has none also needs 'war_room_channel_ids'. Omit to keep the current value.")
 	cmd.Flags().IntSliceVar(&fWarRoomChannelIDs, "war-room-channel-ids", nil, "Replaces the channel IDs whose war rooms start a run when non-empty; an empty or omitted list keeps the stored IDs.")
-	cmd.Flags().StringSliceVar(&fWarRoomSeverities, "war-room-severities", nil, "Replaces the war room severities when non-empty ('Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels); an empty or omitted list keeps the stored values. [Critical, Warning, Info]")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -878,11 +894,17 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - icon (string) (required) — Icon identifier the console displays for the template, e.g. 'siren'.
     - key (string) — Stable, locale-independent template ID (lowercase letters, digits, underscores). Present only on templates that other console pages link to directly; omitted otherwise.
     - name (string) (required) — Localized template name; use it as the rule 'name'.
-    - oncall_incident_severities (array<string>) — Prefill for 'oncall_incident_severities' ('Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels). Omitted when the template does not use the On-call incident trigger. [Critical, Warning, Info]
+    - oncall_incident_filters (array<array<object>>) — Prefill for 'oncall_incident_filters'. Omitted when the template does not use the On-call incident trigger or has no conditions.
+      - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+      - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+      - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
     - oncall_incident_trigger_enabled (boolean) (required) — Prefill for 'oncall_incident_trigger_enabled'; when 'true', add 'oncall_incident_channel_ids' before creating.
     - prompt (string) (required) — Prefill for the create request's 'prompt'.
     - schedule_trigger_enabled (boolean) (required) — Prefill for 'schedule_trigger_enabled'; 'true' exactly when 'cron_expr' is present.
-    - war_room_severities (array<string>) — Prefill for 'war_room_severities' ('Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels). Omitted when the template does not use the war room trigger. [Critical, Warning, Info]
+    - war_room_filters (array<array<object>>) — Prefill for 'war_room_filters'. Omitted when the template does not use the war room trigger or has no conditions.
+      - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+      - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+      - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
     - war_room_trigger_enabled (boolean) (required) — Prefill for 'war_room_trigger_enabled'; when 'true', add 'war_room_channel_ids' before creating.
 `,
 		Example: `  flashduty safari automation-template-list --data '{"locale":"en-US"}'`,
