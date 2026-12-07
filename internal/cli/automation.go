@@ -39,24 +39,24 @@ func newAutomationCmd() *cobra.Command {
 
 func newAutomationCreateCmd() *cobra.Command {
 	var (
-		name              string
-		teamID            int64
-		schedule          string
-		at                string
-		weekday           string
-		cronExpr          string
-		disabled          bool
-		scheduleEnabled   = true
-		httpPostTrigger   bool
-		prompt            string
-		promptFile        string
-		environmentKind   string
-		environmentID     string
-		runIn             string
-		timezone          string
-		warRoomTrigger    bool
-		warRoomChannels   []int64
-		warRoomFilters    string
+		name            string
+		teamID          int64
+		schedule        string
+		at              string
+		weekday         string
+		cronExpr        string
+		disabled        bool
+		scheduleEnabled = true
+		httpPostTrigger bool
+		prompt          string
+		promptFile      string
+		environmentKind string
+		environmentID   string
+		runIn           string
+		timezone        string
+		warRoomTrigger  bool
+		warRoomChannels []int64
+		warRoomFilters  string
 	)
 
 	cmd := &cobra.Command{

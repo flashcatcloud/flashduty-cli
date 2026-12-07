@@ -30,10 +30,6 @@ var listDefaultsBySDKMethod = map[string]listDefaults{
 	"DedicatedIntegrations.ReadList":           {Limit: 100, PageBase: pageOne},
 	"ErrorIngestionRules.HistoryList":          {Limit: 20, PageBase: pageZero},
 	"Facets.FacetCount":                        {Limit: 100},
-	"Heatmaps.Background":                      {PageBase: pageUnknown},
-	"Heatmaps.ClickPoints":                     {PageBase: pageUnknown},
-	"Heatmaps.Elements":                        {PageBase: pageUnknown},
-	"Heatmaps.ScrollMap":                       {PageBase: pageUnknown},
 	"Incidents.AlertList":                      {Limit: 1000, PageBase: pageOne},
 	"Incidents.Feed":                           {Limit: 20, PageBase: pageOne},
 	"Incidents.List":                           {Limit: 20, PageBase: pageUnknown},
@@ -61,5 +57,4 @@ var listDefaultsBySDKMethod = map[string]listDefaults{
 	"Skills.ReadList":                          {Limit: 20, PageBase: pageOne},
 	"Sourcemaps.List":                          {Limit: 20, PageBase: pageOne},
 	"Teams.ReadList":                           {Limit: 20, PageBase: pageOne},
-	"UserLookup.Sessions":                      {PageBase: pageUnknown},
 }

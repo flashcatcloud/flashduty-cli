@@ -705,9 +705,11 @@ func intDefault(s map[string]any) int {
 
 // pageBaseOf names how a command's page property is numbered, from the schema's
 // structured `default` only: 1 is one-based, 0 is zero-based, and no default
-// leaves the base unknown. It is "" for any property other than the page.
+// leaves the base unknown. It is "" for any property other than the page
+// number, including a string `page` that names a page of the monitored app
+// (RUM heatmaps).
 func pageBaseOf(wire string, s map[string]any) string {
-	if wire != "p" && wire != "page" {
+	if (wire != "p" && wire != "page") || typeStr(s) != "integer" {
 		return ""
 	}
 	switch s["default"] {

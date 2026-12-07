@@ -53,13 +53,13 @@ flashduty status-page change-active-list <page_id> --type incident
 List active status page events
 - `<page-id>` (positional, required) int64 — Status page ID.
 - `--type` string (required) — Event type filter. Required. Returns only in-progress (non-terminal) events — 'investigating'/'identified'/'monitoring' for 'incident', 'scheduled'/'ongoing' for 'maintenance'. · enum: incident | maintenance
-- response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: affected_components (array<object>); auto_update_by_schedule (boolean); change_id (integer); close_at_seconds (string); description (string); is_retrospective (boolean); linked_change_ids (array<string>); notify_subscribers (boolean); page_id (integer); responder_ids (array<integer>); start_at_seconds (string); status (string); title (string); type (string); updates (array<object>)
+- response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: affected_components (array<object>); auto_update_by_schedule (boolean); change_id (integer); close_at_seconds (string); description (string); i18n (object); is_retrospective (boolean); linked_change_ids (array<string>); notify_subscribers (boolean); page_id (integer); responder_ids (array<integer>); start_at_seconds (string); status (string); title (string); type (string); updates (array<object>)
 
 ### change-create <page-id>
 Create status page event
 - `--auto-update-by-schedule` bool — Maintenance only: automatically advance the status based on the scheduled window.
 - `--close-at-seconds` string — Event close time in Unix seconds; must be greater than or equal to the first update's 'at_seconds'. For maintenances this is the scheduled end; with 'auto_update_by_schedule' the event switches to 'completed' at this time, which must be within 30 days from now. For a retrospective event in a terminal status, omitting it uses the latest update's time. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
-- `--description` string (required) — Event description (Markdown). Must not be empty.
+- `--description` string — Event description (Markdown). Required unless 'i18n' supplies a description, or at least one entry in 'updates' carries one.
 - `--draft-id` string — ID of a draft created by 'POST /status-page/draft/create' to publish with this event. The draft must be pending, target this 'page_id' and 'type', and have no 'change_id'; it is marked published once the event is created. Omit when not publishing a draft.
 - `--is-retrospective` bool — Mark the event as retrospective (a past event recorded afterwards). Requires at least 2 entries in 'updates'.
 - `--linked-changes` stringSlice — Linked change IDs (related incidents, deployments, etc.).
@@ -68,9 +68,9 @@ Create status page event
 - `--responders` intSlice — Member IDs responsible for the event.
 - `--start-at-seconds` string — Event start time in Unix seconds. Maintenances store this value as the scheduled start (with 'auto_update_by_schedule', the time the event switches to 'ongoing'); when it is omitted or 0, and always for incidents, the start time is the first update's 'at_seconds'. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
 - `--status` string (required) — Initial event status. 'investigating'/'identified'/'monitoring'/'resolved' apply to incidents; 'scheduled'/'ongoing'/'completed' apply to maintenances. · enum: investigating | identified | monitoring | resolved | scheduled | ongoing | completed
-- `--title` string (required) — Event title, up to 255 characters. (≤255 chars)
+- `--title` string — Event title, up to 255 characters. Required unless 'i18n' supplies a title for at least one locale. (≤255 chars)
 - `--type` string (required) — Change type: 'incident' unplanned incident, 'maintenance' planned maintenance. · enum: incident | maintenance
-- body-only (`--data`): updates (array<object>) (required)
+- body-only (`--data`): i18n (object); updates (array<object>) (required)
 - response: single object (`data` unwrapped to the top level) — fields: change_id (integer); change_name (string)
 
 ### change-delete
@@ -82,7 +82,7 @@ Delete status page event
 Get status page event detail
 - `--change-id` int64 (required) — Event (change) ID.
 - `--page-id` int64 (required) — Status page ID.
-- response: single object (`data` unwrapped to the top level) — fields: affected_components (array<object>); auto_update_by_schedule (boolean); change_id (integer); close_at_seconds (string); description (string); is_retrospective (boolean); linked_change_ids (array<string>); notify_subscribers (boolean); page_id (integer); responder_ids (array<integer>); start_at_seconds (string); status (string); title (string); type (string); updates (array<object>)
+- response: single object (`data` unwrapped to the top level) — fields: affected_components (array<object>); auto_update_by_schedule (boolean); change_id (integer); close_at_seconds (string); description (string); i18n (object); is_retrospective (boolean); linked_change_ids (array<string>); notify_subscribers (boolean); page_id (integer); responder_ids (array<integer>); start_at_seconds (string); status (string); title (string); type (string); updates (array<object>)
 
 ### change-list <page-id>
 List status page events
@@ -103,7 +103,7 @@ Create event timeline entry
 - `--draft-id` string — ID of a pending draft created by 'POST /status-page/draft/create' whose 'change_id' is this event; it is marked published when the update is stored. Omit when not publishing a draft.
 - `--page-id` int64 (required) — Status page ID; obtain it from 'GET /status-page/list'.
 - `--status` string (required) — Event status after this update; must be valid for the event type. Pass the current status to post an update without a status change. When moving to 'resolved' or 'completed', all affected components must be back to 'operational'. | Value | Meaning | |---|---| | 'investigating' | Investigating (incident). | | 'identified' | Root cause identified (incident). | | 'monitoring' | Fix deployed, monitoring (incident). | | 'resolved' | Resolved (incident). | | 'scheduled' | Scheduled (maintenance). | | 'ongoing' | In progress (maintenance). | | 'completed' | Completed (maintenance). | · enum: investigating | identified | monitoring | resolved | scheduled | ongoing | completed
-- body-only (`--data`): component_changes (array<object>)
+- body-only (`--data`): component_changes (array<object>); i18n (object)
 - response: single object (`data` unwrapped to the top level) — fields: update_id (string)
 
 ### change-timeline-delete
@@ -119,14 +119,17 @@ Update event timeline entry
 - `--description` string — New update description (Markdown). Omit or pass an empty string to keep the current text; editing the latest entry also updates the event description.
 - `--page-id` int64 (required) — Status page ID; obtain it from 'GET /status-page/list'.
 - `--update-id` string (required) — Target timeline update ID; obtain it from 'GET /status-page/change/info'.
+- body-only (`--data`): i18n (object)
 
 ### change-update
 Update status page event
 - `--change-id` int64 (required) — Target change ID; obtain it from 'GET /status-page/change/list'.
+- `--description` string — New event description (Markdown). Omit to keep the existing value; an empty string clears it.
 - `--linked-changes` stringSlice — Linked event IDs, replacing the current list. An omitted or empty array keeps the current list.
 - `--page-id` int64 (required) — Status page ID; obtain it from 'GET /status-page/list'.
 - `--responders` intSlice — Member IDs responsible for this event, replacing the current list. An omitted or empty array keeps the current list.
 - `--title` string — New event title, up to 255 characters. Omit to keep the existing value. (≤255 chars)
+- body-only (`--data`): i18n (object)
 
 ### component-delete <component-id> [<id2>...]
 Delete status page component
@@ -173,7 +176,7 @@ Get status page draft
 ### info <page-id>
 Get status page detail
 - `<page-id>` (positional, required) int64 — Status page ID.
-- response: single object (`data` unwrapped to the top level) — fields: components (array<object>); contact_info (string); custom_domain (string); custom_links (array<object>); dark_logo (string); date_view (string); display_uptime_mode (string); enabled_locales (array<string>); favicon (string); i18n (object); logo (string); logo_url (string); managed_domain_feature_enabled (boolean); name (string); page_footer (string); page_header (string); page_id (integer); sections (array<object>); subscription (object); template_preference (string); type (string); url_name (string)
+- response: single object (`data` unwrapped to the top level) — fields: ai_translate_enabled (boolean); components (array<object>); contact_info (string); custom_domain (string); custom_links (array<object>); dark_logo (string); date_view (string); display_uptime_mode (string); enabled_locales (array<string>); favicon (string); i18n (object); logo (string); logo_url (string); managed_domain_feature_enabled (boolean); name (string); page_footer (string); page_header (string); page_id (integer); sections (array<object>); subscription (object); template_preference (string); type (string); url_name (string)
 
 ### list
 List status pages
@@ -242,7 +245,7 @@ Delete status page template
 List status page templates
 - `<page-id>` (positional, required) int64 — Status page ID.
 - `--type` string (required) — Template category. 'pre_defined' returns predefined event templates; 'message' returns message notification templates. · enum: pre_defined | message
-- response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: description (string); messages (object); status (string); template_id (string); title (string); type (string)
+- response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: description (string); i18n (object); messages (object); status (string); template_id (string); title (string); type (string)
 
 ### template-upsert <page-id>
 Upsert status page template
