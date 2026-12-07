@@ -41,6 +41,7 @@ Request fields:
 
 Response fields ('data' envelope is unwrapped — rows are nested under environments[]; pipe 'jq '.environments[]'', NOT '.data.environments[]'):
   - environments (array<object>) (required) — Runners on this page.
+    - app_credentials_disabled (boolean) — 'true' when this Runner withholds every App credential — GitHub/GitLab tokens, the Kubernetes kubectl proxy token, and the github/gitlab skills; omitted otherwise.
     - arch (string) — CPU architecture reported by the Runner, such as 'amd64' or 'arm64'.
     - can_edit (boolean) (required) — 'true' when the caller can manage this Runner.
     - created_at (string) (required) — Creation time in Unix epoch milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
@@ -52,7 +53,6 @@ Response fields ('data' envelope is unwrapped — rows are nested under environm
     - os (string) — Operating system reported by the Runner, such as 'linux' or 'darwin'.
     - status (string) (required) — Live status: 'pending' created but never connected; 'online' connected; 'offline' was connected, now disconnected; 'degraded' connected but the executor is unhealthy. [pending, online, offline, degraded]
     - team_id (integer) (required) — Owning team ID; 0 for an account-scope Runner.
-    - vcs_credentials_disabled (boolean) — 'true' when GitHub/GitLab tokens are not injected into commands on this Runner; omitted otherwise.
     - version (string) — Runner version reported on its last connection; omitted before the first connection.
   - latest_version (string) (required) — Latest Runner version offered by the platform; compare it with each item's 'version' to find Runners that need an upgrade.
   - total (integer) (required) — Number of Runners matching the filter.

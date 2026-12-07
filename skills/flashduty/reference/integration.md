@@ -221,9 +221,9 @@ List Feishu chats for an IM integration
 - response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: chat_id (string); name (string); description (string); external (boolean); origin (string)
 
 ### im-person-linked-list
-List IM-linked persons
-- `--data-source-id` int64 — Alias for 'integration_id' (legacy parameter name). Either 'integration_id' or 'data_source_id' must be provided.
-- `--integration-id` int64 — IM integration ID; obtain it from 'POST /datasource/im/war-room-enabled/list'. Either 'integration_id' or 'data_source_id' must be provided.
+List members linked to an IM app
+- `--data-source-id` int64 — Legacy alias of 'integration_id'; pass this or 'integration_id', and both must match when given together.
+- `--integration-id` int64 — IM integration ID. Pass this or 'data_source_id'; when both are given they must match.
 - response: single object (`data` unwrapped to the top level) — fields: person_ids (array<integer>)
 
 ### im-person-try-link <integration-id>

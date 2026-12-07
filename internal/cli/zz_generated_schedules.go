@@ -95,7 +95,7 @@ Request fields:
   --status int — '0' = enabled, '1' = disabled. On update, omitting it keeps the current state. On create it takes precedence over 'disabled'.
   --team-id int — ID of the owning team; obtain it from 'POST /team/list'. On create, omitting it leaves the schedule without a team ('0'); on update, omitting it keeps the current team.
   --time-zone string — IANA time zone in which the schedule's wall-clock rules are evaluated, for example 'Asia/Shanghai' or 'UTC'; abbreviations such as 'EST' and 'Etc/GMT±N' are rejected. Set on create (default: evaluated in 'Asia/Shanghai'); immutable afterwards — on update send nothing or the current value. On preview it sets the evaluation time zone.
-  layers (array<object>, via --data) — Rotation layers. Required in practice: on update the list replaces all existing layers, so omitting it deletes every layer.
+  layers (array<object>, via --data) — Rotation layers. Required in practice: on update the list replaces all existing layers, so omitting it deletes every layer. At most 1000 items per request; split larger sets into several calls.
     - account_id (integer) (required) — ID of the account that owns the layer. Set by the server.
     - create_at (integer) (required) — Creation timestamp (Unix seconds).
     - create_by (integer) (required) — Creator person ID.
@@ -238,7 +238,7 @@ Delete one or more on-call schedules by ID, together with their layers.
 API: POST /schedule/delete (scheduleDelete)
 
 Request fields:
-  --schedule-ids []int (required) — Schedule IDs to operate on; obtain them from 'POST /schedule/list'.
+  --schedule-ids []int (required) — Schedule IDs to operate on; obtain them from 'POST /schedule/list'. At most 100 items per request; split larger sets into several calls. Duplicates are ignored.
 `,
 		Args:    requireBodyFieldOrArgs("schedule_ids", "schedule-ids"),
 		Example: `  flashduty schedule delete --data '{"schedule_ids":[5789640530410]}'`,
@@ -268,7 +268,7 @@ Request fields:
 			})
 		},
 	}
-	cmd.Flags().IntSliceVar(&fScheduleIDs, "schedule-ids", nil, "Schedule IDs to operate on; obtain them from 'POST /schedule/list'. (required)")
+	cmd.Flags().IntSliceVar(&fScheduleIDs, "schedule-ids", nil, "Schedule IDs to operate on; obtain them from 'POST /schedule/list'. At most 100 items per request; split larger sets into several calls. Duplicates are ignored. (required)")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -463,7 +463,7 @@ Return the basic configuration of several on-call schedules by ID, without layer
 API: POST /schedule/infos (scheduleInfos)
 
 Request fields:
-  --schedule-ids []int (required) — Schedule ID list; obtain IDs from 'POST /schedule/list'.
+  --schedule-ids []int (required) — Schedule ID list; obtain IDs from 'POST /schedule/list'. At most 100 items per request; split larger sets into several calls. Duplicates are ignored.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - items (array<object>) (required) — Matching schedules; an empty array when none match.
@@ -593,7 +593,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 			})
 		},
 	}
-	cmd.Flags().IntSliceVar(&fScheduleIDs, "schedule-ids", nil, "Schedule ID list; obtain IDs from 'POST /schedule/list'. (required)")
+	cmd.Flags().IntSliceVar(&fScheduleIDs, "schedule-ids", nil, "Schedule ID list; obtain IDs from 'POST /schedule/list'. At most 100 items per request; split larger sets into several calls. Duplicates are ignored. (required)")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -842,7 +842,7 @@ Request fields:
   --time-zone string — IANA time zone in which the schedule's wall-clock rules are evaluated, for example 'Asia/Shanghai' or 'UTC'; abbreviations such as 'EST' and 'Etc/GMT±N' are rejected. Set on create (default: evaluated in 'Asia/Shanghai'); immutable afterwards — on update send nothing or the current value. On preview it sets the evaluation time zone.
   --since string — Window start, written to start (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
   --until string — Window end, written to end (Unix seconds); same forms as --since, plus '+2h' for the future.
-  layers (array<object>, via --data) — Rotation layers. Required in practice: on update the list replaces all existing layers, so omitting it deletes every layer.
+  layers (array<object>, via --data) — Rotation layers. Required in practice: on update the list replaces all existing layers, so omitting it deletes every layer. At most 1000 items per request; split larger sets into several calls.
     - account_id (integer) (required) — ID of the account that owns the layer. Set by the server.
     - create_at (integer) (required) — Creation timestamp (Unix seconds).
     - create_by (integer) (required) — Creator person ID.
@@ -1273,7 +1273,7 @@ Request fields:
   --status int — '0' = enabled, '1' = disabled. On update, omitting it keeps the current state. On create it takes precedence over 'disabled'.
   --team-id int — ID of the owning team; obtain it from 'POST /team/list'. On create, omitting it leaves the schedule without a team ('0'); on update, omitting it keeps the current team.
   --time-zone string — IANA time zone in which the schedule's wall-clock rules are evaluated, for example 'Asia/Shanghai' or 'UTC'; abbreviations such as 'EST' and 'Etc/GMT±N' are rejected. Set on create (default: evaluated in 'Asia/Shanghai'); immutable afterwards — on update send nothing or the current value. On preview it sets the evaluation time zone.
-  layers (array<object>, via --data) — Rotation layers. Required in practice: on update the list replaces all existing layers, so omitting it deletes every layer.
+  layers (array<object>, via --data) — Rotation layers. Required in practice: on update the list replaces all existing layers, so omitting it deletes every layer. At most 1000 items per request; split larger sets into several calls.
     - account_id (integer) (required) — ID of the account that owns the layer. Set by the server.
     - create_at (integer) (required) — Creation timestamp (Unix seconds).
     - create_by (integer) (required) — Creator person ID.

@@ -151,6 +151,85 @@ Test application webhook
 - `--webhook-url` string (required) — Webhook URL to receive the sample alert event; must use 'http' or 'https'. Not saved: use 'POST /rum/application/update' with 'alerting.webhook_url' to store it.
 - response: single object (`data` unwrapped to the top level) — fields: message (string); ok (boolean); status_code (integer)
 
+### behavior-event-create <application-id>
+Create a behavior event
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--description` string — Free-text description, at most 512 bytes. (≤512 chars)
+- `--name` string (required) — Event name, unique per application. 1-128 characters. (1-128 chars)
+- body-only (`--data`): rules (array<object>) (required)
+- response: single object (`data` unwrapped to the top level) — fields: created_at (string); created_by (integer); description (string); event_id (string); name (string); rules (array<object>); status (string); updated_at (string); updated_by (integer); version (integer)
+
+### behavior-event-delete
+Delete a behavior event
+- `--application-id` string (required) — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--event-id` string (required) — Behavior event ID (a short UUID assigned at creation).
+
+### behavior-event-hide
+Hide a behavior event
+- `--application-id` string (required) — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--event-id` string (required) — Behavior event ID (a short UUID assigned at creation).
+
+### behavior-event-history
+List behavior event history
+- `--application-id` string (required) — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--event-id` string (required) — Behavior event ID (a short UUID assigned at creation).
+- response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: name (string); rules (array<object>); updated_at (string); updated_by (integer); version (integer)
+
+### behavior-event-info
+Get behavior event detail
+- `--application-id` string (required) — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--end-time` int64 — End of the window, Unix timestamp in milliseconds. Defaults to now when omitted.
+- `--event-id` string (required) — Behavior event ID (a short UUID assigned at creation).
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 — Start of the window, Unix timestamp in milliseconds. Omit both bounds to use the last 7 days; a range wider than 14 days is rejected.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- response: single object (`data` unwrapped to the top level) — fields: daily (array<object>); event (object); funnels (array<object>)
+
+### behavior-event-list <application-id>
+List behavior events
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--end-time` int64 — End of the window, Unix timestamp in milliseconds. Defaults to now when omitted.
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 — Start of the window, Unix timestamp in milliseconds. Omit both bounds to use the last 7 days; a range wider than 14 days is rejected.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: created_at (string); created_by (integer); description (string); event_id (string); funnels (array<object>); hits (integer); name (string); prev_hits (integer); rules (array<object>); status (string); updated_at (string); updated_by (integer); version (integer); visitors (integer)
+
+### behavior-event-preview <application-id>
+Preview behavior event rules
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--end-time` int64 — End of the window, Unix timestamp in milliseconds. Defaults to now when omitted.
+- `--except-event-id` string — Event to leave out of the overlap list, typically the one being edited.
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 — Start of the window, Unix timestamp in milliseconds. Omit both bounds to use the last 7 days; a range wider than 14 days is rejected.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- body-only (`--data`): rules (array<object>) (required)
+- response: single object (`data` unwrapped to the top level) — fields: daily (array<object>); hits (integer); matches (array<object>); overlaps (array<object>); page_clicks (integer); rage_clicks (integer); visitors (integer)
+
+### behavior-event-raw-clicks <application-id>
+List raw captured clicks
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--end-time` int64 — End of the window, Unix timestamp in milliseconds. Defaults to now when omitted.
+- `--limit` int64 — Maximum groups to return. 1-200, default 100. (1-200)
+- `--only-unclassified` bool — When 'true', return only groups no saved event matches yet.
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 — Start of the window, Unix timestamp in milliseconds. Omit both bounds to use the last 7 days; a range wider than 14 days is rejected.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- response: `{items: [...], sample_rate}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: clicks (integer); error_clicks (integer); event_id (string); event_name (string); frustrated (integer); name (string); page (string); selector_count (integer); selectors (array<string>); visitors (integer)
+
+### behavior-event-unhide
+Unhide a behavior event
+- `--application-id` string (required) — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--event-id` string (required) — Behavior event ID (a short UUID assigned at creation).
+
+### behavior-event-update
+Update a behavior event
+- `--application-id` string (required) — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--description` string — New description. Omit to keep the current one; a description-only edit does not bump 'version'. (≤512 chars)
+- `--event-id` string (required) — Behavior event ID (a short UUID assigned at creation).
+- `--name` string — New name. Omit to keep the current one; a name or rule change bumps 'version'. (1-128 chars)
+- body-only (`--data`): rules (array<object>)
+- response: same shape as `behavior-event-create <application-id>` above
+
 ### dashboard-create
 Create dashboard
 - `--application-id` string (required) — Application the dashboard belongs to. Every query in 'definition' must read this same application. 1 to 64 bytes.
@@ -275,14 +354,14 @@ Update an error ingestion rule
 
 ### facet-count
 Count facet value distribution
-- `--dql` string — RUM DQL filter expression applied before counting. Fields in it are validated against the 'scope'.
+- `--dql` string — RUM DQL filter expression applied before counting. Fields in it are validated against the 'scope'. A value list in a filter ('field:(a OR b ...)') may hold at most 100 values.
 - `--end-time` int64 (required) — End of the time range, Unix epoch milliseconds. Maximum 31-day span.
 - `--facet-key` string (required) — Field key whose value distribution to count, such as 'error_type'. Must be a facet field of the given 'scope' with 'show_type: list' and a non-array 'value_type'. List candidates with 'POST /rum/field/list'.
 - `--kind` string — Symbol kind, used only when 'scope' is 'sourcemap' and only meaningful for 'android'/'harmony': 'mapping' (default) selects ProGuard/R8 mappings or ArkTS sourcemaps, 'native' selects native .so symbols. · enum: mapping | native
 - `--limit` int64 — Maximum number of top values to return. Default 100, maximum 100. (max 100)
 - `--scope` string (required) — RUM data scope to query. One of: | Value | Meaning | |---|---| | 'session' | User sessions | | 'view' | Page views | | 'action' | User actions | | 'error' | Error events | | 'resource' | Resource loads | | 'long_task' | Long tasks | | 'vital' | Performance vitals (Web Vitals, etc.) | | 'issue' | Aggregated error-tracking issues | | 'sourcemap' | Sourcemap / symbol files | · enum: session | view | action | error | resource | long_task | vital | issue | sourcemap
 - `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
-- `--sql` string — Bare SQL 'WHERE' condition (without the 'WHERE' keyword) for extra filtering, such as 'env = 'prod''. Any occurrence of 'SELECT' is rejected.
+- `--sql` string — Bare SQL 'WHERE' condition (without the 'WHERE' keyword) for extra filtering, such as 'env = 'prod''. A second statement, a subquery or a 'UNION' is rejected; a value that merely contains the word 'select' is plain text. A value list in a filter ('field IN (...)') may hold at most 100 values.
 - `--start-time` int64 (required) — Start of the time range, Unix epoch milliseconds.
 - `--type` string — Symbol-store platform, used only when 'scope' is 'sourcemap'. Defaults to 'browser' when omitted; 'web' and 'javascript' are accepted aliases of 'browser'. | Value | Store queried | |---|---| | 'browser' / 'web' / 'javascript' | JavaScript sourcemaps (excluding HarmonyOS ArkTS and React Native rows) | | 'android' | Android ProGuard/R8 mappings; with 'kind=native', Android NDK .so symbols | | 'ios' | iOS dSYM symbols | | 'miniprogram' | WeChat mini program sourcemaps | | 'harmony' | HarmonyOS ArkTS sourcemaps; with 'kind=native', HarmonyOS .so symbols | | 'flutter' | Flutter Dart AOT symbols | | 'electron' | Electron Breakpad symbols | | 'react-native' | React Native JS sourcemaps | · enum: browser | web | javascript | android | ios | miniprogram | harmony | flutter | electron | react-native
 - `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
@@ -295,13 +374,187 @@ List RUM fields
 - `--scopes` stringSlice — Filter by RUM data scopes; unknown values are rejected with a parameter error. Omit to list fields of all scopes. | Value | Meaning | |---|---| | 'session' | User sessions | | 'view' | Page views | | 'action' | User actions | | 'error' | Error events | | 'resource' | Resource loads | | 'long_task' | Long tasks | | 'vital' | Performance vitals (Web Vitals, etc.) | | 'issue' | Aggregated error-tracking issues | | 'sourcemap' | Sourcemap / symbol files | · enum: session | view | action | error | resource | long_task | vital | issue | sourcemap
 - response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: account_id (integer); description (string); edit_able (boolean); enum_values (array<any>); field_key (string); field_name (string); group (string); high_cardinality (boolean); is_facet (boolean); queryable (boolean); scopes (array<string>); show_type (string); status (string); unit_family (string); unit_name (string); value_type (string)
 
+### funnel-breakdown <application-id>
+Break down funnel by dimension
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--end-time` int64 — End of the window, Unix timestamp in milliseconds. Defaults to now when omitted.
+- `--field` string (required) — Dimension to split by. Unsupported values return 'InvalidParameter'. Dimension to split by: 'env', 'version', 'device_type', 'browser_name', 'os_name' or 'geo_country' — the columns shared by the views and actions tables. · enum: env | version | device_type | browser_name | os_name | geo_country
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 — Start of the window, Unix timestamp in milliseconds. Omit both bounds to use the last 7 days; a range wider than 14 days is rejected.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- body-only (`--data`): definition (object) (required)
+- response: `{items: [...], field, others}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: completed (integer); conversion (number); entered (integer); steps (array<integer>); value (string); completed (integer); conversion (number); entered (integer); steps (array<integer>); value (string)
+
+### funnel-create <application-id>
+Create a funnel
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--name` string (required) — Funnel name. 1-128 characters. (1-128 chars)
+- body-only (`--data`): definition (object) (required)
+- response: single object (`data` unwrapped to the top level) — fields: created_at (string); created_by (integer); definition (object); funnel_id (string); name (string); updated_at (string); updated_by (integer)
+
+### funnel-delete
+Delete a funnel
+- `--application-id` string (required) — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--funnel-id` string (required) — Funnel ID (a short UUID assigned at creation).
+
+### funnel-drivers <application-id>
+Explain a step's drop-off
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--compare` string — Split the funnel by this dimension before explaining the drop: 'env', 'version', 'device_type', 'browser_name', 'os_name' or 'geo_country'. Omit for the overall funnel. · enum: env | version | device_type | browser_name | os_name | geo_country
+- `--end-time` int64 — End of the window, Unix timestamp in milliseconds. Defaults to now when omitted.
+- `--from-step` int64 (required) — Step the drill-down starts from, 1-based. It must be a step with a following one. (min 1)
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 — Start of the window, Unix timestamp in milliseconds. Omit both bounds to use the last 7 days; a range wider than 14 days is rejected.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- body-only (`--data`): definition (object) (required)
+- response: single object (`data` unwrapped to the top level) — fields: converted (integer); exit_clicks (array<object>); exit_no_click (integer); factors (array<object>); factors_skipped (string); flow (array<object>); from_step (integer); next_pages (array<object>); reached (integer); sessions (array<object>)
+
+### funnel-info
+Get funnel detail
+- `--application-id` string (required) — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--funnel-id` string (required) — Funnel ID (a short UUID assigned at creation).
+- response: same shape as `funnel-create <application-id>` above
+
+### funnel-list <application-id>
+List funnels
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: created_at (string); created_by (integer); definition (object); funnel_id (string); name (string); updated_at (string); updated_by (integer)
+
+### funnel-paths <application-id>
+Query the page path flow
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--depth` int64 — How many distinct pages to follow. 2-5, default 3. (2-5)
+- `--direction` string (required) — Direction along the session: 'after' follows the pages viewed after the start, 'before' the pages viewed before it. · enum: after | before
+- `--end-time` int64 — End of the window, Unix timestamp in milliseconds. Defaults to now when omitted.
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start` string — Page path group to follow. Omit to follow the session's entry; 'direction=before' requires it.
+- `--start-time` int64 — Start of the window, Unix timestamp in milliseconds. Omit both bounds to use the last 7 days; a range wider than 14 days is rejected.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- body-only (`--data`): filters (array<object>)
+- response: single object (`data` unwrapped to the top level) — fields: flow (array<object>); names (object); sample_rate (number); sessions (integer)
+
+### funnel-paths-sessions <application-id>
+List sessions of a path flow node
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--depth` int64 — Depth the flow was queried with. 2-5, default 3. (2-5)
+- `--direction` string (required) — Direction along the session: 'after' follows the pages viewed after the start, 'before' the pages viewed before it. · enum: after | before
+- `--end-time` int64 — End of the window, Unix timestamp in milliseconds. Defaults to now when omitted.
+- `--from` string — Page path group at the previous level, to pick one band of the flow. Not checked at level 1; an empty string is a real value (the session's entry, or that it left).
+- `--level` int64 (required) — Level of the flow the sessions come from; 0 is the start page itself, whose sessions all reached it. (min 0)
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start` string — Page path group the flow was built from. Omit to follow the session's entry.
+- `--start-time` int64 — Start of the window, Unix timestamp in milliseconds. Omit both bounds to use the last 7 days; a range wider than 14 days is rejected.
+- `--to` string — Page path group at 'level'. Omit to describe the node whatever the session came from; an empty string is a real value.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- body-only (`--data`): filters (array<object>)
+- response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: application_id (string); browser (string); device_type (string); duration_ms (integer); error_count (integer); has_replay (boolean); more_after (boolean); more_before (boolean); os (string); path (array<string>); session_id (string); start_index (integer); time (string); user (string); usr_id (string); version (string); view_count (integer)
+
+### funnel-query <application-id>
+Run a funnel query
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--compare` string — Split the funnel by this dimension and return its two most frequent values. Omit for the overall funnel only. Dimension to split by: 'env', 'version', 'device_type', 'browser_name', 'os_name' or 'geo_country' — the columns shared by the views and actions tables. · enum: env | version | device_type | browser_name | os_name | geo_country
+- `--end-time` int64 — End of the window, Unix timestamp in milliseconds. Defaults to now when omitted.
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 — Start of the window, Unix timestamp in milliseconds. Omit both bounds to use the last 7 days; a range wider than 14 days is rejected.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- body-only (`--data`): definition (object) (required)
+- response: single object (`data` unwrapped to the top level) — fields: groups (array<object>); result (object)
+
+### funnel-suggest <application-id>
+Suggest funnel starting paths
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--end-time` int64 — End of the window, Unix timestamp in milliseconds. Defaults to now when omitted.
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 — Start of the window, Unix timestamp in milliseconds. Omit both bounds to use the last 7 days; a range wider than 14 days is rejected.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: pages (array<string>); sessions (integer)
+
+### funnel-trend <application-id>
+Get daily funnel conversion
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--end-time` int64 — End of the window, Unix timestamp in milliseconds. Defaults to now when omitted.
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 — Start of the window, Unix timestamp in milliseconds. Omit both bounds to use the last 7 days; a range wider than 14 days is rejected.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- body-only (`--data`): definition (object) (required)
+- response: single object (`data` unwrapped to the top level) — fields: days (array<object>); versions (array<object>)
+
+### funnel-update
+Update a funnel
+- `--application-id` string (required) — RUM application ID. The caller needs read access to it; for write operations, manage access.
+- `--funnel-id` string (required) — Funnel to update. Required by the handler; the call fails with 'InvalidParameter' when it is missing.
+- `--name` string (required) — New funnel name. 1-128 characters. (1-128 chars)
+- body-only (`--data`): definition (object) (required)
+- response: same shape as `funnel-create <application-id>` above
+
+### heatmap-background <application-id>
+Get the heatmap background frame
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it.
+- `--end-time` int64 — End of the window, Unix timestamp in milliseconds. Defaults to now when omitted.
+- `--max-width` int64 — Exclusive upper bound on the viewport width: views narrower than 'max_width' are included. 0 or omitted means no upper bound; it must be greater than 'min_width' when both are set. (min 0)
+- `--min-width` int64 — Smallest viewport width in CSS pixels to include. 0 or omitted means no lower bound. (min 0)
+- `--page` string (required) — Page path group the heatmap is about, e.g. '/checkout'. Required.
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 — Start of the window, Unix timestamp in milliseconds. Omit both bounds to use the last 7 days; a range wider than 14 days is rejected.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- body-only (`--data`): cohort (object)
+- response: single object (`data` unwrapped to the top level) — fields: background (object)
+
+### heatmap-click-points <application-id>
+List heatmap click points
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it.
+- `--end-time` int64 — End of the window, Unix timestamp in milliseconds. Defaults to now when omitted.
+- `--max-width` int64 — Exclusive upper bound on the viewport width: views narrower than 'max_width' are included. 0 or omitted means no upper bound; it must be greater than 'min_width' when both are set. (min 0)
+- `--min-width` int64 — Smallest viewport width in CSS pixels to include. 0 or omitted means no lower bound. (min 0)
+- `--page` string (required) — Page path group the heatmap is about, e.g. '/checkout'. Required.
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 — Start of the window, Unix timestamp in milliseconds. Omit both bounds to use the last 7 days; a range wider than 14 days is rejected.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- body-only (`--data`): cohort (object)
+- response: single object (`data` unwrapped to the top level) — fields: clicks_without_xy (integer); points (array<object>); positions_since (string); truncated (boolean)
+
+### heatmap-elements <application-id>
+Rank heatmap elements
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it.
+- `--end-time` int64 — End of the window, Unix timestamp in milliseconds. Defaults to now when omitted.
+- `--max-width` int64 — Exclusive upper bound on the viewport width: views narrower than 'max_width' are included. 0 or omitted means no upper bound; it must be greater than 'min_width' when both are set. (min 0)
+- `--min-width` int64 — Smallest viewport width in CSS pixels to include. 0 or omitted means no lower bound. (min 0)
+- `--page` string (required) — Page path group the heatmap is about, e.g. '/checkout'. Required.
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 — Start of the window, Unix timestamp in milliseconds. Omit both bounds to use the last 7 days; a range wider than 14 days is rejected.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- body-only (`--data`): cohort (object)
+- response: single object (`data` unwrapped to the top level) — fields: elements (array<object>); page_units (integer); total_clicks (integer)
+
+### heatmap-pages <application-id>
+List heatmap pages
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it.
+- `--end-time` int64 — End of the window, Unix timestamp in milliseconds. Defaults to now when omitted.
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 — Start of the window, Unix timestamp in milliseconds. Omit both bounds to use the last 7 days; a range wider than 14 days is rejected.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: clicks (integer); name (string); page (string); views (integer)
+
+### heatmap-scroll-map <application-id>
+Get the scroll map
+- `<application-id>` (positional, required) string — RUM application ID. The caller needs read access to it.
+- `--end-time` int64 — End of the window, Unix timestamp in milliseconds. Defaults to now when omitted.
+- `--max-width` int64 — Exclusive upper bound on the viewport width: views narrower than 'max_width' are included. 0 or omitted means no upper bound; it must be greater than 'min_width' when both are set. (min 0)
+- `--min-width` int64 — Smallest viewport width in CSS pixels to include. 0 or omitted means no lower bound. (min 0)
+- `--page` string (required) — Page path group the heatmap is about, e.g. '/checkout'. Required.
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 — Start of the window, Unix timestamp in milliseconds. Omit both bounds to use the last 7 days; a range wider than 14 days is rejected.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- body-only (`--data`): cohort (object)
+- response: single object (`data` unwrapped to the top level) — fields: all_views (integer); avg_fold_px (integer); avg_page_height_px (integer); bands (array<object>); views (integer)
+
 ### issue-export
 Export issues as CSV
 - `--application-ids` stringSlice — Filter by application IDs. Get IDs via 'POST /rum/application/list'.
 - `--asc` bool — Sort ascending when 'true'; descending by default.
 - `--by-intersection` bool — When 'true', match by time-range overlap: export issues still active within the window ('last_seen_timestamp' >= 'start_time') even if created before it. Default 'false' exports only issues created inside the window.
 - `--console-origin` string — Console origin used to build the 'issue_url' column, e.g. 'https://console.flashcat.cloud'; a trailing '/' is trimmed. The service cannot infer it. When omitted, 'issue_url' holds only the path '/rum/error-tracking/issue/<issue_id>'.
-- `--dql` string — DQL query for advanced filtering. Field names must be fields of the 'issue' scope (see 'POST /rum/field/list' with 'scopes: ["issue"]'); a bare full-text term searches the error message. Cannot be used with 'sql'.
+- `--dql` string — DQL query for advanced filtering. Field names must be fields of the 'issue' scope (see 'POST /rum/field/list' with 'scopes: ["issue"]'); a bare full-text term searches the error message. Cannot be used with 'sql'. A value list in a filter ('field:(a OR b ...)') may hold at most 100 values.
 - `--end-time` int64 (required) — End of the time range, Unix epoch milliseconds. Must be greater than 'start_time'; maximum range: 183 days.
 - `--error-required` bool — If 'true', only export issues with at least one associated error event.
 - `--export-fields` stringSlice — CSV columns to export, in the order they appear. Unknown keys are rejected with a parameter error and duplicates are dropped. Empty or omitted: every column below except the 'sample_first_*' group. | Value | Column content | |---|---| | 'issue_id' | Issue ID | | 'issue_url' | Console URL of the issue detail page (built from 'console_origin') | | 'application_name' | Owning application name | | 'service' | Service name | | 'error_type' | Error type | | 'error_message' | Error message | | 'status' | Triage status | | 'severity' | Severity | | 'is_crash' | Whether the error caused a crash | | 'error_count' | Error occurrence count | | 'session_count' | Affected session count | | 'first_seen_at' | First occurrence time (rendered in 'time_zone') | | 'first_seen_version' | Application version at first occurrence | | 'last_seen_at' | Most recent occurrence time (rendered in 'time_zone') | | 'last_seen_version' | Application version at the most recent occurrence | | 'versions' | All affected versions | | 'suspected_cause' | Suspected cause category | | 'resolved_at' | Resolution time (rendered in 'time_zone'); empty while unresolved | | 'sample_time' | Latest error event in the time window: time of the event (rendered in 'time_zone') | | 'sample_version' | Latest error event in the time window: application version | | 'sample_view' | Latest error event in the time window: view name, or the view URL when the name is empty | | 'sample_session_id' | Latest error event in the time window: session ID | | 'sample_device' | Latest error event in the time window: device brand and model | | 'sample_os' | Latest error event in the time window: OS name and version | | 'sample_browser' | Latest error event in the time window: browser name and version | | 'sample_stack' | Latest error event in the time window: error stack, truncated to the first 20 lines | | 'sample_first_time' | Earliest error event in the time window: time of the event (rendered in 'time_zone') | | 'sample_first_version' | Earliest error event in the time window: application version | | 'sample_first_view' | Earliest error event in the time window: view name, or the view URL when the name is empty | | 'sample_first_session_id' | Earliest error event in the time window: session ID | | 'sample_first_device' | Earliest error event in the time window: device brand and model | | 'sample_first_os' | Earliest error event in the time window: OS name and version | | 'sample_first_browser' | Earliest error event in the time window: browser name and version | | 'sample_first_stack' | Earliest error event in the time window: error stack, truncated to the first 20 lines | · enum: issue_id | issue_url | application_name | service | error_type | error_message | status | severity | is_crash | error_count | session_count | first_seen_at | first_seen_version | last_seen_at | last_seen_version | versions | suspected_cause | resolved_at | sample_time | sample_version | sample_view | sample_session_id | sample_device | sample_os | sample_browser | sample_stack | sample_first_time | sample_first_version | sample_first_view | sample_first_session_id | sample_first_device | sample_first_os | sample_first_browser | sample_first_stack
@@ -310,7 +563,7 @@ Export issues as CSV
 - `--page` int64 — Page number (1-based). Ignored by the export — the first 100 matching rows are always read. (min 1)
 - `--search-after-ctx` string
 - `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
-- `--sql` string — SQL-style WHERE condition for advanced filtering, without the 'WHERE' keyword (for example 'error_count > 100'). Field names must be fields of the 'issue' scope; any text containing 'SELECT' is rejected. Cannot be used with 'dql'.
+- `--sql` string — SQL-style WHERE condition for advanced filtering, without the 'WHERE' keyword (for example 'error_count > 100'). Field names must be fields of the 'issue' scope; a second statement, a subquery or a 'UNION' is rejected. Cannot be used with 'dql'. A value list in a filter ('field IN (...)') may hold at most 100 values.
 - `--start-time` int64 (required) — Start of the time range, Unix timestamp in milliseconds (a value that looks like seconds is rejected). Issues are matched by creation time unless 'by_intersection' is 'true'.
 - `--statuses` stringSlice — Filter by triage status; any other value is rejected with a parameter error. | Value | Meaning | |---|---| | 'for_review' | Pending triage | | 'reviewed' | Reviewed | | 'ignored' | Ignored | | 'resolved' | Resolved | · enum: for_review | reviewed | ignored | resolved
 - `--suspected-causes` stringSlice — Filter by suspected cause category. | Value | Meaning | |---|---| | 'api.failed_request' | API request failure (e.g. HTTP 4xx/5xx responses) | | 'network.error' | Network connectivity error (offline, aborted requests, etc.) | | 'code.exception' | Code exception (Syntax/Reference/Range and similar runtime errors) | | 'code.invalid_object_access' | Invalid object access (e.g. reading a property of 'undefined'/'null') | | 'code.invalid_argument' | Invalid argument passed to a function | | 'unknown' | Cause could not be determined | · enum: api.failed_request | network.error | code.exception | code.invalid_object_access | code.invalid_argument | unknown
@@ -328,7 +581,7 @@ List issues
 - `--application-ids` stringSlice — Filter by application IDs. Get IDs via 'POST /rum/application/list'.
 - `--asc` bool — Sort ascending when 'true'; descending by default.
 - `--by-intersection` bool — When 'true', match by time-range overlap: return issues still active within the window ('last_seen_timestamp' >= 'start_time') even if created before it. Default 'false' returns only issues created inside the window.
-- `--dql` string — DQL query for advanced filtering. Field names must be fields of the 'issue' scope (see 'POST /rum/field/list' with 'scopes: ["issue"]'); a bare full-text term searches the error message. Cannot be used with 'sql'.
+- `--dql` string — DQL query for advanced filtering. Field names must be fields of the 'issue' scope (see 'POST /rum/field/list' with 'scopes: ["issue"]'); a bare full-text term searches the error message. Cannot be used with 'sql'. A value list in a filter ('field:(a OR b ...)') may hold at most 100 values.
 - `--end-time` int64 (required) — End of the time range, Unix epoch milliseconds. Must be greater than 'start_time'; maximum range: 183 days.
 - `--error-required` bool — If 'true', only return issues with at least one associated error event.
 - `--limit` int64 — Page size. Range: 1–100. Default: 20. (1-100)
@@ -336,7 +589,7 @@ List issues
 - `--page` int64 — Page number (1-based). Default: 1. (min 1)
 - `--search-after-ctx` string
 - `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
-- `--sql` string — SQL-style WHERE condition for advanced filtering, without the 'WHERE' keyword (for example 'error_count > 100'). Field names must be fields of the 'issue' scope; any text containing 'SELECT' is rejected. Cannot be used with 'dql'.
+- `--sql` string — SQL-style WHERE condition for advanced filtering, without the 'WHERE' keyword (for example 'error_count > 100'). Field names must be fields of the 'issue' scope; a second statement, a subquery or a 'UNION' is rejected. Cannot be used with 'dql'. A value list in a filter ('field IN (...)') may hold at most 100 values.
 - `--start-time` int64 (required) — Start of the time range, Unix timestamp in milliseconds (a value that looks like seconds is rejected). Issues are matched by creation time unless 'by_intersection' is 'true'.
 - `--statuses` stringSlice — Filter by triage status; any other value is rejected with a parameter error. | Value | Meaning | |---|---| | 'for_review' | Pending triage | | 'reviewed' | Reviewed | | 'ignored' | Ignored | | 'resolved' | Resolved | · enum: for_review | reviewed | ignored | resolved
 - `--suspected-causes` stringSlice — Filter by suspected cause category. | Value | Meaning | |---|---| | 'api.failed_request' | API request failure (e.g. HTTP 4xx/5xx responses) | | 'network.error' | Network connectivity error (offline, aborted requests, etc.) | | 'code.exception' | Code exception (Syntax/Reference/Range and similar runtime errors) | | 'code.invalid_object_access' | Invalid object access (e.g. reading a property of 'undefined'/'null') | | 'code.invalid_argument' | Invalid argument passed to a function | | 'unknown' | Cause could not be determined | · enum: api.failed_request | network.error | code.exception | code.invalid_object_access | code.invalid_argument | unknown
@@ -410,6 +663,62 @@ Update issue
 - `--status` string — New status. Setting 'resolved' on an unresolved issue records the resolution time and operator and clears 'regression'; switching away from 'resolved' clears the resolution time and operator. Omit to keep the current status. | Value | Meaning | |---|---| | 'for_review' | Pending triage | | 'reviewed' | Reviewed | | 'ignored' | Ignored | | 'resolved' | Resolved | · enum: for_review | reviewed | ignored | resolved
 - `--suspected-cause` string — New suspected cause; setting it marks the cause source as 'user', overriding the automatic classification. One of: | Value | Meaning | |---|---| | 'api.failed_request' | API request failure | | 'network.error' | Network connectivity error | | 'code.exception' | Code exception | | 'code.invalid_object_access' | Invalid object access | | 'code.invalid_argument' | Invalid argument | | 'unknown' | Unknown cause | · enum: api.failed_request | network.error | code.exception | code.invalid_object_access | code.invalid_argument | unknown
 
+### journey-events
+List a session's key events
+- `--application-id` string (required) — RUM application ID. A session ID is only unique within its application, so this is required. (≤64 chars)
+- `--end-time` int64 (required) — End of the window, Unix timestamp in milliseconds. Must be later than 'start_time', and the window must not exceed 14 days.
+- `--session-id` string (required) — RUM session ID, unique only within 'application_id'. (≤64 chars)
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 (required) — Start of the window, Unix timestamp in milliseconds; a session that started before it is left out.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- response: single object (`data` unwrapped to the top level) — fields: events (array<object>); truncated (boolean)
+
+### journey-paths <usr-id>
+Query a user's page flow
+- `--depth` int64 — How many distinct pages to follow, 2-5; defaults to 3 when omitted. (2-5)
+- `--direction` string (required) — Direction along the user's use: 'after' follows the pages viewed after the start, 'before' the pages viewed before it. · enum: after | before
+- `--end-time` int64 (required) — End of the window, Unix timestamp in milliseconds. Must be later than 'start_time', and the window must not exceed 14 days.
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start` string — Page path group to follow, named '<application_id>:<path group>'. Omit to follow the user's entry. (≤1024 chars)
+- `--start-time` int64 (required) — Start of the window, Unix timestamp in milliseconds; a session that started before it is left out.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- `<usr-id>` (positional, required) string — User ID whose sessions to follow, as the application reports it ('usr.id'). (≤255 chars)
+- response: same shape as `funnel-paths <application-id>` above
+
+### journey-paths-sessions <usr-id>
+List a user's flow sessions
+- `--depth` int64 — How many distinct pages to follow, 2-5; defaults to 3 when omitted. (2-5)
+- `--direction` string (required) — Direction along the user's use: 'after' follows the pages viewed after the start, 'before' the pages viewed before it. · enum: after | before
+- `--end-time` int64 (required) — End of the window, Unix timestamp in milliseconds. Must be later than 'start_time', and the window must not exceed 14 days.
+- `--from` string — Page path group at the previous hop, to pick one band of the flow. Omit to describe the node whatever the session came from; an empty string is a real value.
+- `--level` int64 (required) — Hop of the flow the sessions come from; 0 is the start page itself, 1 the first hop after (or before) it. (min 0)
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start` string — Page path group to follow, named '<application_id>:<path group>'. Omit to follow the user's entry. (≤1024 chars)
+- `--start-time` int64 (required) — Start of the window, Unix timestamp in milliseconds; a session that started before it is left out.
+- `--to` string — Page path group at 'level'; required past level 0. '*' is the band of pages outside that hop's top few.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- `<usr-id>` (positional, required) string — User ID whose sessions to follow, as the application reports it ('usr.id'). (≤255 chars)
+- response: same shape as `funnel-paths-sessions <application-id>` above
+
+### journey-sessions <usr-id>
+List a user's sessions
+- `--end-time` int64 (required) — End of the window, Unix timestamp in milliseconds. Must be later than 'start_time', and the window must not exceed 14 days.
+- `--page` string — Also report which returned sessions viewed a page whose path group or view name contains this text, ignoring case; no session is dropped. (≤255 chars)
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 (required) — Start of the window, Unix timestamp in milliseconds; a session that started before it is left out.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- `<usr-id>` (positional, required) string — User ID whose sessions to follow, as the application reports it ('usr.id'). (≤255 chars)
+- response: single object (`data` unwrapped to the top level) — fields: apps (array<object>); matched (array<object>); sessions (array<object>); truncated (boolean); user (object)
+
+### journey-users
+Search users
+- `--end-time` int64 (required) — End of the window, Unix timestamp in milliseconds. Must be later than 'start_time', and the window must not exceed 14 days.
+- `--query` string — Text matched against the user id, name and email, ignoring case; at least 2 characters. Omit to list the people active most recently. (≤255 chars)
+- `--since` string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` int64 (required) — Start of the window, Unix timestamp in milliseconds; a session that started before it is left out.
+- `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- response: single object (`data` unwrapped to the top level) — fields: users (array<object>)
+
 ### resource-info
 Get RUM resource info
 - `--no-cache` bool — Bypass the short-lived cache of the resource record (plan version, quotas, status) and read it from source. Does not refresh the usage counts. Default 'false'.
@@ -417,12 +726,14 @@ Get RUM resource info
 
 ### session-replay-metadata <session-id>
 Get session replay metadata
+- `--application-id` string — Identifies the application the session belongs to. Optional; when set, only that application's session rows are considered, and the caller must be able to read it. Use it when one 'session_id' was recorded under several applications.
 - `<session-id>` (positional, required) string — RUM session ID (the 'session.id' attribute on RUM events).
 - `--ts` int64 — Session start time, Unix milliseconds. Optional. When set, it must match the session's start exactly; use it to pick one session when a 'session_id' was reused. (min 1)
 - response: single object (`data` unwrapped to the top level) — fields: application (object); device (object); foreground_periods (array<object>); session (object); views (array<object>)
 
 ### session-replay-segments <session-id>
 List session replay segments
+- `--application-id` string — Identifies the application the session belongs to. Optional; when set, the call fails unless that application is one of the session's recorded applications, and only its segments are served.
 - `--limit` int64 — Maximum number of segments to return. 1-99, default 20. (1-99)
 - `--search-after-ctx` string — Pagination cursor from a previous call. Take it from the 'search_after_ctx' field (URL mode) or the 'X-Search-After-Ctx' response header (streaming mode).
 - `<session-id>` (positional, required) string — RUM session ID (the 'session.id' attribute on RUM events).

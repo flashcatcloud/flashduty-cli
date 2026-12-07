@@ -307,7 +307,7 @@ func TestAutomationCreateWarRoomOnly(t *testing.T) {
 		"--name", "War room responder",
 		"--war-room-trigger",
 		"--war-room-channel-ids", "3521074710131,3521074710132",
-		"--war-room-severities", "Critical,Warning",
+		"--war-room-filters", `[[{"key":"severity","oper":"IN","vals":["Critical","Warning"]}]]`,
 		"--prompt", "Triage the incident inside the war room",
 		"--json",
 	)
@@ -321,7 +321,7 @@ func TestAutomationCreateWarRoomOnly(t *testing.T) {
 	assertBody(t, stub.lastBody, "schedule_trigger_enabled", false)
 	assertBody(t, stub.lastBody, "war_room_trigger_enabled", true)
 	assertBody(t, stub.lastBody, "war_room_channel_ids", []any{float64(3521074710131), float64(3521074710132)})
-	assertBody(t, stub.lastBody, "war_room_severities", []any{"Critical", "Warning"})
+	assertBody(t, stub.lastBody, "war_room_filters", []any{[]any{map[string]any{"key": "severity", "oper": "IN", "vals": []any{"Critical", "Warning"}}}})
 }
 
 func TestAutomationCreateWarRoomKeepsSchedule(t *testing.T) {
@@ -335,7 +335,6 @@ func TestAutomationCreateWarRoomKeepsSchedule(t *testing.T) {
 		"--at", "09:00",
 		"--war-room-trigger",
 		"--war-room-channel-ids", "3521074710131",
-		"--war-room-severities", "Critical",
 		"--prompt", "Check open war rooms",
 		"--json",
 	)
@@ -347,7 +346,7 @@ func TestAutomationCreateWarRoomKeepsSchedule(t *testing.T) {
 	assertBody(t, stub.lastBody, "war_room_trigger_enabled", true)
 }
 
-func TestAutomationCreateWarRoomRequiresFilters(t *testing.T) {
+func TestAutomationCreateWarRoomRequiresChannels(t *testing.T) {
 	saveAndResetGlobals(t)
 	newGFStub(t)
 
@@ -358,7 +357,7 @@ func TestAutomationCreateWarRoomRequiresFilters(t *testing.T) {
 		"--prompt", "missing filters",
 		"--json",
 	)
-	if err == nil || !strings.Contains(err.Error(), "--war-room-trigger requires --war-room-channel-ids and --war-room-severities") {
+	if err == nil || !strings.Contains(err.Error(), "--war-room-trigger requires --war-room-channel-ids") {
 		t.Fatalf("[automation-create-war-room-missing-filters] err = %v", err)
 	}
 }
@@ -378,7 +377,7 @@ func TestAutomationCreateWarRoomOmitsUnsetFilters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("[automation-create-war-room-omitted] unexpected error: %v", err)
 	}
-	for _, field := range []string{"war_room_trigger_enabled", "war_room_channel_ids", "war_room_severities"} {
+	for _, field := range []string{"war_room_trigger_enabled", "war_room_channel_ids", "war_room_filters"} {
 		if _, ok := stub.lastBody[field]; ok {
 			t.Fatalf("[automation-create-war-room-omitted] %s must be omitted, body=%#v", field, stub.lastBody)
 		}
@@ -393,7 +392,7 @@ func TestAutomationUpdateWarRoomTrigger(t *testing.T) {
 		"automation", "update", "auto_123",
 		"--enable-war-room-trigger",
 		"--war-room-channel-ids", "3521074710131",
-		"--war-room-severities", "Critical",
+		"--war-room-filters", `[[{"key":"severity","oper":"IN","vals":["Critical"]}]]`,
 		"--json",
 	)
 	if err != nil {
@@ -404,7 +403,7 @@ func TestAutomationUpdateWarRoomTrigger(t *testing.T) {
 	}
 	assertBody(t, stub.lastBody, "war_room_trigger_enabled", true)
 	assertBody(t, stub.lastBody, "war_room_channel_ids", []any{float64(3521074710131)})
-	assertBody(t, stub.lastBody, "war_room_severities", []any{"Critical"})
+	assertBody(t, stub.lastBody, "war_room_filters", []any{[]any{map[string]any{"key": "severity", "oper": "IN", "vals": []any{"Critical"}}}})
 }
 
 func TestAutomationUpdateWarRoomTriggerConflict(t *testing.T) {
@@ -599,5 +598,26 @@ func assertBody(t *testing.T, body map[string]any, key string, want any) {
 		var buf bytes.Buffer
 		fmt.Fprintf(&buf, "body[%q] = %#v, want %#v\nfull body: %#v", key, got, want, body)
 		t.Fatal(buf.String())
+	}
+}
+
+func TestAutomationUpdateWarRoomFiltersClear(t *testing.T) {
+	saveAndResetGlobals(t)
+	stub := newGFStub(t)
+
+	_, err := execCommand("automation", "update", "auto_123", "--war-room-filters", "[]", "--json")
+	if err != nil {
+		t.Fatalf("[automation-update-war-room-clear] unexpected error: %v", err)
+	}
+	assertBody(t, stub.lastBody, "war_room_filters", []any{})
+}
+
+func TestAutomationWarRoomFiltersRejectsInvalidJSON(t *testing.T) {
+	saveAndResetGlobals(t)
+	newGFStub(t)
+
+	_, err := execCommand("automation", "update", "auto_123", "--war-room-filters", "Critical", "--json")
+	if err == nil || !strings.Contains(err.Error(), "--war-room-filters must be a JSON array of condition groups") {
+		t.Fatalf("[automation-war-room-filters-invalid] err = %v", err)
 	}
 }

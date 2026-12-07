@@ -26,7 +26,7 @@ Create dashboard
 - `--folder-id` int64 (required) — Folder to create the dashboard in; must exist and be accessible to the 'app_key' owner, otherwise 'FolderNotFound'. (min 1)
 - `--schema-version` string (required) — Wire schema version; only 'dashboard.v1' is accepted. · enum: dashboard.v1
 - body-only (`--data`): definition (object) (required)
-- response: single object (`data` unwrapped to the top level) — fields: created_at (string); created_by (object); dashboard_id (string); definition (object); folder_breadcrumb (array<string>); folder_id (integer); revision (integer); schema_version (string); updated_at (string); updated_by (object)
+- response: single object (`data` unwrapped to the top level) — fields: created_at (string); created_by (object); dashboard_id (string); definition (object); folder_breadcrumb (array<string>); folder_id (integer); revision (integer); schema_version (string); updated_at (string); updated_by (object); writable (boolean)
 
 ### dashboard-delete <dashboard-id>
 Delete dashboard
@@ -47,7 +47,7 @@ List dashboards
 - `--query` string — Optional search words separated by whitespace, at most 128 Unicode code points. A dashboard matches when every word appears in its title or description. (≤128 chars)
 - `--search-after-ctx` string
 - body-only (`--data`): sort (array<object>)
-- response: `{items: [...], total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: dashboard_id (string); description (string); folder_breadcrumb (array<string>); folder_id (integer); revision (integer); title (string); updated_at (string); updated_by (object)
+- response: `{items: [...], total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: dashboard_id (string); description (string); folder_breadcrumb (array<string>); folder_id (integer); revision (integer); title (string); updated_at (string); updated_by (object); writable (boolean)
 
 ### dashboard-move
 Move dashboard
@@ -130,6 +130,7 @@ Search dashboards
 - `--limit` int64 — Page size, 1–100. Defaults to 20. (1-100)
 - `--page` int64 — Page number, 1-based. Defaults to 1. (min 1)
 - `--query` string (required) — Search words separated by whitespace; at least one word and at most 128 Unicode code points. A dashboard matches when every word appears in its title or description. (1-128 chars)
+- `--scope` string — Which folders the response covers. 'mine' covers the folders of the caller's teams and the folders the caller created, plus their descendants; 'all' covers every folder of the account. When omitted, it is 'all' for account owners, admins and roles with the all-teams view scope, and 'mine' for other members. Any other value fails with 'InvalidParameter'. · enum: mine | all
 - `--search-after-ctx` string
 - body-only (`--data`): sort (array<object>)
 - response: same shape as `dashboard-list <folder-id>` above
@@ -165,11 +166,13 @@ Delete monitor folder
 
 ### folder-health
 Get monitor folder health
+- `--scope` string — Which folders the response covers. 'mine' covers the folders of the caller's teams and the folders the caller created, plus their descendants; 'all' covers every folder of the account. When omitted, it is 'all' for account owners, admins and roles with the all-teams view scope, and 'mine' for other members. Any other value fails with 'InvalidParameter'. · enum: mine | all
 - response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: folder_id (integer); has_issue (boolean)
 
 ### folder-list
 List monitor folders
-- response: TOP-LEVEL array — pipe `--json | jq '.[]'` (NOT `.items[]`) — fields: account_id (integer); created_at (string); creator_id (integer); creator_name (string); id (integer); name (string); note (string); parent_id (integer); parent_path (string); team_id (integer); updated_at (string); updater_id (integer); updater_name (string)
+- `--scope` string — Which folders the response covers. 'mine' covers the folders of the caller's teams and the folders the caller created, plus their descendants; 'all' covers every folder of the account. When omitted, it is 'all' for account owners, admins and roles with the all-teams view scope, and 'mine' for other members. Any other value fails with 'InvalidParameter'. · enum: mine | all
+- response: TOP-LEVEL array — pipe `--json | jq '.[]'` (NOT `.items[]`) — fields: account_id (integer); created_at (string); creator_id (integer); creator_name (string); id (integer); name (string); note (string); parent_id (integer); parent_path (string); team_id (integer); updated_at (string); updater_id (integer); updater_name (string); writable (boolean)
 
 ### folder-move <dest-parent-id>
 Move monitor folder
