@@ -314,13 +314,24 @@ func TestCheckMetadata(t *testing.T) {
 	}{
 		{name: "issuer is the base origin", base: "https://api.example.com", md: func() *Metadata { return valid("https://api.example.com") }},
 		{name: "default port and path prefix", base: "https://API.example.com:443/gw", md: func() *Metadata { return valid("https://api.example.com") }},
-		{name: "plain http install", base: "http://10.0.0.5:8080", md: func() *Metadata {
-			md := valid("http://10.0.0.5:8080")
-			md.AuthorizationEndpoint = "http://10.0.0.6/oauth/authorize"
+		{name: "plain http install", base: "http://192.0.2.10:8080", md: func() *Metadata {
+			md := valid("http://192.0.2.10:8080")
+			md.AuthorizationEndpoint = "http://192.0.2.11/oauth/authorize"
 			return md
 		}},
-		{name: "issuer of another server", base: "https://api.example.com", md: func() *Metadata { return valid("https://api.flashcat.cloud") }, wantErr: `identifies as "https://api.flashcat.cloud"`},
-		{name: "issuer differs from an http base", base: "http://10.0.0.5:8080", md: func() *Metadata { return valid("https://public.example.com") }, wantErr: "identifies as"},
+		{name: "issuer of another server", base: "https://api.example.com", md: func() *Metadata { return valid("https://api.flashcat.cloud") }, wantErr: `names issuer "https://api.flashcat.cloud", expected https://api.example.com; use},
+		// An install reached at an internal address whose metadata names a
+		// public issuer: refused, pointing at App Key sign-in.
+		{name: "issuer differs from an internal http base", base: "http://192.0.2.10:11480", md: func() *Metadata {
+			md := valid("https://console.dev.example.com")
+			md.AuthorizationEndpoint = "https://console-fe.example.com/oauth/authorize"
+			return md
+		}, wantErr: `OAuth metadata names issuer "https://console.dev.example.com", expected http://192.0.2.10:11480; use 'flashduty login --app-key'`},
+		{name: "authorization endpoint on the console host", base: "https://api.example.com", md: func() *Metadata {
+			md := valid("https://api.example.com")
+			md.AuthorizationEndpoint = "https://console.example.org/oauth/authorize"
+			return md
+		}},
 		{name: "authorization endpoint not http(s)", base: "https://api.example.com", md: func() *Metadata {
 			md := valid("https://api.example.com")
 			md.AuthorizationEndpoint = "file:///etc/passwd"
