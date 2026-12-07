@@ -1,8 +1,9 @@
 package main
 
-// Copied verbatim from go-flashduty/internal/cmd/gen/naming.go so the CLI
-// generator derives the SAME service type and method names the SDK generator
-// did. Keep in sync when the SDK's naming changes (rare).
+// tokens, pascal and serviceName are copied from go-flashduty's
+// internal/cmd/gen/naming.go so the CLI generator derives the SAME service
+// type names the SDK generator did. Method names come from the SDK's method
+// lock (see loadServices).
 
 import (
 	"strings"
@@ -90,102 +91,6 @@ func serviceName(tag string) string {
 		seg = tag[i+1:]
 	}
 	return pascal(tokens(seg))
-}
-
-func commonPrefixLen(opTokens [][]string) int {
-	if len(opTokens) == 0 {
-		return 0
-	}
-	n := 0
-	for {
-		for _, t := range opTokens {
-			if len(t) <= n+1 {
-				return n
-			}
-		}
-		first := strings.ToLower(opTokens[0][n])
-		for _, t := range opTokens[1:] {
-			if strings.ToLower(t[n]) != first {
-				return n
-			}
-		}
-		n++
-	}
-}
-
-// methodPrefixByTag lists, per service, leading operationId tokens stripped
-// before the common-prefix rule; an operation drops the first prefix it has.
-var methodPrefixByTag = map[string][][]string{
-	// Removing Agent endpoints must not rename the supported query methods.
-	"Monitors/Diagnostics": {{"monit", "read"}},
-	"On-call/Incidents":    {{"incident"}},
-	"On-call/Integrations": {{"webhook", "history"}},
-	// Adding the write operations must not rename Changes.List.
-	"On-call/Changes": {{"change", "read"}, {"change", "write"}},
-}
-
-// methodNames computes a unique Go method name for each operationId within a
-// service by stripping stable service-specific leading tokens, then deduping.
-func methodNames(tag string, opIDs []string) map[string]string {
-	opTokens := make([][]string, len(opIDs))
-	for i, id := range opIDs {
-		opTokens[i] = tokens(id)
-	}
-	n := commonPrefixLen(opTokens)
-
-	result := make(map[string]string, len(opIDs))
-	used := make(map[string]int)
-	for i, id := range opIDs {
-		toks := opTokens[i][n:]
-		for _, prefix := range methodPrefixByTag[tag] {
-			if hasTokenPrefix(opTokens[i], prefix) {
-				toks = opTokens[i][len(prefix):]
-				break
-			}
-		}
-		if len(toks) == 0 {
-			toks = opTokens[i]
-		}
-		name := pascal(toks)
-		if name == "" {
-			name = pascal(opTokens[i])
-		}
-		if c := used[name]; c > 0 {
-			full := pascal(opTokens[i])
-			if used[full] == 0 {
-				name = full
-			} else {
-				name += itoa(c)
-			}
-		}
-		used[name]++
-		result[id] = name
-	}
-	return result
-}
-
-func hasTokenPrefix(toks, prefix []string) bool {
-	if len(toks) <= len(prefix) {
-		return false
-	}
-	for i, p := range prefix {
-		if strings.ToLower(toks[i]) != p {
-			return false
-		}
-	}
-	return true
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b []byte
-	for n > 0 {
-		b = append([]byte{byte('0' + n%10)}, b...)
-		n /= 10
-	}
-	return string(b)
 }
 
 // kebab converts an identifier to kebab-case (lower words joined by '-'), used

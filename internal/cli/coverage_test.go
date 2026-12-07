@@ -87,8 +87,9 @@ func loadSpecOps(t *testing.T) []specOpMeta {
 
 // pathCommand derives the path-is-king command for an API path: the first
 // segment is the group, the remaining segments hyphen-join into the verb. This
-// mirrors cligen's cliGroup/cliVerb (spec path segments are already kebab-case,
-// so a plain join matches).
+// is openapi.CommandPath (what cligen names generated commands by) except that
+// a {param} segment stays verbatim, as the curated path-parameter commands
+// spell it (monit prometheus-api-v1-label-{label_name}-values).
 func pathCommand(apiPath string) string {
 	var segs []string
 	for _, s := range strings.Split(apiPath, "/") {

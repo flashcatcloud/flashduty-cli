@@ -510,8 +510,8 @@ Request fields:
   --page int — Page number, starting at 1. Used when 'search_after_ctx' is not provided; 'p * limit' must stay within 10,000 records. (min 0)
   --limit int — Page size. Max 100, default 20. (0-100)
   --search-after-ctx string — Opaque cursor from the previous response for the next page.
-  --alert-ids []string — Filter to specific alert IDs (ObjectID hex strings). Invalid IDs are ignored; if none are valid, the result is empty.
-  --alert-keys []string — Filter by alert deduplication keys.
+  --alert-ids []string — Filter to specific alert IDs (ObjectID hex strings). Invalid IDs are ignored; if none are valid, the result is empty. At most 100 items per request; split larger sets into several calls.
+  --alert-keys []string — Filter by alert deduplication keys. At most 100 items per request; split larger sets into several calls.
   --alert-severity string — Comma-separated filter on 'alert_severity', e.g. 'Critical,Warning'. Allowed values: 'Critical', 'Warning', 'Info', 'Ok'; other values return 'InvalidParameter'. 'Ok' matches nothing because 'alert_severity' is never 'Ok'.
   --asc bool — Sort ascending by 'start_time' when 'true'; default is descending.
   --by-updated-at bool — When 'true', also require the alert's 'updated_at' to fall within ['start_time', 'end_time'], in addition to the 'start_time' filter; the span must then not exceed 7 days.
@@ -669,8 +669,8 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().Int64Var(&fP, "page", 0, "Page number, starting at 1. Used when 'search_after_ctx' is not provided; 'p * limit' must stay within 10,000 records. (min 0)")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Page size. Max 100, default 20. (0-100)")
 	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Opaque cursor from the previous response for the next page.")
-	cmd.Flags().StringSliceVar(&fAlertIDs, "alert-ids", nil, "Filter to specific alert IDs (ObjectID hex strings). Invalid IDs are ignored; if none are valid, the result is empty.")
-	cmd.Flags().StringSliceVar(&fAlertKeys, "alert-keys", nil, "Filter by alert deduplication keys.")
+	cmd.Flags().StringSliceVar(&fAlertIDs, "alert-ids", nil, "Filter to specific alert IDs (ObjectID hex strings). Invalid IDs are ignored; if none are valid, the result is empty. At most 100 items per request; split larger sets into several calls.")
+	cmd.Flags().StringSliceVar(&fAlertKeys, "alert-keys", nil, "Filter by alert deduplication keys. At most 100 items per request; split larger sets into several calls.")
 	cmd.Flags().StringVar(&fAlertSeverity, "alert-severity", "", "Comma-separated filter on 'alert_severity', e.g. 'Critical,Warning'. Allowed values: 'Critical', 'Warning', 'Info', 'Ok'; other values return 'InvalidParameter'. 'Ok' matches nothing because 'alert_severity' is never 'Ok'.")
 	cmd.Flags().BoolVar(&fAsc, "asc", false, "Sort ascending by 'start_time' when 'true'; default is descending.")
 	cmd.Flags().BoolVar(&fByUpdatedAt, "by-updated-at", false, "When 'true', also require the alert's 'updated_at' to fall within ['start_time', 'end_time'], in addition to the 'start_time' filter; the span must then not exceed 7 days.")
@@ -699,7 +699,7 @@ Return the details of several alerts by ID in one request, without pagination.
 API: POST /alert/list-by-ids (alert-read-list-by-ids)
 
 Request fields:
-  --alert-ids []string (required) — Alert IDs (ObjectID hex strings) to fetch. A malformed ID fails the request; IDs not found in the account are left out of the result.
+  --alert-ids []string (required) — Alert IDs (ObjectID hex strings) to fetch. A malformed ID fails the request; IDs not found in the account are left out of the result. At most 100 items per request; split larger sets into several calls.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - has_next_page (boolean) — 'true' when another page exists. Exact in both cursor mode ('search_after_ctx' sent) and page-number mode, including past the 1,000 cap of 'total'.
@@ -797,7 +797,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 			})
 		},
 	}
-	cmd.Flags().StringSliceVar(&fAlertIDs, "alert-ids", nil, "Alert IDs (ObjectID hex strings) to fetch. A malformed ID fails the request; IDs not found in the account are left out of the result. (required)")
+	cmd.Flags().StringSliceVar(&fAlertIDs, "alert-ids", nil, "Alert IDs (ObjectID hex strings) to fetch. A malformed ID fails the request; IDs not found in the account are left out of the result. At most 100 items per request; split larger sets into several calls. (required)")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -1060,7 +1060,7 @@ Move one or more alerts into an existing incident and close source incidents lef
 API: POST /alert/merge (alert-write-merge)
 
 Request fields:
-  --alert-ids []string (required) — Alert IDs to merge (ObjectID hex strings); obtain them from 'POST /alert/list'. Every ID must belong to the caller's account.
+  --alert-ids []string (required) — Alert IDs to merge (ObjectID hex strings); obtain them from 'POST /alert/list'. Every ID must belong to the caller's account. At most 100 items per request; split larger sets into several calls.
   --comment string — Optional comment recorded on the merge feed entry. At most 1024 characters. (≤1024 chars)
   --incident-id string (required) — Target incident ID (ObjectID hex string); obtain it from 'POST /incident/list'.
   --owner-id int — Member ID of the new owner for the target incident; obtain it from 'POST /member/list'.
@@ -1106,7 +1106,7 @@ Request fields:
 			})
 		},
 	}
-	cmd.Flags().StringSliceVar(&fAlertIDs, "alert-ids", nil, "Alert IDs to merge (ObjectID hex strings); obtain them from 'POST /alert/list'. Every ID must belong to the caller's account. (required)")
+	cmd.Flags().StringSliceVar(&fAlertIDs, "alert-ids", nil, "Alert IDs to merge (ObjectID hex strings); obtain them from 'POST /alert/list'. Every ID must belong to the caller's account. At most 100 items per request; split larger sets into several calls. (required)")
 	cmd.Flags().StringVar(&fComment, "comment", "", "Optional comment recorded on the merge feed entry. At most 1024 characters. (≤1024 chars)")
 	cmd.Flags().StringVar(&fIncidentID, "incident-id", "", "Target incident ID (ObjectID hex string); obtain it from 'POST /incident/list'. (required)")
 	cmd.Flags().Int64Var(&fOwnerID, "owner-id", 0, "Member ID of the new owner for the target incident; obtain it from 'POST /member/list'.")

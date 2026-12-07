@@ -84,9 +84,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 
 func genA2aAgentsReadListCmd() *cobra.Command {
 	var dataJSON string
+	var fAsc bool
 	var fIncludeAccount bool
 	var fLimit int64
 	var fOffset int64
+	var fOrderby string
 	var fQuery string
 	var fScope string
 	var fTeamIDs []int
@@ -100,9 +102,11 @@ List A2A agents visible to the caller across account and team scopes, with pagin
 API: POST /safari/a2a-agent/list (remote-agent-read-list)
 
 Request fields:
+  --asc bool — Sort ascending when true, descending when false. Honored only together with 'orderby'; with no 'orderby' the order is always 'created_at' descending.
   --include-account bool — Include account-scoped ('team_id=0') rows. Defaults to 'true'; ignored when 'scope' is 'account' (always included) or 'team' (never included).
   --limit int — Page size; 0 or less falls back to 20. No upper bound is enforced.
   --offset int — Pagination offset — number of rows to skip, starting from 0.
+  --orderby string — Sort field: 'name', 'created_at' (creation time) or 'updated_at' (last edit). Omit to keep the default order — 'created_at' descending. [name, created_at, updated_at]
   --query string — Case-insensitive substring search across agent name, instructions, card URL, agent ID, and the resolved card name. (≤128 chars)
   --scope string — Visibility scope: 'all' (account-scope plus the caller's visible teams), 'account' (account-scope only), or 'team' (team-scoped rows across the caller's visible teams). [all, account, team]
   --team-ids []int — Restrict to these team IDs. IDs of teams the caller does not belong to are ignored; empty means all of the caller's teams.
@@ -139,6 +143,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("asc") {
+						body["asc"] = fAsc
+					}
 					if cmd.Flags().Changed("include-account") {
 						body["include_account"] = fIncludeAccount
 					}
@@ -147,6 +154,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					}
 					if cmd.Flags().Changed("offset") {
 						body["offset"] = fOffset
+					}
+					if cmd.Flags().Changed("orderby") {
+						body["orderby"] = fOrderby
 					}
 					if cmd.Flags().Changed("query") {
 						body["query"] = fQuery
@@ -174,9 +184,11 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 			})
 		},
 	}
+	cmd.Flags().BoolVar(&fAsc, "asc", false, "Sort ascending when true, descending when false. Honored only together with 'orderby'; with no 'orderby' the order is always 'created_at' descending.")
 	cmd.Flags().BoolVar(&fIncludeAccount, "include-account", false, "Include account-scoped ('team_id=0') rows. Defaults to 'true'; ignored when 'scope' is 'account' (always included) or 'team' (never included).")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Page size; 0 or less falls back to 20. No upper bound is enforced.")
 	cmd.Flags().Int64Var(&fOffset, "offset", 0, "Pagination offset — number of rows to skip, starting from 0.")
+	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field: 'name', 'created_at' (creation time) or 'updated_at' (last edit). Omit to keep the default order — 'created_at' descending. [name, created_at, updated_at]")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Case-insensitive substring search across agent name, instructions, card URL, agent ID, and the resolved card name. (≤128 chars)")
 	cmd.Flags().StringVar(&fScope, "scope", "", "Visibility scope: 'all' (account-scope plus the caller's visible teams), 'account' (account-scope only), or 'team' (team-scoped rows across the caller's visible teams). [all, account, team]")
 	cmd.Flags().IntSliceVar(&fTeamIDs, "team-ids", nil, "Restrict to these team IDs. IDs of teams the caller does not belong to are ignored; empty means all of the caller's teams.")

@@ -1058,6 +1058,7 @@ func genAnalyticsIncidentExportCmd() *cobra.Command {
 	var fStartTime int64
 	var fTeamIDs []int
 	var fTimeZone string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "incident-export",
 		Short: "Export insight incidents",
@@ -1087,6 +1088,8 @@ Request fields:
   --start-time int
   --team-ids []int
   --time-zone string
+  --since string — Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+  --until string — Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.
   fields (JSON, via --data)
   labels (JSON, via --data)
 `,
@@ -1156,6 +1159,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start_time", End: "end_time", Millis: false, Where: "--data or --start-time/--end-time"}, fSince, fUntil); err != nil {
+					return err
+				}
 				req := new(flashduty.InsightFilter)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -1187,6 +1193,8 @@ Request fields:
 	cmd.Flags().Int64Var(&fStartTime, "start-time", 0, "Request field ")
 	cmd.Flags().IntSliceVar(&fTeamIDs, "team-ids", nil, "Request field ")
 	cmd.Flags().StringVar(&fTimeZone, "time-zone", "", "Request field ")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }

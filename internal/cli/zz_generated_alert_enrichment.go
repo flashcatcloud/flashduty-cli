@@ -343,7 +343,7 @@ API: POST /enrichment/upsert (enrichment-write-upsert)
 
 Request fields:
   --integration-id int (required) — Integration ID to configure enrichment rules for.
-  rules (array<object>, via --data) (required) — Ordered rule list that replaces the integration's whole rule set; send '[]' to remove all rules. Rules run in this order.
+  rules (array<object>, via --data) (required) — Ordered rule list that replaces the integration's whole rule set; send '[]' to remove all rules. Rules run in this order. At most 100 items per request; split larger sets into several calls.
     - if (array<object>) — Optional AND-filter list; the rule is skipped unless every filter matches. 'null' when the rule has no condition. Filter keys come from the alert/change event vocabulary (e.g. 'title', 'labels.severity').
       - key (string) (required) — Event key to match on: 'title', 'description', 'labels.<name>' or another alert/change event key. A 'labels.<name>' key must use a valid label name. (≥1 chars)
       - oper (string) (required) — Match operator. - 'IN': matches when the key's value matches any of 'vals'. A key missing from the event never matches. - 'NOTIN': matches when the value matches none of 'vals'. A key missing from the event always matches. [IN, NOTIN]
@@ -480,7 +480,7 @@ Request fields:
   --asc bool — Sort ascending when 'true'; descending otherwise.
   --creator-id int — Filter by creator member ID. Omit or send 'null' to skip.
   --orderby string — Sort key. Defaults to 'created_at' when omitted. [created_at, updated_at]
-  --query string — Regex filter matched against 'field_name' only. An invalid regex is auto-escaped to a literal substring match.
+  --query string — Case-insensitive keyword search over 'field_name' only. The text is split into words, and the name must contain every word, also inside a longer word; a word with a symbol must appear as written, and the text is never a regular expression. '|' separates up to 5 alternatives, and a field matching any one of them is returned. At most 200 characters.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - items (array<object>) (required) — All non-deleted custom fields for the account. No pagination.
@@ -537,7 +537,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().BoolVar(&fAsc, "asc", false, "Sort ascending when 'true'; descending otherwise.")
 	cmd.Flags().Int64Var(&fCreatorID, "creator-id", 0, "Filter by creator member ID. Omit or send 'null' to skip.")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort key. Defaults to 'created_at' when omitted. [created_at, updated_at]")
-	cmd.Flags().StringVar(&fQuery, "query", "", "Regex filter matched against 'field_name' only. An invalid regex is auto-escaped to a literal substring match.")
+	cmd.Flags().StringVar(&fQuery, "query", "", "Case-insensitive keyword search over 'field_name' only. The text is split into words, and the name must contain every word, also inside a longer word; a word with a symbol must appear as written, and the text is never a regular expression. '|' separates up to 5 alternatives, and a field matching any one of them is returned. At most 200 characters.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -770,7 +770,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - creator_id (integer) (required) — Creator member ID.
   - deleted_at (string) — Deletion time, Unix seconds. Omitted when the API has not been soft-deleted. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - description (string) (required) — Free-text description (at most 500 characters); an empty string when none was given.
-  - headers (object) (required) — Request headers sent with every call, returned in plain text to callers who can edit the API (the account owner or an admin, the API's creator, or a member of its team). 'null' when none are configured or the caller cannot edit the API.
+  - headers (object) (required) — Request headers sent with every call, returned to callers who can edit the API (the account owner or an admin, the API's creator, or a member of its team), with the values of security-sensitive names masked as '******'. 'null' when none are configured or the caller cannot edit the API. Sensitive names are 'authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-api-key', 'www-authenticate', 'proxy-authenticate', and any name containing 'token', 'secret', 'key', 'pass', 'auth', 'cookie', 'credential', 'bearer' or 'signature'.
   - insecure_skip_verify (boolean) (required) — Whether TLS verification is skipped.
   - retry_count (integer) (required) — Number of retries after a failed call: '0' or '1'.
   - status (string) (required) — API status: 'enabled' or 'deleted' (soft-deleted). The list endpoint excludes 'deleted' items; the info endpoint may return them. [enabled, deleted]
@@ -832,7 +832,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - creator_id (integer) (required) — Creator member ID.
     - deleted_at (string) — Deletion time, Unix seconds. Omitted when the API has not been soft-deleted. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - description (string) (required) — Free-text description (at most 500 characters); an empty string when none was given.
-    - headers (object) (required) — Request headers sent with every call, returned in plain text to callers who can edit the API (the account owner or an admin, the API's creator, or a member of its team). 'null' when none are configured or the caller cannot edit the API.
+    - headers (object) (required) — Request headers sent with every call, returned to callers who can edit the API (the account owner or an admin, the API's creator, or a member of its team), with the values of security-sensitive names masked as '******'. 'null' when none are configured or the caller cannot edit the API. Sensitive names are 'authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-api-key', 'www-authenticate', 'proxy-authenticate', and any name containing 'token', 'secret', 'key', 'pass', 'auth', 'cookie', 'credential', 'bearer' or 'signature'.
     - insecure_skip_verify (boolean) (required) — Whether TLS verification is skipped.
     - retry_count (integer) (required) — Number of retries after a failed call: '0' or '1'.
     - status (string) (required) — API status: 'enabled' or 'deleted' (soft-deleted). The list endpoint excludes 'deleted' items; the info endpoint may return them. [enabled, deleted]
@@ -1026,7 +1026,7 @@ Request fields:
   --team-id int — New owning team ID from 'POST /team/list'; '0' removes the team. Omit to keep.
   --timeout int — New whole-request timeout in seconds (1–3). Omit to keep. (1-3)
   --url string — New 'http'/'https' endpoint (max 500 characters); in SaaS the host must not resolve to an internal IP. Omit to keep. (≤500 chars)
-  headers (object, via --data) — Replaces the whole header map when sent; send '{}' to remove all headers. Omit to keep. In SaaS, sensitive header names (see '/enrichment/mapping/api/create') are rejected; keys are at most 1,024 characters and values at most 4,096.
+  headers (object, via --data) — Replaces the whole header map when sent; send '{}' to remove all headers. Omit to keep. In SaaS, sensitive header names (see '/enrichment/mapping/api/create') are rejected; keys are at most 1,024 characters and values at most 4,096. Send a stored value back as '******' to keep it unchanged; a masked value with no stored counterpart is rejected. When 'url' changes the endpoint's scheme, host, port or user info, sensitive headers must be re-entered — omitting 'headers' or sending any masked value then returns 'InvalidParameter'.
 `,
 		Args:    requireBodyFieldOrExactArg("api_id", "api-id"),
 		Example: `  flashduty enrichment mapping-api-update --data '{"api_id":"665f1a2b3c4d5e6f7a8b9c02","retry_count":1,"timeout":3}'`,
