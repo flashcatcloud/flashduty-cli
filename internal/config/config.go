@@ -76,19 +76,77 @@ func Load() (*Config, error) {
 	return cfg, nil
 }
 
-// Save writes the config to disk with restricted permissions. It writes a
-// temporary file and renames it over the config, so a concurrent reader (another
-// CLI process refreshing the same sign-in) sees the old or the new file, never
-// a partial one.
+// Save writes the config to disk with restricted permissions.
 func Save(cfg *Config) error {
-	dir := ConfigDir()
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return fmt.Errorf("failed to create config directory: %w", err)
-	}
-
 	data, err := yaml.Marshal(cfg)
 	if err != nil {
 		return fmt.Errorf("failed to marshal config: %w", err)
+	}
+	return writeFile(data)
+}
+
+// UpdateOAuth rewrites only the oauth block of the config file. It reads the
+// file immediately before writing, passes the saved sign-in (nil when there is
+// none) to update, and writes the sign-in update returns; an error from update
+// leaves the file untouched. Every other key, including keys this version does
+// not know, is written back as read, so a concurrent change to them (such as
+// 'config set base_url') survives.
+func UpdateOAuth(update func(saved *OAuth) (*OAuth, error)) error {
+	var doc yaml.Node
+	data, err := os.ReadFile(ConfigPath())
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("failed to read config file: %w", err)
+	}
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return fmt.Errorf("failed to parse config file: %w", err)
+	}
+	if doc.Kind == 0 {
+		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode, Tag: "!!map"}}}
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return fmt.Errorf("failed to parse config file: not a mapping")
+	}
+
+	var saved *OAuth
+	value := -1
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "oauth" {
+			value = i + 1
+			if err := root.Content[value].Decode(&saved); err != nil {
+				return fmt.Errorf("failed to parse config file: %w", err)
+			}
+		}
+	}
+	next, err := update(saved)
+	if err != nil {
+		return err
+	}
+
+	node := &yaml.Node{}
+	if err := node.Encode(next); err != nil {
+		return fmt.Errorf("failed to marshal config: %w", err)
+	}
+	if value >= 0 {
+		root.Content[value] = node
+	} else {
+		root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "oauth"}, node)
+	}
+	out, err := yaml.Marshal(&doc)
+	if err != nil {
+		return fmt.Errorf("failed to marshal config: %w", err)
+	}
+	return writeFile(out)
+}
+
+// writeFile replaces the config file with data. It writes a temporary file and
+// renames it over the config, so a concurrent reader (another CLI process
+// refreshing the same sign-in) sees the old or the new file, never a partial
+// one.
+func writeFile(data []byte) error {
+	dir := ConfigDir()
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return fmt.Errorf("failed to create config directory: %w", err)
 	}
 
 	tmp, err := os.CreateTemp(dir, configFileName+".*")

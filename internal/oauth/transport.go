@@ -118,8 +118,10 @@ func (t *Transport) expiring() bool {
 
 // refreshLocked redeems the refresh token and saves the rotated pair. The
 // server invalidates the old pair as soon as it answers, so the exchange is
-// not cancelled with the request that triggered it: a lost answer would lose
-// the sign-in.
+// not cancelled with the request that triggered it. A response that is lost
+// anyway (a network timeout, the process killed before the save) loses the
+// sign-in: the saved refresh token is already invalid and the next refresh
+// asks the user to run 'flashduty login' again.
 func (t *Transport) refreshLocked(ctx context.Context) (string, error) {
 	used := t.cred.RefreshToken
 	tok, err := Refresh(context.WithoutCancel(ctx), t.hc, t.cred.TokenEndpoint, used)
@@ -131,25 +133,26 @@ func (t *Transport) refreshLocked(ctx context.Context) (string, error) {
 		return t.awaitRotation(used)
 	}
 
-	cfg, err := config.Read()
-	if err != nil {
+	next := t.cred
+	next.AccessToken = tok.AccessToken
+	next.RefreshToken = tok.RefreshToken
+	next.Expiry = tok.Expiry
+	err = config.UpdateOAuth(func(saved *config.OAuth) (*config.OAuth, error) {
+		switch {
+		case saved == nil || saved.BaseURL != t.cred.BaseURL:
+			return nil, ErrSignInExpired // logged out meanwhile: do not save the sign-in back
+		case saved.RefreshToken != used:
+			next = *saved // a new login replaced the pair meanwhile; keep it
+		}
+		return &next, nil
+	})
+	if errors.Is(err, ErrSignInExpired) {
 		return "", err
 	}
-	switch {
-	case cfg.OAuth == nil || cfg.OAuth.BaseURL != t.cred.BaseURL:
-		return "", ErrSignInExpired // logged out meanwhile: do not save the sign-in back
-	case cfg.OAuth.RefreshToken != used:
-		t.cred = *cfg.OAuth // a new login replaced the pair meanwhile; keep it
-		return t.cred.AccessToken, nil
-	}
-	t.cred.AccessToken = tok.AccessToken
-	t.cred.RefreshToken = tok.RefreshToken
-	t.cred.Expiry = tok.Expiry
-	saved := t.cred
-	cfg.OAuth = &saved
-	if err := config.Save(cfg); err != nil {
+	if err != nil {
 		return "", fmt.Errorf("save refreshed Flashduty sign-in: %w", err)
 	}
+	t.cred = next
 	return t.cred.AccessToken, nil
 }
 

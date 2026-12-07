@@ -315,3 +315,42 @@ func TestTransportSavesRotationWhenRequestIsCancelled(t *testing.T) {
 		t.Errorf("saved refresh token = %q, want the rotated r2", got.RefreshToken)
 	}
 }
+
+// Saving a rotated pair rewrites only the oauth block: a base_url changed by
+// 'config set' and keys this version does not know survive.
+func TestTransportRefreshKeepsConcurrentConfigChanges(t *testing.T) {
+	e := newTransportEnv(t)
+	cred := e.save("a1", "r1", time.Now().Add(-time.Minute))
+	e.rotate("r1", "a2", "r2")
+	rotate := e.refresh
+	e.refresh = func(w http.ResponseWriter, form url.Values) {
+		cfg, err := os.ReadFile(config.ConfigPath())
+		if err != nil {
+			t.Error(err)
+		}
+		// Another writer, between this process's read and its save.
+		changed := strings.Replace(string(cfg), "base_url: "+e.api.URL+"\n", "base_url: https://changed.example.com\nfuture_key: keep\n", 1)
+		if err := os.WriteFile(config.ConfigPath(), []byte(changed), 0o600); err != nil {
+			t.Error(err)
+		}
+		rotate(w, form)
+	}
+
+	resp, err := e.call(NewTransport(cred, http.DefaultTransport), "a1", `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	raw, err := os.ReadFile(config.ConfigPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "future_key: keep") {
+		t.Errorf("config lost an unknown key:\n%s", raw)
+	}
+	cfg := e.stored()
+	all, _ := config.Read()
+	if all.BaseURL != "https://changed.example.com" || cfg.RefreshToken != "r2" || cfg.AccessToken != "a2" {
+		t.Errorf("config = base_url %q, oauth %+v; want the concurrent base_url and the rotated pair", all.BaseURL, cfg)
+	}
+}
