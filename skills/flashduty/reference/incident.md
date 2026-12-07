@@ -255,6 +255,7 @@ List incidents
 - `--fields` string
 - `--has-unfinished-work-item` bool
 - `--incident-ids` string
+- `--integration-type` string
 - `--is-my-channel` bool
 - `--is-my-team` bool
 - `--is-rare` bool
@@ -354,6 +355,12 @@ Find similar incidents
 ### snooze <id> [<id2> ...]
 Snooze incidents
 - `--duration` string
+
+### summary
+Get incident summary
+- `--incident-id` string — Incident ID (MongoDB ObjectID).
+- `--num` string — Short incident ID (the 6-character uppercased id shown in the UI). Not unique — resolves to the most recent match. Supply either incident_id or num.
+- response: single object (`data` unwrapped to the top level) — fields: alert_cnt (integer); assignees (array<object>); channel_id (integer); channel_name (string); incident_id (string); incident_severity (string); num (string); progress (string); start_time (string); title (string)
 
 ### timeline <id>
 View incident timeline

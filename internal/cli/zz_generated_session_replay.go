@@ -10,6 +10,7 @@ import (
 
 func genSessionReplayMetadataCmd() *cobra.Command {
 	var dataJSON string
+	var fApplicationID string
 	var fSessionID string
 	var fTS int64
 	cmd := &cobra.Command{
@@ -22,6 +23,7 @@ Return the application, device, session bounds, and views recorded for a replaya
 API: POST /rum/session-replay/metadata (rum-session-replay-read-metadata)
 
 Request fields:
+  --application-id string — Identifies the application the session belongs to. Optional; when set, only that application's session rows are considered, and the caller must be able to read it. Use it when one 'session_id' was recorded under several applications.
   --session-id string (required) — RUM session ID (the 'session.id' attribute on RUM events).
   --ts int — Session start time, Unix milliseconds. Optional. When set, it must match the session's start exactly; use it to pick one session when a 'session_id' was reused. (min 1)
 
@@ -61,6 +63,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if err := genFoldPositional(args, body, "session_id", "string"); err != nil {
 						return err
 					}
+					if cmd.Flags().Changed("application-id") {
+						body["application_id"] = fApplicationID
+					}
 					if cmd.Flags().Changed("session-id") {
 						body["session_id"] = fSessionID
 					}
@@ -84,6 +89,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 			})
 		},
 	}
+	cmd.Flags().StringVar(&fApplicationID, "application-id", "", "Identifies the application the session belongs to. Optional; when set, only that application's session rows are considered, and the caller must be able to read it. Use it when one 'session_id' was recorded under several applications.")
 	cmd.Flags().StringVar(&fSessionID, "session-id", "", "RUM session ID (the 'session.id' attribute on RUM events). (required)")
 	cmd.Flags().Int64Var(&fTS, "ts", 0, "Session start time, Unix milliseconds. Optional. When set, it must match the session's start exactly; use it to pick one session when a 'session_id' was reused. (min 1)")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
@@ -92,6 +98,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 
 func genSessionReplaySegmentsCmd() *cobra.Command {
 	var dataJSON string
+	var fApplicationID string
 	var fLimit int64
 	var fSearchAfterCtx string
 	var fSessionID string
@@ -108,6 +115,7 @@ Page through the recorded replay segments of a session, as presigned URLs or a r
 API: POST /rum/session-replay/segments (rum-session-replay-read-segments)
 
 Request fields:
+  --application-id string — Identifies the application the session belongs to. Optional; when set, the call fails unless that application is one of the session's recorded applications, and only its segments are served.
   --limit int — Maximum number of segments to return. 1-99, default 20. (1-99)
   --search-after-ctx string — Pagination cursor from a previous call. Take it from the 'search_after_ctx' field (URL mode) or the 'X-Search-After-Ctx' response header (streaming mode).
   --session-id string (required) — RUM session ID (the 'session.id' attribute on RUM events).
@@ -126,6 +134,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
 					if err := genFoldPositional(args, body, "session_id", "string"); err != nil {
 						return err
+					}
+					if cmd.Flags().Changed("application-id") {
+						body["application_id"] = fApplicationID
 					}
 					if cmd.Flags().Changed("limit") {
 						body["limit"] = fLimit
@@ -162,6 +173,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 			})
 		},
 	}
+	cmd.Flags().StringVar(&fApplicationID, "application-id", "", "Identifies the application the session belongs to. Optional; when set, the call fails unless that application is one of the session's recorded applications, and only its segments are served.")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Maximum number of segments to return. 1-99, default 20. (1-99)")
 	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Pagination cursor from a previous call. Take it from the 'search_after_ctx' field (URL mode) or the 'X-Search-After-Ctx' response header (streaming mode).")
 	cmd.Flags().StringVar(&fSessionID, "session-id", "", "RUM session ID (the 'session.id' attribute on RUM events). (required)")

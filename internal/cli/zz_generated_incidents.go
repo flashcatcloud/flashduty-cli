@@ -147,6 +147,73 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	return cmd
 }
 
+func genIncidentsReadSummaryCmd() *cobra.Command {
+	var dataJSON string
+	var fIncidentID string
+	var fNum string
+	cmd := &cobra.Command{
+		Use:   "summary",
+		Short: "Get incident summary",
+		Long: `Get incident summary.
+
+Get one incident's headline fields — number, title, severity, progress, channel and assignees — without its content.
+
+API: POST /incident/summary (incident-read-summary)
+
+Request fields:
+  --incident-id string — Incident ID (MongoDB ObjectID).
+  --num string — Short incident ID (the 6-character uppercased id shown in the UI). Not unique — resolves to the most recent match. Supply either incident_id or num.
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - alert_cnt (integer) (required) — Alerts of this incident that are active or recovered within its alert window.
+  - assignees (array<object>) (required) — Who the incident is assigned to right now: the resolved people when the assignment has been resolved (escalation layer, expanded teams), otherwise the directly named people. Ordered by person ID.
+    - person_id (integer) (required) — ID of the responder.
+    - person_name (string) (required) — Display name of the responder.
+  - channel_id (integer) (required) — Collaboration space (channel) the incident belongs to.
+  - channel_name (string) (required) — Channel display name; empty when the channel no longer exists.
+  - incident_id (string) (required) — Incident ID (MongoDB ObjectID hex).
+  - incident_severity (string) (required) — Configured incident severity. [Critical, Warning, Info, Ok]
+  - num (string) (required) — Short display identifier; not guaranteed unique.
+  - progress (string) (required) — Incident progress. 'Triggered' means fired and unacknowledged; 'Processing' means acknowledged and being handled; 'Closed' means resolved. [Triggered, Processing, Closed]
+  - start_time (string) (required) — Unix timestamp (seconds) when the incident started. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - title (string) (required) — Incident title.
+`,
+		Example: `  flashduty incident summary --data '{"incident_id":"69da451ef77b1b51f40e83ee"}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("incident-id") {
+						body["incident_id"] = fIncidentID
+					}
+					if cmd.Flags().Changed("num") {
+						body["num"] = fNum
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				if err := genResolveIncidentIDs(ctx, body, readsIncidents, "incident_id"); err != nil {
+					return err
+				}
+				req := new(flashduty.IncidentInfoRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.Incidents.ReadSummary(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Incidents", "ReadSummary"))
+			})
+		},
+	}
+	cmd.Flags().StringVar(&fIncidentID, "incident-id", "", "Incident ID (MongoDB ObjectID).")
+	cmd.Flags().StringVar(&fNum, "num", "", "Short incident ID (the 6-character uppercased id shown in the UI). Not unique — resolves to the most recent match. Supply either incident_id or num.")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
 func genIncidentsServiceDeskPlusRequestReadListCmd() *cobra.Command {
 	var dataJSON string
 	var fP int64
@@ -1637,6 +1704,7 @@ func genIncidentsListCmd() *cobra.Command {
 	var fHasUnfinishedWorkItem bool
 	var fIncidentIDs []string
 	var fIncidentSeverity string
+	var fIntegrationTypes []string
 	var fIsMyChannel bool
 	var fIsMyTeam bool
 	var fIsRare bool
@@ -1669,15 +1737,16 @@ Request fields:
   --end-time string (required) — Window end, Unix seconds. Must be greater than 'start_time' and within 31 days. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
   --ever-muted bool — When true, include only incidents that were ever silenced.
   --has-unfinished-work-item bool — When true, include only incidents that still have an action item or follow-up that is neither 'done' nor 'cancelled'. 'false' applies no filter.
-  --incident-ids []string — Restrict to the given incident IDs.
+  --incident-ids []string — Restrict to the given incident IDs. At most 100 items per request; split larger sets into several calls.
   --incident-severity string — Comma-separated severities to match, for example 'Critical,Warning'. Values: 'Critical' most severe, 'Warning', 'Info' least severe.
+  --integration-types []string — Keep only incidents holding an alert from any of these integration types (plugin keys, e.g. 'prometheus', 'aliyun.cm'); any listed value matches. Omit to skip this filter.
   --is-my-channel bool — When true, restrict to incidents in channels the user personally owns.
   --is-my-team bool — When true, restrict to incidents in channels owned by the user's teams.
   --is-rare bool — When true, include only outlier (rare) incidents.
   --is-snoozed bool — When true, include only snoozed incidents.
-  --nums []string — Filter by incident short numbers (the numbers shown before incident titles in the console).
+  --nums []string — Filter by incident short numbers (the numbers shown before incident titles in the console). At most 100 items per request; split larger sets into several calls.
   --progress string — Comma-separated progress states to match, for example 'Triggered,Processing'. Values: 'Triggered' not yet acknowledged; 'Processing' acknowledged and being handled; 'Closed' resolved. Omit to match every state.
-  --query string — Full-text search query.
+  --query string — Free-text search over incident titles, numbers and IDs. Every word must appear in the title and the last word may match as a prefix, so a word still being typed still matches; a word with a symbol, such as 'cs001&002' or '10.0.0.1:8080', must also appear as written; the exact 'num' (6 letters or digits) or a 24-character incident ID also matches. '|' separates up to 5 alternatives, and an incident matching any one of them is returned: 'east|west' returns both; within an alternative every word is still required. At most 200 characters. When set, 'total' is not counted: it is the number of rows read through the end of this page, one more when there is a next page, and paging continues with 'search_after_ctx'; an offset page reads at most the first 1,000 results. (≤200 chars)
   --responder-ids []int — Filter by responder member IDs; obtain member IDs from 'POST /member/list'.
   --start-time string (required) — Start of the time window (Unix timestamp in seconds). The window with 'end_time' may span at most 31 days and filters by incident start time. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
   --team-ids []int — Team IDs; resolved to channels via channel ownership.
@@ -1901,6 +1970,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("incident-severity") {
 						body["incident_severity"] = fIncidentSeverity
 					}
+					if cmd.Flags().Changed("integration-types") {
+						body["integration_types"] = fIntegrationTypes
+					}
 					if cmd.Flags().Changed("is-my-channel") {
 						body["is_my_channel"] = fIsMyChannel
 					}
@@ -1965,15 +2037,16 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().StringVar(&fEndTime, "end-time", "", "Window end, Unix seconds. Must be greater than 'start_time' and within 31 days. (required) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
 	cmd.Flags().BoolVar(&fEverMuted, "ever-muted", false, "When true, include only incidents that were ever silenced.")
 	cmd.Flags().BoolVar(&fHasUnfinishedWorkItem, "has-unfinished-work-item", false, "When true, include only incidents that still have an action item or follow-up that is neither 'done' nor 'cancelled'. 'false' applies no filter.")
-	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Restrict to the given incident IDs.")
+	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Restrict to the given incident IDs. At most 100 items per request; split larger sets into several calls.")
 	cmd.Flags().StringVar(&fIncidentSeverity, "incident-severity", "", "Comma-separated severities to match, for example 'Critical,Warning'. Values: 'Critical' most severe, 'Warning', 'Info' least severe.")
+	cmd.Flags().StringSliceVar(&fIntegrationTypes, "integration-types", nil, "Keep only incidents holding an alert from any of these integration types (plugin keys, e.g. 'prometheus', 'aliyun.cm'); any listed value matches. Omit to skip this filter.")
 	cmd.Flags().BoolVar(&fIsMyChannel, "is-my-channel", false, "When true, restrict to incidents in channels the user personally owns.")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "When true, restrict to incidents in channels owned by the user's teams.")
 	cmd.Flags().BoolVar(&fIsRare, "is-rare", false, "When true, include only outlier (rare) incidents.")
 	cmd.Flags().BoolVar(&fIsSnoozed, "is-snoozed", false, "When true, include only snoozed incidents.")
-	cmd.Flags().StringSliceVar(&fNums, "nums", nil, "Filter by incident short numbers (the numbers shown before incident titles in the console).")
+	cmd.Flags().StringSliceVar(&fNums, "nums", nil, "Filter by incident short numbers (the numbers shown before incident titles in the console). At most 100 items per request; split larger sets into several calls.")
 	cmd.Flags().StringVar(&fProgress, "progress", "", "Comma-separated progress states to match, for example 'Triggered,Processing'. Values: 'Triggered' not yet acknowledged; 'Processing' acknowledged and being handled; 'Closed' resolved. Omit to match every state.")
-	cmd.Flags().StringVar(&fQuery, "query", "", "Full-text search query.")
+	cmd.Flags().StringVar(&fQuery, "query", "", "Free-text search over incident titles, numbers and IDs. Every word must appear in the title and the last word may match as a prefix, so a word still being typed still matches; a word with a symbol, such as 'cs001&002' or '10.0.0.1:8080', must also appear as written; the exact 'num' (6 letters or digits) or a 24-character incident ID also matches. '|' separates up to 5 alternatives, and an incident matching any one of them is returned: 'east|west' returns both; within an alternative every word is still required. At most 200 characters. When set, 'total' is not counted: it is the number of rows read through the end of this page, one more when there is a next page, and paging continues with 'search_after_ctx'; an offset page reads at most the first 1,000 results. (≤200 chars)")
 	cmd.Flags().IntSliceVar(&fResponderIDs, "responder-ids", nil, "Filter by responder member IDs; obtain member IDs from 'POST /member/list'.")
 	cmd.Flags().StringVar(&fStartTime, "start-time", "", "Start of the time window (Unix timestamp in seconds). The window with 'end_time' may span at most 31 days and filters by incident start time. (required) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
 	cmd.Flags().IntSliceVar(&fTeamIDs, "team-ids", nil, "Team IDs; resolved to channels via channel ownership.")
@@ -4959,6 +5032,7 @@ func registerGeneratedIncidents(root *cobra.Command) {
 	gIncident := genGroup(root, "incident", "On-call/Incidents API")
 	genAddLeaf(gIncident, genIncidentsPostMortemWriteResetContentCmd())
 	genAddLeaf(gIncident, genIncidentsReadGetWarRoomDefaultObserversCmd())
+	genAddLeaf(gIncident, genIncidentsReadSummaryCmd())
 	genAddLeaf(gIncident, genIncidentsServiceDeskPlusRequestReadListCmd())
 	genAddLeaf(gIncident, genIncidentsWriteAddWarRoomMemberCmd())
 	genAddLeaf(gIncident, genIncidentsAckCmd())

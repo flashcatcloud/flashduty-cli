@@ -123,7 +123,7 @@ Request fields:
   --creator-id int — Filter by creator member ID; obtain member IDs from 'POST /member/list'.
   --is-my-team bool — When 'true', only templates of teams the caller belongs to are returned. If 'team_ids' is also sent, only teams in both lists are kept. When they share no team, or the caller belongs to no team, the result is empty.
   --orderby string — Sort field: 'created_at' (default, creation time) or 'updated_at' (last update time). [created_at, updated_at]
-  --query string — Case-insensitive regular expression matched against 'template_name'; an invalid expression is matched as literal text.
+  --query string — Case-insensitive keyword search over 'template_name'. The text is split into words, and the name must contain every word, also inside a longer word; a word with a symbol must appear as written, and the text is never a regular expression. '|' separates up to 5 alternatives, and a template matching any one of them is returned. At most 200 characters.
   --team-ids []int — Return only templates of these team IDs (from 'POST /team/list'); '0' selects account-wide templates. Empty or omitted applies no team filter. See 'is_my_team' for how the two combine.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
@@ -223,7 +223,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().Int64Var(&fCreatorID, "creator-id", 0, "Filter by creator member ID; obtain member IDs from 'POST /member/list'.")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "When 'true', only templates of teams the caller belongs to are returned. If 'team_ids' is also sent, only teams in both lists are kept. When they share no team, or the caller belongs to no team, the result is empty.")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field: 'created_at' (default, creation time) or 'updated_at' (last update time). [created_at, updated_at]")
-	cmd.Flags().StringVar(&fQuery, "query", "", "Case-insensitive regular expression matched against 'template_name'; an invalid expression is matched as literal text.")
+	cmd.Flags().StringVar(&fQuery, "query", "", "Case-insensitive keyword search over 'template_name'. The text is split into words, and the name must contain every word, also inside a longer word; a word with a symbol must appear as written, and the text is never a regular expression. '|' separates up to 5 alternatives, and a template matching any one of them is returned. At most 200 characters.")
 	cmd.Flags().IntSliceVar(&fTeamIDs, "team-ids", nil, "Return only templates of these team IDs (from 'POST /team/list'); '0' selects account-wide templates. Empty or omitted applies no team filter. See 'is_my_team' for how the two combine.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
