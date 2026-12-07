@@ -47,7 +47,7 @@ Download the archive for your platform from [GitHub Releases](https://github.com
 ## Quick start
 
 ```bash
-# 1. Authenticate with an APP key (console: My → APP Key)
+# 1. Sign in through your browser (or: flashduty login --app-key)
 flashduty login
 flashduty whoami
 
@@ -66,7 +66,7 @@ flashduty change list --since 2h
 flashduty status-page --help
 ```
 
-How to create an APP key is described in the [API reference](https://docs.flashduty.com/en/openapi/introduction).
+On a host without a browser, `flashduty login --app-key` takes an APP key instead; how to create one is described in the [API reference](https://docs.flashduty.com/en/openapi/introduction).
 
 ## Command groups
 
@@ -79,7 +79,7 @@ Run `flashduty <group> --help` for the commands in a group, and `flashduty <grou
 | RUM | `rum`, `sourcemap` |
 | AI SRE | `safari`, `session`, `automation` |
 | Platform | `account`, `member`, `person`, `team`, `role`, `audit` |
-| CLI | `login`, `whoami`, `config`, `update`, `version`, `completion` |
+| CLI | `login`, `logout`, `whoami`, `config`, `update`, `version`, `completion` |
 
 ### Integration scope
 
@@ -104,18 +104,23 @@ flashduty status-page change-create <page_id> --type incident \
 
 ## Authentication and configuration
 
+`flashduty login` opens your browser to sign in with your Flashduty account (OAuth 2.1 authorization code with PKCE; the browser returns to a one-time listener on `127.0.0.1`). The CLI saves the tokens and refreshes the access token automatically; when the refresh token can no longer be used, commands ask you to run `flashduty login` again. `flashduty login --app-key` prompts for an APP key instead. Each login replaces the credential saved before; `flashduty logout` removes it.
+
 Credentials are resolved in this order:
 
 1. `--app-key` flag (hidden, for scripting)
 2. `FLASHDUTY_APP_KEY` environment variable
-3. `~/.flashduty/config.yaml`, written by `flashduty login` with `0600` permissions
+3. `~/.flashduty/config.yaml`, written by `flashduty login` with `0600` permissions: a browser sign-in or an APP key. A sign-in is only used against the base URL it was made for.
 
 ```yaml
-app_key: your_app_key
 base_url: https://api.flashcat.cloud
+app_key: your_app_key        # after flashduty login --app-key
+# or, after flashduty login:
+# oauth: {base_url: ..., token_endpoint: ..., access_token: ..., refresh_token: ..., expiry: ...}
 ```
 
 ```bash
+flashduty whoami                   # Identity and the credential in use
 flashduty config show              # Print current config (key masked)
 flashduty config set app_key KEY   # Set the APP key
 flashduty config set base_url URL  # Override the API endpoint
