@@ -83,7 +83,7 @@ func checkMetadata(baseURL string, md *Metadata) error {
 	}
 	issuer, err := url.Parse(md.Issuer)
 	if err != nil || origin(issuer) != origin(base) {
-		return fmt.Errorf("the server identifies as %q, not %s; sign in with --base-url set to its issuer, or use 'flashduty login --app-key'", md.Issuer, origin(base))
+		return fmt.Errorf("the server's OAuth metadata names issuer %q, expected %s; use 'flashduty login --app-key'", md.Issuer, base.Scheme+"://"+base.Host)
 	}
 	for name, raw := range map[string]string{"authorization_endpoint": md.AuthorizationEndpoint, "token_endpoint": md.TokenEndpoint} {
 		u, err := url.Parse(raw)
