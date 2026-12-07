@@ -57,13 +57,62 @@ func Discover(ctx context.Context, hc *http.Client, baseURL string) (*Metadata, 
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(md); err != nil {
 		return nil, fmt.Errorf("discover sign-in server: decode %s: %w", u, err)
 	}
-	switch {
-	case md.Issuer == "" || md.AuthorizationEndpoint == "" || md.TokenEndpoint == "":
-		return nil, fmt.Errorf("discover sign-in server: %s lacks issuer, authorization_endpoint or token_endpoint", u)
-	case !slices.Contains(md.CodeChallengeMethodsSupported, "S256"):
-		return nil, fmt.Errorf("discover sign-in server: %s does not support PKCE S256", u)
+	if err := checkMetadata(baseURL, md); err != nil {
+		return nil, fmt.Errorf("discover sign-in server: %s: %w", u, err)
 	}
 	return md, nil
+}
+
+// checkMetadata accepts only metadata that keeps the sign-in with the server
+// at baseURL. The issuer must be baseURL's own origin (RFC 8414 §3.3):
+// otherwise a base URL that is not Flashduty could send the user to sign in
+// at Flashduty and then receive the tokens with every API request. Tokens are
+// redeemed only at the issuer's origin, and endpoints are http(s), plain http
+// only when the base URL itself is http (a dev or on-premises install) or on
+// loopback.
+func checkMetadata(baseURL string, md *Metadata) error {
+	base, err := url.Parse(baseURL)
+	if err != nil {
+		return fmt.Errorf("invalid base URL %q: %w", baseURL, err)
+	}
+	switch {
+	case md.Issuer == "" || md.AuthorizationEndpoint == "" || md.TokenEndpoint == "":
+		return errors.New("metadata lacks issuer, authorization_endpoint or token_endpoint")
+	case !slices.Contains(md.CodeChallengeMethodsSupported, "S256"):
+		return errors.New("the server does not support PKCE S256")
+	}
+	issuer, err := url.Parse(md.Issuer)
+	if err != nil || origin(issuer) != origin(base) {
+		return fmt.Errorf("the server identifies as %q, not %s; sign in with --base-url set to its issuer, or use 'flashduty login --app-key'", md.Issuer, origin(base))
+	}
+	for name, raw := range map[string]string{"authorization_endpoint": md.AuthorizationEndpoint, "token_endpoint": md.TokenEndpoint} {
+		u, err := url.Parse(raw)
+		plainHTTPAllowed := base.Scheme == "http" || isLoopback(u.Hostname())
+		if err != nil || u.Host == "" || (u.Scheme != "https" && (u.Scheme != "http" || !plainHTTPAllowed)) {
+			return fmt.Errorf("%s %q must be an https URL", name, raw)
+		}
+	}
+	if token, _ := url.Parse(md.TokenEndpoint); origin(token) != origin(issuer) {
+		return fmt.Errorf("token_endpoint %q is not on the issuer's origin %s", md.TokenEndpoint, origin(issuer))
+	}
+	return nil
+}
+
+// origin is u's scheme, host and port, with the scheme's default port filled in.
+func origin(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	return u.Scheme + "://" + net.JoinHostPort(strings.ToLower(u.Hostname()), port)
+}
+
+func isLoopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // Token is an issued token pair. A zero Expiry means the server gave no
@@ -123,6 +172,8 @@ func Login(ctx context.Context, hc *http.Client, md *Metadata, open func(authURL
 	done := make(chan result, 1)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /callback", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		q := r.URL.Query()
 		// A response without this attempt's state is not ours (a stale tab, a
 		// forged request): reject it and keep waiting for the real one.
@@ -137,7 +188,6 @@ func Login(ctx context.Context, hc *http.Client, md *Metadata, open func(authURL
 			http.Error(w, "This sign-in has already finished. Return to the terminal.", http.StatusConflict)
 			return
 		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		if err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = fmt.Fprintf(w, "Flashduty CLI sign-in failed: %v\nReturn to the terminal.\n", err)

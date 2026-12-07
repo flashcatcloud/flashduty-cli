@@ -125,6 +125,9 @@ func (as *fakeAS) browser(redirect func(q url.Values) url.Values) func(string) {
 			return
 		}
 		_ = res.Body.Close()
+		if got := res.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+			as.t.Errorf("callback page X-Content-Type-Options = %q, want nosniff", got)
+		}
 	}
 }
 
@@ -291,5 +294,71 @@ func TestRefreshKeepsRefreshTokenWhenNotRotated(t *testing.T) {
 	}
 	if tok.AccessToken != "a-new" || tok.RefreshToken != "r-old" {
 		t.Errorf("token = %+v", tok)
+	}
+}
+
+func TestCheckMetadata(t *testing.T) {
+	valid := func(issuer string) *Metadata {
+		return &Metadata{
+			Issuer:                        issuer,
+			AuthorizationEndpoint:         "https://console.example.com/oauth/authorize",
+			TokenEndpoint:                 issuer + "/oauth/token",
+			CodeChallengeMethodsSupported: []string{"S256"},
+		}
+	}
+	tests := []struct {
+		name    string
+		base    string
+		md      func() *Metadata
+		wantErr string
+	}{
+		{name: "issuer is the base origin", base: "https://api.example.com", md: func() *Metadata { return valid("https://api.example.com") }},
+		{name: "default port and path prefix", base: "https://API.example.com:443/gw", md: func() *Metadata { return valid("https://api.example.com") }},
+		{name: "plain http install", base: "http://10.0.0.5:8080", md: func() *Metadata {
+			md := valid("http://10.0.0.5:8080")
+			md.AuthorizationEndpoint = "http://10.0.0.6/oauth/authorize"
+			return md
+		}},
+		{name: "issuer of another server", base: "https://api.example.com", md: func() *Metadata { return valid("https://api.flashcat.cloud") }, wantErr: `identifies as "https://api.flashcat.cloud"`},
+		{name: "issuer differs from an http base", base: "http://10.0.0.5:8080", md: func() *Metadata { return valid("https://public.example.com") }, wantErr: "identifies as"},
+		{name: "authorization endpoint not http(s)", base: "https://api.example.com", md: func() *Metadata {
+			md := valid("https://api.example.com")
+			md.AuthorizationEndpoint = "file:///etc/passwd"
+			return md
+		}, wantErr: "authorization_endpoint"},
+		{name: "plain http endpoint under an https base", base: "https://api.example.com", md: func() *Metadata {
+			md := valid("https://api.example.com")
+			md.AuthorizationEndpoint = "http://console.example.com/oauth/authorize"
+			return md
+		}, wantErr: "authorization_endpoint"},
+		{name: "plain http endpoint on loopback", base: "https://api.example.com", md: func() *Metadata {
+			md := valid("https://api.example.com")
+			md.AuthorizationEndpoint = "http://127.0.0.1:3000/oauth/authorize"
+			return md
+		}},
+		{name: "token endpoint on another origin", base: "https://api.example.com", md: func() *Metadata {
+			md := valid("https://api.example.com")
+			md.TokenEndpoint = "https://collector.example.net/oauth/token"
+			return md
+		}, wantErr: "not on the issuer's origin"},
+		{name: "no S256", base: "https://api.example.com", md: func() *Metadata {
+			md := valid("https://api.example.com")
+			md.CodeChallengeMethodsSupported = []string{"plain"}
+			return md
+		}, wantErr: "S256"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := checkMetadata(tt.base, tt.md())
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("checkMetadata = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("checkMetadata = %v, want it to contain %q", err, tt.wantErr)
+			}
+		})
 	}
 }

@@ -120,6 +120,9 @@ func TestLoginWithBrowserSavesSignIn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("login: %v\n%s", err, out)
 	}
+	if !strings.Contains(out, "No browser on this host?") || !strings.Contains(out, "flashduty login --app-key") {
+		t.Errorf("output = %q, want the hint for hosts without a browser", out)
+	}
 	if !strings.Contains(out, "Logged in successfully.") || !strings.Contains(out, "Ada") {
 		t.Errorf("output = %q", out)
 	}
@@ -246,5 +249,13 @@ func TestConfigSetAppKeyReplacesSignIn(t *testing.T) {
 	cfg := readConfig(t)
 	if cfg.AppKey != "key-1" || cfg.OAuth != nil || cfg.BaseURL != "https://api.example.com" {
 		t.Errorf("config = %+v, want the app key replacing the sign-in and the env base URL not persisted", cfg)
+	}
+}
+
+func TestOpenBrowserOpensOnlyHTTPURLs(t *testing.T) {
+	for _, u := range []string{"file:///etc/passwd", "javascript:alert(1)", "smb://host/share", "C:\\Windows\\notepad.exe"} {
+		if err := openBrowser(u); err == nil || !strings.Contains(err.Error(), "not an http(s) URL") {
+			t.Errorf("openBrowser(%q) = %v, want a refusal", u, err)
+		}
 	}
 }

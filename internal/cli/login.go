@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
@@ -119,6 +120,7 @@ func loginWithBrowser(cmd *cobra.Command, cfg *config.Config) (*flashduty.Client
 	ctx, cancel := context.WithTimeout(cmd.Context(), browserLoginTimeout)
 	defer cancel()
 
+	_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "No browser on this host? Open the URL below on another machine that forwards the redirect_uri port to this host (ssh -L), or run 'flashduty login --app-key'.")
 	hc := &http.Client{Timeout: 30 * time.Second}
 	md, err := oauth.Discover(ctx, hc, cfg.BaseURL)
 	if err != nil {
@@ -143,16 +145,21 @@ func loginWithBrowser(cmd *cobra.Command, cfg *config.Config) (*flashduty.Client
 	return flashduty.NewClientWithAccessToken(tok.AccessToken, clientOptions(cfg.BaseURL)...)
 }
 
-// openBrowser asks the desktop to open url. It does not wait for the browser.
-func openBrowser(url string) error {
+// openBrowser asks the desktop to open rawURL. It does not wait for the
+// browser. Only http(s) URLs are opened: the desktop openers also launch files
+// and custom-scheme handlers.
+func openBrowser(rawURL string) error {
+	if u, err := url.Parse(rawURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		return fmt.Errorf("refusing to open %q: not an http(s) URL", rawURL)
+	}
 	var c *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
-		c = exec.Command("open", url)
+		c = exec.Command("open", rawURL)
 	case "windows":
-		c = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+		c = exec.Command("rundll32", "url.dll,FileProtocolHandler", rawURL)
 	default:
-		c = exec.Command("xdg-open", url)
+		c = exec.Command("xdg-open", rawURL)
 	}
 	return c.Start()
 }
