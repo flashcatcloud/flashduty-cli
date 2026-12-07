@@ -319,7 +319,7 @@ func TestCheckMetadata(t *testing.T) {
 			md.AuthorizationEndpoint = "http://192.0.2.11/oauth/authorize"
 			return md
 		}},
-		{name: "issuer of another server", base: "https://api.example.com", md: func() *Metadata { return valid("https://api.flashcat.cloud") }, wantErr: `names issuer "https://api.flashcat.cloud", expected https://api.example.com; use},
+		{name: "issuer of another server", base: "https://api.example.com", md: func() *Metadata { return valid("https://api.flashcat.cloud") }, wantErr: `names issuer "https://api.flashcat.cloud", expected https://api.example.com; use`},
 		// An install reached at an internal address whose metadata names a
 		// public issuer: refused, pointing at App Key sign-in.
 		{name: "issuer differs from an internal http base", base: "http://192.0.2.10:11480", md: func() *Metadata {
