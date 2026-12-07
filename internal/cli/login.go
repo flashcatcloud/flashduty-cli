@@ -3,7 +3,10 @@ package cli
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
+	"os/exec"
+	"runtime"
 	"time"
 
 	"github.com/flashcatcloud/go-flashduty"
@@ -11,40 +14,69 @@ import (
 	"golang.org/x/term"
 
 	"github.com/flashcatcloud/flashduty-cli/internal/config"
+	"github.com/flashcatcloud/flashduty-cli/internal/oauth"
 )
 
+// browserLoginTimeout bounds the wait for the user to finish signing in.
+const browserLoginTimeout = 5 * time.Minute
+
+// openBrowserFn opens a URL in the user's browser. Tests replace it.
+var openBrowserFn = openBrowser
+
+// readAppKeyFn reads the App Key typed at the prompt. Tests replace it.
+var readAppKeyFn = func() ([]byte, error) { return term.ReadPassword(int(os.Stdin.Fd())) }
+
 func newLoginCmd() *cobra.Command {
-	return &cobra.Command{
+	var useAppKey bool
+	cmd := &cobra.Command{
 		Use:   "login",
-		Short: "Authenticate with Flashduty",
+		Short: "Sign in to Flashduty",
+		Long: `Sign in to Flashduty.
+
+By default, login opens your browser to sign in with your Flashduty account
+(OAuth). If no browser opens, visit the printed URL in a browser on this
+machine: the sign-in returns to a local address (127.0.0.1) that only this
+machine can reach. On a host without a browser, use --app-key and enter an App
+Key instead (console: My → APP Key).
+
+Login saves the credential and the base URL to ~/.flashduty/config.yaml (mode
+0600), replacing the credential saved before. A browser sign-in refreshes its
+access token automatically; when that is no longer possible, run 'flashduty
+login' again.
+
+` + credentialPrecedence,
+		Example: `  flashduty login
+  flashduty login --app-key
+  flashduty login --base-url https://api.example.com`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			fmt.Print("Enter your Flashduty App Key: ")
-			raw, err := term.ReadPassword(int(os.Stdin.Fd()))
-			fmt.Println()
+			cfg, err := config.Read()
 			if err != nil {
-				return fmt.Errorf("failed to read app key: %w", err)
+				return err
+			}
+			if v := os.Getenv("FLASHDUTY_BASE_URL"); v != "" {
+				cfg.BaseURL = v
+			}
+			if flagBaseURL != "" {
+				cfg.BaseURL = flagBaseURL
 			}
 
-			appKey := string(raw)
-			if appKey == "" {
-				return fmt.Errorf("app key cannot be empty")
+			var client *flashduty.Client
+			if useAppKey {
+				client, err = loginWithAppKey(cmd, cfg)
+			} else {
+				client, err = loginWithBrowser(cmd, cfg)
 			}
-
-			client, err := flashduty.NewClient(appKey, flashduty.WithLogger(&silentLogger{}))
-			if err != nil {
-				return fmt.Errorf("invalid app key: %w", err)
-			}
-
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-
-			id, err := resolveIdentity(ctx, client)
 			if err != nil {
 				return err
 			}
 
-			cfg, _ := config.Load()
-			cfg.AppKey = appKey
+			ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Second)
+			defer cancel()
+			id, err := resolveIdentity(ctx, client)
+			if err != nil {
+				return err
+			}
 			if err := config.Save(cfg); err != nil {
 				return fmt.Errorf("failed to save config: %w", err)
 			}
@@ -52,6 +84,106 @@ func newLoginCmd() *cobra.Command {
 			w := cmd.OutOrStdout()
 			_, _ = fmt.Fprintf(w, "Logged in successfully.\n")
 			printIdentity(w, id)
+			if os.Getenv("FLASHDUTY_APP_KEY") != "" {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "Note: FLASHDUTY_APP_KEY is set; commands use it instead of this login until you unset it.")
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&useAppKey, "app-key", false, "Sign in with an App Key typed at a prompt instead of the browser")
+	return cmd
+}
+
+// loginWithAppKey prompts for an App Key and stores it in cfg, replacing a
+// saved sign-in. It returns a client for verifying the key.
+func loginWithAppKey(cmd *cobra.Command, cfg *config.Config) (*flashduty.Client, error) {
+	_, _ = fmt.Fprint(cmd.ErrOrStderr(), "Enter your Flashduty App Key: ")
+	raw, err := readAppKeyFn()
+	_, _ = fmt.Fprintln(cmd.ErrOrStderr())
+	if err != nil {
+		return nil, fmt.Errorf("failed to read app key: %w", err)
+	}
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("app key cannot be empty")
+	}
+
+	cfg.AppKey = string(raw)
+	cfg.OAuth = nil
+	return flashduty.NewClient(cfg.AppKey, clientOptions(cfg.BaseURL)...)
+}
+
+// loginWithBrowser signs in through the authorization server cfg.BaseURL
+// advertises and stores the tokens in cfg, replacing a saved App Key. It
+// returns a client for resolving the identity.
+func loginWithBrowser(cmd *cobra.Command, cfg *config.Config) (*flashduty.Client, error) {
+	ctx, cancel := context.WithTimeout(cmd.Context(), browserLoginTimeout)
+	defer cancel()
+
+	hc := &http.Client{Timeout: 30 * time.Second}
+	md, err := oauth.Discover(ctx, hc, cfg.BaseURL)
+	if err != nil {
+		return nil, err
+	}
+	tok, err := oauth.Login(ctx, hc, md, func(authURL string) {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Opening your browser to sign in to Flashduty. If it does not open, visit this URL in a browser on this machine:\n\n  %s\n\nWaiting for the sign-in to finish...\n", authURL)
+		_ = openBrowserFn(authURL)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	cfg.AppKey = ""
+	cfg.OAuth = &config.OAuth{
+		BaseURL:       cfg.BaseURL,
+		TokenEndpoint: md.TokenEndpoint,
+		AccessToken:   tok.AccessToken,
+		RefreshToken:  tok.RefreshToken,
+		Expiry:        tok.Expiry,
+	}
+	return flashduty.NewClientWithAccessToken(tok.AccessToken, clientOptions(cfg.BaseURL)...)
+}
+
+// openBrowser asks the desktop to open url. It does not wait for the browser.
+func openBrowser(url string) error {
+	var c *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		c = exec.Command("open", url)
+	case "windows":
+		c = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	default:
+		c = exec.Command("xdg-open", url)
+	}
+	return c.Start()
+}
+
+func newLogoutCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "logout",
+		Short: "Remove the saved credential",
+		Long: `Remove the credential saved by 'flashduty login' from ~/.flashduty/config.yaml.
+The base URL stays. The saved tokens are deleted from this machine; they are
+not revoked on the server, where the access token lapses within an hour.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, err := config.Read()
+			if err != nil {
+				return err
+			}
+			w := cmd.OutOrStdout()
+			if cfg.AppKey == "" && cfg.OAuth == nil {
+				_, _ = fmt.Fprintln(w, "No saved credential.")
+			} else {
+				cfg.AppKey = ""
+				cfg.OAuth = nil
+				if err := config.Save(cfg); err != nil {
+					return err
+				}
+				_, _ = fmt.Fprintf(w, "Logged out: removed the saved credential from %s.\n", config.ConfigPath())
+			}
+			if os.Getenv("FLASHDUTY_APP_KEY") != "" {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "Note: FLASHDUTY_APP_KEY is still set; commands keep using it.")
+			}
 			return nil
 		},
 	}

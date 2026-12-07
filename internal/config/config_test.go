@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // setHomeDir overrides HOME (or USERPROFILE on Windows) so that
@@ -440,5 +441,52 @@ func TestConfigSource_UnknownKeyWithFile(t *testing.T) {
 	got := ConfigSource("unknown")
 	if !strings.HasPrefix(got, "(from ") {
 		t.Errorf("ConfigSource(\"unknown\") with file present = %q, want prefix %q", got, "(from ")
+	}
+}
+
+func TestRead_IgnoresEnv(t *testing.T) {
+	setHomeDir(t)
+	if err := Save(&Config{AppKey: "file-key", BaseURL: "https://file.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FLASHDUTY_APP_KEY", "env-key")
+	t.Setenv("FLASHDUTY_BASE_URL", "https://env.example.com")
+
+	cfg, err := Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AppKey != "file-key" || cfg.BaseURL != "https://file.example.com" {
+		t.Errorf("Read() = %+v, want the file's values", cfg)
+	}
+}
+
+func TestSave_OAuthRoundtrip(t *testing.T) {
+	setHomeDir(t)
+	clearEnvVars(t)
+	expiry := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
+	want := OAuth{
+		BaseURL:       "https://api.example.com",
+		TokenEndpoint: "https://api.example.com/oauth/token",
+		AccessToken:   "oauth:a",
+		RefreshToken:  "oauth:r",
+		Expiry:        expiry,
+	}
+	if err := Save(&Config{BaseURL: "https://api.example.com", OAuth: &want}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.OAuth == nil || *cfg.OAuth != want || cfg.AppKey != "" {
+		t.Errorf("Read() = %+v, want OAuth %+v", cfg, want)
+	}
+	entries, err := os.ReadDir(ConfigDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Errorf("config dir holds %d entries, want only the config file (no temp files left)", len(entries))
 	}
 }
