@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -167,10 +168,10 @@ func Login(ctx context.Context, hc *http.Client, md *Metadata, open func(authURL
 	authURL.RawQuery = q.Encode()
 
 	// The page the browser lands on after the callback: the console's sign-in
-	// result page, on the authorization endpoint's origin. The reason for a
-	// failure stays in the terminal.
+	// result page, a sibling of its authorize page (so a console served under
+	// a path prefix keeps it). The reason for a failure stays in the terminal.
 	resultPage := func(status string) string {
-		u := url.URL{Scheme: authURL.Scheme, Host: authURL.Host, Path: "/oauth/done"}
+		u := url.URL{Scheme: authURL.Scheme, Host: authURL.Host, Path: path.Join(path.Dir(authURL.Path), "done")}
 		u.RawQuery = url.Values{"status": {status}}.Encode()
 		return u.String()
 	}

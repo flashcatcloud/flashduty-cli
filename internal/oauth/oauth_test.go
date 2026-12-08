@@ -29,6 +29,8 @@ type fakeAS struct {
 	verified   bool // the code exchange presented the verifier of the challenge
 	// landed is where the callback sent the browser (its Location header).
 	landed string
+	// replay is the callback URL the browser was sent to.
+	replay string
 	// issueRefresh is the refresh_token the token endpoint returns next.
 	issueRefresh string
 	// tokenHandler, when set, answers token requests instead of the default.
@@ -121,6 +123,9 @@ func (as *fakeAS) browser(redirect func(q url.Values) url.Values) func(string) {
 
 		resp := url.Values{"code": {"code-1"}, "state": {q.Get("state")}, "iss": {as.srv.URL}}
 		ru.RawQuery = redirect(resp).Encode()
+		as.mu.Lock()
+		as.replay = ru.String()
+		as.mu.Unlock()
 		res, err := noFollow.Get(ru.String())
 		if err != nil {
 			as.t.Errorf("follow redirect: %v", err)
@@ -407,5 +412,75 @@ func TestCheckMetadata(t *testing.T) {
 				t.Fatalf("checkMetadata = %v, want it to contain %q", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+// Only the first response with the right state is processed; a repeat (a
+// reload, a second tab) is told the sign-in already finished.
+func TestLoginProcessesOneResponse(t *testing.T) {
+	as := newFakeAS(t)
+	var repeat int
+	as.tokenHandler = func(w http.ResponseWriter, form url.Values) {
+		// While the first response is being redeemed, replay it.
+		as.mu.Lock()
+		cb := as.replay
+		as.mu.Unlock()
+		res, err := noFollow.Get(cb)
+		if err != nil {
+			t.Errorf("replay: %v", err)
+		} else {
+			_ = res.Body.Close()
+			repeat = res.StatusCode
+		}
+		as.serveCodeExchange(w, form)
+	}
+	if _, err := as.login(t, unchanged); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if repeat != http.StatusConflict {
+		t.Errorf("repeated response status = %d, want 409", repeat)
+	}
+	as.assertLanded(t, "success")
+}
+
+// Cancelling while the code is being redeemed ends the sign-in and still
+// sends the browser to the error page.
+func TestLoginCanceledDuringExchange(t *testing.T) {
+	as := newFakeAS(t)
+	release := make(chan struct{})
+	defer close(release)
+	as.tokenHandler = func(http.ResponseWriter, url.Values) { <-release }
+	md, err := Discover(context.Background(), http.DefaultClient, as.srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	_, err = Login(ctx, http.DefaultClient, md, as.browser(unchanged))
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Login error = %v, want deadline exceeded", err)
+	}
+	as.assertLanded(t, "error")
+}
+
+func TestResultPageFollowsAuthorizePath(t *testing.T) {
+	as := newFakeAS(t)
+	md, err := Discover(context.Background(), http.DefaultClient, as.srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	md.AuthorizationEndpoint = as.srv.URL + "/console/oauth/authorize"
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	browse := as.browser(unchanged)
+	if _, err := Login(ctx, http.DefaultClient, md, func(u string) {
+		browse(strings.Replace(u, "/console/oauth/authorize", "/oauth/authorize", 1))
+	}); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	if want := as.srv.URL + "/console/oauth/done?status=success"; as.landed != want {
+		t.Errorf("browser sent to %q, want %q", as.landed, want)
 	}
 }
