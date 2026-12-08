@@ -1,13 +1,17 @@
 package cli
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/flashcatcloud/go-flashduty"
@@ -27,18 +31,30 @@ var openBrowserFn = openBrowser
 // readAppKeyFn reads the App Key typed at the prompt. Tests replace it.
 var readAppKeyFn = func() ([]byte, error) { return term.ReadPassword(int(os.Stdin.Fd())) }
 
+// loginStdinFn returns the reader the sign-in method prompt reads from and
+// whether it is an interactive terminal. Tests replace it.
+var loginStdinFn = func() (io.Reader, bool) { return os.Stdin, term.IsTerminal(int(os.Stdin.Fd())) }
+
+// maxMethodAttempts bounds how often the sign-in method prompt is shown.
+const maxMethodAttempts = 3
+
 func newLoginCmd() *cobra.Command {
-	var useAppKey bool
+	var useAppKey, useBrowser bool
 	cmd := &cobra.Command{
 		Use:   "login",
 		Short: "Sign in to Flashduty",
 		Long: `Sign in to Flashduty.
 
-By default, login opens your browser to sign in with your Flashduty account
-(OAuth). If no browser opens, visit the printed URL in a browser on this
-machine: the sign-in returns to a local address (127.0.0.1) that only this
-machine can reach. On a host without a browser, use --app-key and enter an App
-Key instead (console: My → APP Key).
+Login asks how to sign in:
+  1) Browser sign-in: opens your browser to sign in with your Flashduty
+     account (OAuth). If no browser opens, visit the printed URL in a browser
+     on this machine: the sign-in returns to a local address (127.0.0.1) that
+     only this machine can reach.
+  2) App Key: enter an App Key (console: My → APP Key). Use this on a server
+     or over SSH.
+--browser or --app-key picks the method without asking. Without a terminal,
+one of them is required; automation can set FLASHDUTY_APP_KEY instead of
+logging in.
 
 Login saves the credential and the base URL to ~/.flashduty/config.yaml (mode
 0600), replacing the credential saved before. A browser sign-in refreshes its
@@ -47,6 +63,7 @@ login' again.
 
 ` + credentialPrecedence,
 		Example: `  flashduty login
+  flashduty login --browser
   flashduty login --app-key
   flashduty login --base-url https://api.example.com`,
 		Args: cobra.NoArgs,
@@ -62,6 +79,12 @@ login' again.
 				cfg.BaseURL = flagBaseURL
 			}
 
+			if !useAppKey && !useBrowser {
+				useAppKey, err = askAppKeyMethod(cmd)
+				if err != nil {
+					return err
+				}
+			}
 			var client *flashduty.Client
 			if useAppKey {
 				client, err = loginWithAppKey(cmd, cfg)
@@ -91,8 +114,39 @@ login' again.
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&useAppKey, "app-key", false, "Sign in with an App Key typed at a prompt instead of the browser")
+	cmd.Flags().BoolVar(&useBrowser, "browser", false, "Sign in with a browser without asking")
+	cmd.Flags().BoolVar(&useAppKey, "app-key", false, "Sign in with an App Key typed at a prompt without asking")
+	cmd.MarkFlagsMutuallyExclusive("browser", "app-key")
 	return cmd
+}
+
+// askAppKeyMethod asks on stderr how to sign in and reports whether the user
+// chose the App Key. Empty input picks the browser. Without a terminal it
+// fails at once instead of waiting for input.
+func askAppKeyMethod(cmd *cobra.Command) (bool, error) {
+	in, isTerminal := loginStdinFn()
+	if !isTerminal {
+		return false, errors.New("stdin is not a terminal: pass --app-key or --browser, or set FLASHDUTY_APP_KEY for automation")
+	}
+	w := cmd.ErrOrStderr()
+	_, _ = fmt.Fprint(w, "How would you like to sign in?\n  1) Browser sign-in (opens a browser on this machine)\n  2) App Key (use this on a server or over SSH)\n")
+	r := bufio.NewReader(in)
+	for range maxMethodAttempts {
+		_, _ = fmt.Fprint(w, "Choose 1 or 2 [1]: ")
+		line, err := r.ReadString('\n')
+		if err != nil && (err != io.EOF || line == "") {
+			_, _ = fmt.Fprintln(w)
+			return false, fmt.Errorf("failed to read the sign-in method: %w", err)
+		}
+		switch strings.TrimSpace(line) {
+		case "", "1":
+			return false, nil
+		case "2":
+			return true, nil
+		}
+		_, _ = fmt.Fprintf(w, "%q is not a choice.\n", strings.TrimSpace(line))
+	}
+	return false, fmt.Errorf("no valid sign-in method after %d attempts: enter 1 or 2, or pass --browser or --app-key", maxMethodAttempts)
 }
 
 // loginWithAppKey prompts for an App Key and stores it in cfg, replacing a
