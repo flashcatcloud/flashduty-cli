@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -137,8 +138,9 @@ func (e *TokenError) Error() string {
 
 // Login signs in through the browser: it listens on an ephemeral 127.0.0.1
 // port, calls open with the authorization URL for the user to visit, waits for
-// the redirect carrying the authorization code, and exchanges the code for
-// tokens. ctx bounds the whole flow.
+// the redirect carrying the authorization code, exchanges the code for tokens,
+// and then sends the browser to the console's sign-in result page. ctx bounds
+// the whole flow.
 func Login(ctx context.Context, hc *http.Client, md *Metadata, open func(authURL string)) (*Token, error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -164,11 +166,22 @@ func Login(ctx context.Context, hc *http.Client, md *Metadata, open func(authURL
 	q.Set("state", state)
 	authURL.RawQuery = q.Encode()
 
+	// The page the browser lands on after the callback: the console's sign-in
+	// result page, on the authorization endpoint's origin. The reason for a
+	// failure stays in the terminal.
+	resultPage := func(status string) string {
+		u := url.URL{Scheme: authURL.Scheme, Host: authURL.Host, Path: "/oauth/done"}
+		u.RawQuery = url.Values{"status": {status}}.Encode()
+		return u.String()
+	}
+
 	type result struct {
-		code string
-		err  error
+		tok *Token
+		err error
 	}
 	done := make(chan result, 1)
+	var claimMu sync.Mutex
+	claimed := false
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /callback", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -180,24 +193,40 @@ func Login(ctx context.Context, hc *http.Client, md *Metadata, open func(authURL
 			http.Error(w, "This sign-in response does not belong to the running 'flashduty login' (state mismatch).", http.StatusBadRequest)
 			return
 		}
-		code, err := readCallback(q, md)
-		select {
-		case done <- result{code, err}:
-		default:
+		claimMu.Lock()
+		first := !claimed
+		claimed = true
+		claimMu.Unlock()
+		if !first {
 			http.Error(w, "This sign-in has already finished. Return to the terminal.", http.StatusConflict)
 			return
 		}
+		// Redeem the code before answering, so the page reports the outcome of
+		// the whole sign-in rather than of the redirect alone.
+		var res result
+		code, err := readCallback(q, md)
 		if err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			_, _ = fmt.Fprintf(w, "Flashduty CLI sign-in failed: %v\nReturn to the terminal.\n", err)
-			return
+			res.err = err
+		} else {
+			res.tok, res.err = requestToken(ctx, hc, md.TokenEndpoint, url.Values{
+				"grant_type":    {"authorization_code"},
+				"code":          {code},
+				"redirect_uri":  {redirectURI},
+				"client_id":     {ClientID},
+				"code_verifier": {verifier},
+			})
 		}
-		_, _ = fmt.Fprintln(w, "Sign-in approved. You can close this tab; the terminal shows the result.")
+		done <- res
+		status := "success"
+		if res.err != nil {
+			status = "error"
+		}
+		http.Redirect(w, r, resultPage(status), http.StatusFound)
 	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	defer func() {
-		// Let the callback page finish sending before the listener goes away.
+		// Let the redirect finish sending before the listener goes away.
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(shutdownCtx)
@@ -205,23 +234,12 @@ func Login(ctx context.Context, hc *http.Client, md *Metadata, open func(authURL
 
 	open(authURL.String())
 
-	var res result
 	select {
 	case <-ctx.Done():
 		return nil, fmt.Errorf("waiting for the browser sign-in: %w", ctx.Err())
-	case res = <-done:
+	case res := <-done:
+		return res.tok, res.err
 	}
-	if res.err != nil {
-		return nil, res.err
-	}
-
-	return requestToken(ctx, hc, md.TokenEndpoint, url.Values{
-		"grant_type":    {"authorization_code"},
-		"code":          {res.code},
-		"redirect_uri":  {redirectURI},
-		"client_id":     {ClientID},
-		"code_verifier": {verifier},
-	})
 }
 
 // readCallback validates an authorization response carrying this sign-in's
