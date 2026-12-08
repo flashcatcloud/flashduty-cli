@@ -27,6 +27,9 @@ var curatedOperationIDs = map[string]bool{
 	// upload methods (see upload.go).
 	"mapping-data-write-upload": true,
 	"skill-write-upload":        true,
+	// Returns a file verbatim (any type and size), served by the hand-written
+	// streaming SDK Artifacts.Download (see artifact_stream.go).
+	"artifact-read-stream": true,
 	// Path parameter plus X-DSID header; the response is also the data
 	// source's native (non-enveloped) payload. Served by a curated command
 	// built on the hand-written SDK method (see monit_prometheus_label_values.go).
@@ -87,8 +90,9 @@ func loadSpecOps(t *testing.T) []specOpMeta {
 
 // pathCommand derives the path-is-king command for an API path: the first
 // segment is the group, the remaining segments hyphen-join into the verb. This
-// mirrors cligen's cliGroup/cliVerb (spec path segments are already kebab-case,
-// so a plain join matches).
+// is openapi.CommandPath (what cligen names generated commands by) except that
+// a {param} segment stays verbatim, as the curated path-parameter commands
+// spell it (monit prometheus-api-v1-label-{label_name}-values).
 func pathCommand(apiPath string) string {
 	var segs []string
 	for _, s := range strings.Split(apiPath, "/") {

@@ -8,6 +8,94 @@ import (
 	flashduty "github.com/flashcatcloud/go-flashduty"
 )
 
+func genAutomationsDeliveryReadListCmd() *cobra.Command {
+	var dataJSON string
+	var fP int64
+	var fLimit int64
+	var fSearchAfterCtx string
+	var fRuleID string
+	cmd := &cobra.Command{
+		Use:   "automation-delivery-list <rule-id>",
+		Short: "List Gitee trigger deliveries",
+		Long: `List Gitee trigger deliveries.
+
+List the webhook deliveries a Gitee trigger received, with the run each one started.
+
+API: POST /safari/automation/delivery/list (automation-delivery-read-list)
+
+Request fields:
+  --page int — Page number, starting at 1; '0' is treated as 1.
+  --limit int — Page size; '0' is treated as 20.
+  --search-after-ctx string
+  --rule-id string (required) — Automation rule whose deliveries to list.
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - deliveries (array<object>) (required) — Deliveries on the requested page, newest first.
+    - account_id (integer) (required) — Account that owns the rule.
+    - action (string) (required) — Action of the event; empty when the event has no action.
+    - attempts (integer) (required) — How many times this delivery has been attempted.
+    - audit_expires_at (string) (required) — Unix timestamp in milliseconds when the delivery record itself is purged (30 days after the delivery). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - created_at (string) (required) — Unix timestamp in milliseconds when the delivery was recorded. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - delivery_id (string) (required) — Delivery ID of this webhook call.
+    - effective_timestamp (string) (required) — Unix timestamp in milliseconds of the moment Gitee says the event happened. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - event_type (string) (required) — Gitee event that fired: 'push', 'tag_push', 'pull_request', 'issue' or 'note'. The hook name is lowercased, spaces and hyphens become '_', a trailing '_hook' or '_hooks' is stripped, and Gitee's 'merge_request', 'pr' and 'tag' names normalize to 'pull_request' or 'tag_push'.
+    - hook_id (string) (required) — Repository webhook that delivered the event.
+    - object_id (string) (required) — Identifier of the Gitee object the event is about; empty when the event has none.
+    - payload_expires_at (string) (required) — Unix timestamp in milliseconds when the stored payload is purged (7 days after the delivery). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - reason (string) (required) — Reason the delivery did not start a new run or failed, for example 'rule_not_found', 'rule_disabled', 'self_echo', 'rate_limited', 'preflight_failed', 'runner_unavailable' or 'admission_refused'. A 'duplicate' delivery carries 'occurrence_exists'; empty when a run started.
+    - rule_id (string) (required) — Automation rule that received the delivery.
+    - run_id (string) (required) — Automation run this delivery started; empty when no run was created. On a 'duplicate' delivery, the run the earlier delivery of the same occurrence started.
+    - status (string) (required) — Delivery status: 'received' accepted, 'duplicate' already seen, 'filtered' matched no trigger, 'started' a run was created, 'failed' could not be processed.
+    - summary_json (string) (required) — JSON text summarizing the event, stored with the delivery.
+    - trigger_id (string) (required) — Gitee trigger inside that rule.
+    - updated_at (string) (required) — Unix timestamp in milliseconds of the last change to the delivery. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - total (integer) (required) — Total number of deliveries recorded for the rule.
+`,
+		Args:    requireBodyFieldOrExactArg("rule_id", "rule-id"),
+		Example: `  flashduty safari automation-delivery-list --data '{"limit":20,"p":1,"rule_id":"rule_7Qm2Xc9Tb1Vk"}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if err := genFoldPositional(args, body, "rule_id", "string"); err != nil {
+						return err
+					}
+					if cmd.Flags().Changed("page") {
+						body["p"] = fP
+					}
+					if cmd.Flags().Changed("limit") {
+						body["limit"] = fLimit
+					}
+					if cmd.Flags().Changed("search-after-ctx") {
+						body["search_after_ctx"] = fSearchAfterCtx
+					}
+					if cmd.Flags().Changed("rule-id") {
+						body["rule_id"] = fRuleID
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				req := new(flashduty.ScmDeliveryListRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.Automations.DeliveryReadList(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Automations", "DeliveryReadList"))
+			})
+		},
+	}
+	cmd.Flags().Int64Var(&fP, "page", 0, "Page number, starting at 1; '0' is treated as 1.")
+	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Page size; '0' is treated as 20.")
+	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Request field ")
+	cmd.Flags().StringVar(&fRuleID, "rule-id", "", "Automation rule whose deliveries to list. (required)")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
 func genAutomationsRuleReadGetCmd() *cobra.Command {
 	var dataJSON string
 	var fRuleID string
@@ -39,7 +127,47 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - platform (string) — IM platform of the bound chat: 'feishu' (Feishu/Lark), 'dingtalk' (DingTalk), 'wecom' (WeCom), 'slack' (Slack), 'teams' (Microsoft Teams). Present only when 'place=im'. [feishu, dingtalk, wecom, slack, teams]
     - run_scope (string) (required) — 'person': runs as the owner; 'team': runs under the team in 'team_id'. [person, team]
     - team_id (integer) (required) — Team the runs belong to; '0' for a personal rule.
-  - execution_place (string) (required) — Where runs started by the schedule, HTTP POST, On-call incident, and manual triggers execute: 'web_console' (a web console session) or 'im' (the IM chat the rule was created from). War room runs always execute in the war room's group chat. Fixed at creation. [web_console, im]
+  - execution_place (string) (required) — Where runs started by the schedule, HTTP POST, On-call incident, RUM issue, and manual triggers execute: 'web_console' (a web console session) or 'im' (the IM chat the rule was created from). War room runs always execute in the war room's group chat. Fixed at creation. [web_console, im]
+  - gitee_triggers (array<object>) — Gitee repository triggers of the rule; omitted when there are none. 'plaintext_secret' appears only right after a trigger is created or its secret is rotated.
+    - enabled (boolean) (required) — Whether the trigger is enabled.
+    - events (array<string>) (required) — Events the trigger subscribes to. [push, tag_push, pull_request, issue, note]
+    - filters (object) — Filters configured for the trigger; omitted when it has none.
+    - issue_actions (array<string>) (required) — Issue actions the trigger accepts; 'null' means every issue action. [*, open, close, reopen, update]
+    - note_target_types (array<string>) (required) — Comment target types the trigger accepts. [issue, pull_request, commit]
+    - plaintext_secret (string) — Webhook secret, returned only in the response that creates the trigger or rotates its secret. Omitted otherwise.
+    - pull_request_actions (array<string>) (required) — Pull request actions the trigger accepts; '*' means every action. [*, open, update, merge, approved, tested, close, reopen]
+    - repository_path (string) (required) — '<owner>/<repo>' path parsed from 'repository_url'.
+    - repository_url (string) (required) — Repository URL as accepted at creation.
+    - trigger_id (string) (required) — Gitee trigger ID, used in delivery listings and to update the trigger.
+    - webhook_url (string) (required) — URL to register as the repository webhook in Gitee: the public API base URL plus '/safari/automation/triggers/<trigger_id>/gitee'.
+  - github_triggers (array<object>) — GitHub repository triggers of the rule; omitted when there are none.
+    - actions (object) (required) — Actions the trigger accepts, keyed by event; a 'null' value accepts every action.
+    - availability_reason (string) — Machine-readable reason for a non-available status, for example 'connection_unavailable', 'repository_access_revoked', 'hook_pending' or 'hook_error'. Omitted when the trigger is available.
+    - availability_status (string) — Whether the trigger can currently receive events: 'available' ready, 'pending' waiting for the GitLab webhook, 'unavailable' the connection or repository access is gone, 'error' the configuration or webhook is invalid, 'unknown' the connection state could not be read. Omitted when it was not resolved. [available, pending, unavailable, error, unknown]
+    - connection_id (string) (required) — Connection the trigger uses.
+    - enabled (boolean) (required) — Whether the trigger is enabled.
+    - events (array<string>) (required) — Events the trigger subscribes to. [pull_request, merge_request, release, issue]
+    - filters (object) — Filters configured for the trigger; omitted when it has none.
+    - hook_error (string) — Error recorded for the GitLab webhook when 'hook_status=error'; omitted otherwise.
+    - hook_status (string) — GitLab webhook status: 'pending' not confirmed yet, 'active' registered, 'error' the last attempt failed, 'deleting' being removed. Omitted for GitHub triggers. [pending, active, error, deleting]
+    - repository_id (integer) (required) — Repository ID on the provider.
+    - repository_path (string) (required) — Repository path with namespace, 'owner/repo'.
+    - repository_url (string) (required) — Repository URL.
+    - trigger_id (string) (required) — Trigger ID, used in delivery listings and to update the trigger.
+  - gitlab_triggers (array<object>) — GitLab repository triggers of the rule; omitted when there are none.
+    - actions (object) (required) — Actions the trigger accepts, keyed by event; a 'null' value accepts every action.
+    - availability_reason (string) — Machine-readable reason for a non-available status, for example 'connection_unavailable', 'repository_access_revoked', 'hook_pending' or 'hook_error'. Omitted when the trigger is available.
+    - availability_status (string) — Whether the trigger can currently receive events: 'available' ready, 'pending' waiting for the GitLab webhook, 'unavailable' the connection or repository access is gone, 'error' the configuration or webhook is invalid, 'unknown' the connection state could not be read. Omitted when it was not resolved. [available, pending, unavailable, error, unknown]
+    - connection_id (string) (required) — Connection the trigger uses.
+    - enabled (boolean) (required) — Whether the trigger is enabled.
+    - events (array<string>) (required) — Events the trigger subscribes to. [pull_request, merge_request, release, issue]
+    - filters (object) — Filters configured for the trigger; omitted when it has none.
+    - hook_error (string) — Error recorded for the GitLab webhook when 'hook_status=error'; omitted otherwise.
+    - hook_status (string) — GitLab webhook status: 'pending' not confirmed yet, 'active' registered, 'error' the last attempt failed, 'deleting' being removed. Omitted for GitHub triggers. [pending, active, error, deleting]
+    - repository_id (integer) (required) — Repository ID on the provider.
+    - repository_path (string) (required) — Repository path with namespace, 'owner/repo'.
+    - repository_url (string) (required) — Repository URL.
+    - trigger_id (string) (required) — Trigger ID, used in delivery listings and to update the trigger.
   - http_post_token (string) — HTTP POST trigger token. Returned only in the response that issues it: create with 'http_post_trigger_enabled=true', an update that creates the trigger, or an update with 'rotate_http_post_trigger_token=true'. Save it; it cannot be read again.
   - http_post_trigger_enabled (boolean) (required) — Whether the HTTP POST trigger is enabled.
   - http_post_trigger_id (string) — HTTP POST trigger ID. Omitted when the rule has no HTTP POST trigger.
@@ -50,13 +178,20 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - status (string) (required) — Run status, same meanings as 'status' in List Automation runs: 'queued', 'running', 'retrying' (in progress); 'succeeded', 'partial', 'failed', 'skipped' (did not execute or merged into another run), 'abandoned' (never completed), 'blocked' (ended waiting on a connector authorization). [queued, running, retrying, succeeded, partial, failed, skipped, abandoned, blocked]
   - name (string) (required) — Display name of the rule.
   - oncall_incident_channel_ids (array<integer>) — Channel IDs the On-call incident trigger watches. Omitted when the rule has no such trigger.
+  - oncall_incident_filters (array<array<object>>) — Incident conditions of the On-call incident trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no such trigger.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
   - oncall_incident_merge_similar (boolean) (required) — Whether similar incidents are merged into one analysis (see the create request). 'true' when the rule has no On-call incident trigger.
-  - oncall_incident_severities (array<string>) — Incident severities the On-call incident trigger watches: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no such trigger. [Critical, Warning, Info]
   - oncall_incident_trigger_enabled (boolean) (required) — Whether the On-call incident trigger is enabled.
   - oncall_incident_trigger_id (string) — On-call incident trigger ID. Omitted when the rule has no On-call incident trigger.
   - owner_id (integer) (required) — Person ID of the member who created the rule. For a personal rule, the only person who can manage it.
   - prompt (string) (required) — Task instruction sent to the AI SRE agent on every run.
   - rule_id (string) (required) — Rule ID (prefix 'arule_'). Pass it as 'rule_id' to get, update, delete, run, and list-runs calls.
+  - rum_issue_application_ids (array<string>) — RUM application IDs whose issue alerts can start a run. Omitted when the rule has no RUM issue trigger.
+  - rum_issue_severities (array<string>) — RUM issue alert severities that start a run: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no RUM issue trigger. [Critical, Warning, Info]
+  - rum_issue_trigger_enabled (boolean) (required) — Whether the RUM issue trigger is enabled.
+  - rum_issue_trigger_id (string) — RUM issue trigger ID. Omitted when the rule has no RUM issue trigger.
   - run_scope (string) (required) — Hidden session run scope. One of: 'person' (personal rule, team_id=0, runs as the creator; disabled when the creator leaves the account), 'team' (team rule, team_id>0, owned by the team and shared with its members; survives the creator leaving). Derived from the rule's team_id. [person, team]
   - schedule_next_fire_at_ms (string) (required) — Next scheduled fire time, Unix milliseconds. 0 means no future scheduled fire is available. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - schedule_trigger_enabled (boolean) (required) — Whether the schedule trigger is enabled.
@@ -65,7 +200,10 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - timezone (string) (required) — IANA timezone 'cron_expr' is evaluated in. Always populated for rules created after this field shipped; empty on legacy rows created before it, which still resolve to UTC when scheduled.
   - updated_at (string) (required) — Last update time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - war_room_channel_ids (array<integer>) — Channel IDs whose war rooms start a run. Omitted when the rule has no war room trigger.
-  - war_room_severities (array<string>) — Incident severities whose war rooms start a run: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no war room trigger. [Critical, Warning, Info]
+  - war_room_filters (array<array<object>>) — Incident conditions of the war room trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no war room trigger.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
   - war_room_trigger_enabled (boolean) (required) — Whether the war room trigger is enabled.
   - war_room_trigger_id (string) — War room trigger ID. Omitted when the rule has no war room trigger.
 `,
@@ -148,7 +286,47 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - platform (string) — IM platform of the bound chat: 'feishu' (Feishu/Lark), 'dingtalk' (DingTalk), 'wecom' (WeCom), 'slack' (Slack), 'teams' (Microsoft Teams). Present only when 'place=im'. [feishu, dingtalk, wecom, slack, teams]
       - run_scope (string) (required) — 'person': runs as the owner; 'team': runs under the team in 'team_id'. [person, team]
       - team_id (integer) (required) — Team the runs belong to; '0' for a personal rule.
-    - execution_place (string) (required) — Where runs started by the schedule, HTTP POST, On-call incident, and manual triggers execute: 'web_console' (a web console session) or 'im' (the IM chat the rule was created from). War room runs always execute in the war room's group chat. Fixed at creation. [web_console, im]
+    - execution_place (string) (required) — Where runs started by the schedule, HTTP POST, On-call incident, RUM issue, and manual triggers execute: 'web_console' (a web console session) or 'im' (the IM chat the rule was created from). War room runs always execute in the war room's group chat. Fixed at creation. [web_console, im]
+    - gitee_triggers (array<object>) — Gitee repository triggers of the rule; omitted when there are none. 'plaintext_secret' appears only right after a trigger is created or its secret is rotated.
+      - enabled (boolean) (required) — Whether the trigger is enabled.
+      - events (array<string>) (required) — Events the trigger subscribes to. [push, tag_push, pull_request, issue, note]
+      - filters (object) — Filters configured for the trigger; omitted when it has none.
+      - issue_actions (array<string>) (required) — Issue actions the trigger accepts; 'null' means every issue action. [*, open, close, reopen, update]
+      - note_target_types (array<string>) (required) — Comment target types the trigger accepts. [issue, pull_request, commit]
+      - plaintext_secret (string) — Webhook secret, returned only in the response that creates the trigger or rotates its secret. Omitted otherwise.
+      - pull_request_actions (array<string>) (required) — Pull request actions the trigger accepts; '*' means every action. [*, open, update, merge, approved, tested, close, reopen]
+      - repository_path (string) (required) — '<owner>/<repo>' path parsed from 'repository_url'.
+      - repository_url (string) (required) — Repository URL as accepted at creation.
+      - trigger_id (string) (required) — Gitee trigger ID, used in delivery listings and to update the trigger.
+      - webhook_url (string) (required) — URL to register as the repository webhook in Gitee: the public API base URL plus '/safari/automation/triggers/<trigger_id>/gitee'.
+    - github_triggers (array<object>) — GitHub repository triggers of the rule; omitted when there are none.
+      - actions (object) (required) — Actions the trigger accepts, keyed by event; a 'null' value accepts every action.
+      - availability_reason (string) — Machine-readable reason for a non-available status, for example 'connection_unavailable', 'repository_access_revoked', 'hook_pending' or 'hook_error'. Omitted when the trigger is available.
+      - availability_status (string) — Whether the trigger can currently receive events: 'available' ready, 'pending' waiting for the GitLab webhook, 'unavailable' the connection or repository access is gone, 'error' the configuration or webhook is invalid, 'unknown' the connection state could not be read. Omitted when it was not resolved. [available, pending, unavailable, error, unknown]
+      - connection_id (string) (required) — Connection the trigger uses.
+      - enabled (boolean) (required) — Whether the trigger is enabled.
+      - events (array<string>) (required) — Events the trigger subscribes to. [pull_request, merge_request, release, issue]
+      - filters (object) — Filters configured for the trigger; omitted when it has none.
+      - hook_error (string) — Error recorded for the GitLab webhook when 'hook_status=error'; omitted otherwise.
+      - hook_status (string) — GitLab webhook status: 'pending' not confirmed yet, 'active' registered, 'error' the last attempt failed, 'deleting' being removed. Omitted for GitHub triggers. [pending, active, error, deleting]
+      - repository_id (integer) (required) — Repository ID on the provider.
+      - repository_path (string) (required) — Repository path with namespace, 'owner/repo'.
+      - repository_url (string) (required) — Repository URL.
+      - trigger_id (string) (required) — Trigger ID, used in delivery listings and to update the trigger.
+    - gitlab_triggers (array<object>) — GitLab repository triggers of the rule; omitted when there are none.
+      - actions (object) (required) — Actions the trigger accepts, keyed by event; a 'null' value accepts every action.
+      - availability_reason (string) — Machine-readable reason for a non-available status, for example 'connection_unavailable', 'repository_access_revoked', 'hook_pending' or 'hook_error'. Omitted when the trigger is available.
+      - availability_status (string) — Whether the trigger can currently receive events: 'available' ready, 'pending' waiting for the GitLab webhook, 'unavailable' the connection or repository access is gone, 'error' the configuration or webhook is invalid, 'unknown' the connection state could not be read. Omitted when it was not resolved. [available, pending, unavailable, error, unknown]
+      - connection_id (string) (required) — Connection the trigger uses.
+      - enabled (boolean) (required) — Whether the trigger is enabled.
+      - events (array<string>) (required) — Events the trigger subscribes to. [pull_request, merge_request, release, issue]
+      - filters (object) — Filters configured for the trigger; omitted when it has none.
+      - hook_error (string) — Error recorded for the GitLab webhook when 'hook_status=error'; omitted otherwise.
+      - hook_status (string) — GitLab webhook status: 'pending' not confirmed yet, 'active' registered, 'error' the last attempt failed, 'deleting' being removed. Omitted for GitHub triggers. [pending, active, error, deleting]
+      - repository_id (integer) (required) — Repository ID on the provider.
+      - repository_path (string) (required) — Repository path with namespace, 'owner/repo'.
+      - repository_url (string) (required) — Repository URL.
+      - trigger_id (string) (required) — Trigger ID, used in delivery listings and to update the trigger.
     - http_post_token (string) — HTTP POST trigger token. Returned only in the response that issues it: create with 'http_post_trigger_enabled=true', an update that creates the trigger, or an update with 'rotate_http_post_trigger_token=true'. Save it; it cannot be read again.
     - http_post_trigger_enabled (boolean) (required) — Whether the HTTP POST trigger is enabled.
     - http_post_trigger_id (string) — HTTP POST trigger ID. Omitted when the rule has no HTTP POST trigger.
@@ -159,13 +337,20 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - status (string) (required) — Run status, same meanings as 'status' in List Automation runs: 'queued', 'running', 'retrying' (in progress); 'succeeded', 'partial', 'failed', 'skipped' (did not execute or merged into another run), 'abandoned' (never completed), 'blocked' (ended waiting on a connector authorization). [queued, running, retrying, succeeded, partial, failed, skipped, abandoned, blocked]
     - name (string) (required) — Display name of the rule.
     - oncall_incident_channel_ids (array<integer>) — Channel IDs the On-call incident trigger watches. Omitted when the rule has no such trigger.
+    - oncall_incident_filters (array<array<object>>) — Incident conditions of the On-call incident trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no such trigger.
+      - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+      - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+      - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
     - oncall_incident_merge_similar (boolean) (required) — Whether similar incidents are merged into one analysis (see the create request). 'true' when the rule has no On-call incident trigger.
-    - oncall_incident_severities (array<string>) — Incident severities the On-call incident trigger watches: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no such trigger. [Critical, Warning, Info]
     - oncall_incident_trigger_enabled (boolean) (required) — Whether the On-call incident trigger is enabled.
     - oncall_incident_trigger_id (string) — On-call incident trigger ID. Omitted when the rule has no On-call incident trigger.
     - owner_id (integer) (required) — Person ID of the member who created the rule. For a personal rule, the only person who can manage it.
     - prompt (string) (required) — Task instruction sent to the AI SRE agent on every run.
     - rule_id (string) (required) — Rule ID (prefix 'arule_'). Pass it as 'rule_id' to get, update, delete, run, and list-runs calls.
+    - rum_issue_application_ids (array<string>) — RUM application IDs whose issue alerts can start a run. Omitted when the rule has no RUM issue trigger.
+    - rum_issue_severities (array<string>) — RUM issue alert severities that start a run: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no RUM issue trigger. [Critical, Warning, Info]
+    - rum_issue_trigger_enabled (boolean) (required) — Whether the RUM issue trigger is enabled.
+    - rum_issue_trigger_id (string) — RUM issue trigger ID. Omitted when the rule has no RUM issue trigger.
     - run_scope (string) (required) — Hidden session run scope. One of: 'person' (personal rule, team_id=0, runs as the creator; disabled when the creator leaves the account), 'team' (team rule, team_id>0, owned by the team and shared with its members; survives the creator leaving). Derived from the rule's team_id. [person, team]
     - schedule_next_fire_at_ms (string) (required) — Next scheduled fire time, Unix milliseconds. 0 means no future scheduled fire is available. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - schedule_trigger_enabled (boolean) (required) — Whether the schedule trigger is enabled.
@@ -174,7 +359,10 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - timezone (string) (required) — IANA timezone 'cron_expr' is evaluated in. Always populated for rules created after this field shipped; empty on legacy rows created before it, which still resolve to UTC when scheduled.
     - updated_at (string) (required) — Last update time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - war_room_channel_ids (array<integer>) — Channel IDs whose war rooms start a run. Omitted when the rule has no war room trigger.
-    - war_room_severities (array<string>) — Incident severities whose war rooms start a run: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no war room trigger. [Critical, Warning, Info]
+    - war_room_filters (array<array<object>>) — Incident conditions of the war room trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no war room trigger.
+      - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+      - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+      - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
     - war_room_trigger_enabled (boolean) (required) — Whether the war room trigger is enabled.
     - war_room_trigger_id (string) — War room trigger ID. Omitted when the rule has no war room trigger.
   - total (integer) (required) — Number of rules matching the filters across all pages.
@@ -246,15 +434,16 @@ func genAutomationsRuleWriteCreateCmd() *cobra.Command {
 	var fName string
 	var fOncallIncidentChannelIDs []int
 	var fOncallIncidentMergeSimilar bool
-	var fOncallIncidentSeverities []string
 	var fOncallIncidentTriggerEnabled bool
 	var fPrompt string
+	var fRUMIssueApplicationIDs []string
+	var fRUMIssueSeverities []string
+	var fRUMIssueTriggerEnabled bool
 	var fRunIn string
 	var fScheduleTriggerEnabled bool
 	var fTeamID int64
 	var fTimezone string
 	var fWarRoomChannelIDs []int
-	var fWarRoomSeverities []string
 	var fWarRoomTriggerEnabled bool
 	cmd := &cobra.Command{
 		Use:   "automation-rule-create",
@@ -267,23 +456,62 @@ API: POST /safari/automation/rule/create (automation-rule-write-create)
 
 Request fields:
   --cron-expr string (required) — Schedule in local time of 'timezone'. Accepts 4 fields ('hour day month weekday', minute defaults to 0) or 5 fields ('minute hour day month weekday'). The minute must be one fixed integer; seconds (6 fields) are not supported; setting both day-of-month and day-of-week is rejected. Required even for rules that use only other triggers: send a valid expression with 'schedule_trigger_enabled=false'.
-  --enabled bool — Whether the rule's automatic triggers (schedule, HTTP POST, On-call incident, war room) are armed after creation. Defaults to 'false'. Manual runs work either way.
-  --environment-id string — BYOC runner ID. Required when 'environment_kind=byoc' and rejected for other kinds. A personal rule can only use account-scope runners; a team rule can use account-scope runners or runners of its own team.
+  --enabled bool — Whether the rule's automatic triggers (schedule, HTTP POST, On-call incident, war room, RUM issue) are armed after creation. Defaults to 'false'. Manual runs work either way.
+  --environment-id string — BYOC runner ID. Required when 'environment_kind=byoc' and rejected for other kinds. A personal rule can use account-scope runners or its owner's own personal runners; a team rule can use account-scope runners or runners of its own team, never a personal runner.
   --environment-kind string — Runtime environment kind. Omit or send an empty value for automatic selection. One of: 'cloud' (platform-hosted cloud sandbox), 'byoc' (a self-hosted BYOC runner in the account, used with 'environment_id'); automatic selection prefers an online BYOC runner and falls back to the cloud sandbox. [cloud, byoc]
   --http-post-trigger-enabled bool — Whether to create an enabled HTTP POST trigger. When 'true', the response carries 'http_post_trigger_url' and the one-time 'http_post_token'.
   --name string (required) — Display name of the rule, 1–255 characters; leading and trailing spaces are trimmed. (1-255 chars)
   --oncall-incident-channel-ids []int — Channel IDs to watch; incidents in these channels can start a run. Each ID must be positive.
   --oncall-incident-merge-similar bool — Whether to merge similar incidents into one analysis. When 'true' (default), an incident that closely resembles one already being analyzed by this rule (a run in progress or finished within the last 10 minutes) joins that run's session instead of starting a new one; its own run is recorded as 'skipped' with 'joined_session_id' set. When 'false', every matching incident starts its own run.
-  --oncall-incident-severities []string — Incident severities to watch: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. [Critical, Warning, Info]
-  --oncall-incident-trigger-enabled bool — Whether the On-call incident trigger is enabled. When the trigger is created (this is 'true', or channel IDs or severities are sent), both 'oncall_incident_channel_ids' and 'oncall_incident_severities' must be non-empty.
+  --oncall-incident-trigger-enabled bool — Whether the On-call incident trigger is enabled. The trigger is created when this is 'true' or 'oncall_incident_channel_ids' is sent; 'oncall_incident_channel_ids' must then be non-empty.
   --prompt string (required) — Task instruction sent to the AI SRE agent on every run. Must not be empty after trimming spaces. (≥1 chars)
+  --rum-issue-application-ids []string — RUM application IDs to watch; issue alerts of these applications can start a run. Each ID must be non-empty.
+  --rum-issue-severities []string — RUM issue alert severities that start a run: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. [Critical, Warning, Info]
+  --rum-issue-trigger-enabled bool — Whether to create the RUM issue trigger. It is created when this is 'true' or 'rum_issue_application_ids' is non-empty; creating it needs at least one application and one severity.
   --run-in string — Where the rule's runs execute. 'web' (default): in a web console session. 'current-chat': in the IM chat the rule is created from; accepted only from a live IM conversation with the AI SRE agent, so API calls that send it get '400'. [web, current-chat]
   --schedule-trigger-enabled bool — Whether the schedule trigger is enabled. Defaults to 'true' when omitted; send 'false' for rules that should fire only from other triggers.
   --team-id int — Scope of the rule. '0': a personal rule owned by the caller. '>0': a team rule; the caller must be a member of that team. Omitted: a personal rule for an app key; a rule created by the AI SRE agent inherits its session's scope. The scope cannot be changed after creation. (min 0)
   --timezone string — IANA time zone name used to evaluate 'cron_expr', e.g. 'Asia/Shanghai'. Ambiguous names such as 'Local', 'CST', 'UTC+8', and 'GMT+8' are rejected. When omitted: the caller's member time zone, then the account time zone, then 'Asia/Shanghai'.
   --war-room-channel-ids []int — Channel IDs whose war rooms start a run. Each ID must be positive.
-  --war-room-severities []string — Incident severities that start a run when their war room is created: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. [Critical, Warning, Info]
-  --war-room-trigger-enabled bool — Whether the war room trigger is enabled. It fires when a war room (IM group chat) is created for an incident in one of 'war_room_channel_ids' with a severity in 'war_room_severities'; the agent then runs inside that group chat. When the trigger is created (this is 'true', or 'war_room_channel_ids' is sent), both lists must be non-empty.
+  --war-room-trigger-enabled bool — Whether the war room trigger is enabled. It fires when a war room (IM group chat) is created for an incident in one of 'war_room_channel_ids' that matches 'war_room_filters'; the agent then runs inside that group chat. The trigger is created when this is 'true' or 'war_room_channel_ids' is sent; 'war_room_channel_ids' must then be non-empty.
+  gitee_triggers (array<object>, via --data) — Gitee repository triggers to create. Each new trigger returns its webhook URL and a one-time plaintext secret. When the rule itself is enabled, creating an enabled Gitee trigger on a cloud or automatic environment needs an enabled Gitee MCP connector.
+    - enabled (boolean) — Whether this trigger is enabled. Defaults to 'true' when omitted or 'null'.
+    - events (array<string>) — Events to subscribe to: 'push', 'tag_push', 'pull_request', 'issue' or 'note'. Defaults to 'pull_request'; at least one is required. [push, tag_push, pull_request, issue, note]
+    - filters (object) — Filters keyed by event; omit for no filters.
+    - issue_actions (array<string>) — Issue actions to accept: '*', 'open', 'close', 'reopen' or 'update'. Omit or send null to accept every issue action; when sent, at least one value is required. [*, open, close, reopen, update]
+    - note_target_types (array<string>) — Comment target types to accept: 'issue', 'pull_request' or 'commit'. Defaults to all three; at least one is required when 'note' is selected. [issue, pull_request, commit]
+    - pull_request_actions (array<string>) — Pull request actions to accept: '*', 'open', 'update', 'merge', 'approved', 'tested', 'close' or 'reopen'. Defaults to 'open', 'update' and 'merge'; at least one is required when 'pull_request' is selected, and '*' accepts every action. [*, open, update, merge, approved, tested, close, reopen]
+    - repository_url (string) (required) — Gitee repository URL: an HTTP(S) URL whose path identifies exactly one '<owner>/<repo>' pair; a trailing slash is accepted. A '.git' suffix is trimmed; credentials, a query, or a fragment are rejected.
+    - rotate_secret (boolean) — On update, issue a new webhook secret for this trigger and return it as 'plaintext_secret'; the create call always issues one and ignores this flag. Changing 'repository_url' rotates the secret automatically.
+    - trigger_id (string) — Existing Gitee trigger to update. Omit or send an empty string to create a new trigger. Create ignores this value; on Update an ID that is not a Gitee trigger of the rule returns '400'.
+  github_triggers (array<object>, via --data) — GitHub repository triggers to create. 'trigger_id' is ignored: every entry creates a new trigger.
+    - actions (object) — Actions to accept, keyed by event. Omit to use the provider defaults; a 'null' value for one event accepts every action.
+    - connection_id (string) (required) — Connection ID from List repository connections, at most 128 characters.
+    - enabled (boolean) — Whether this trigger is enabled. Defaults to 'true' when omitted or 'null'.
+    - events (array<string>) — Events to subscribe to: 'pull_request' (GitHub) or 'merge_request' (GitLab), plus 'release' and 'issue'. Defaults to the provider's default event ('pull_request' for GitHub, 'merge_request' for GitLab); at least one is required. [pull_request, merge_request, release, issue]
+    - filters (object) — Filters keyed by event; omit for no filters.
+    - repository_id (integer) (required) — Numeric repository ID from the connection's 'repositories[].id'; must be positive.
+    - repository_path (string) (required) — Repository path with namespace, 'owner/repo'; must equal the path in 'repository_url'.
+    - repository_url (string) (required) — HTTP(S) repository URL without credentials, a query, or a fragment.
+    - trigger_id (string) — Existing GitHub or GitLab trigger to update. Omit or send an empty string to create a new trigger. Create ignores this value; on Update an ID that is not a trigger of the rule returns '400'.
+  gitlab_triggers (array<object>, via --data) — GitLab repository triggers to create. 'trigger_id' is ignored: every entry creates a new trigger, and a project webhook is registered for each enabled one.
+    - actions (object) — Actions to accept, keyed by event. Omit to use the provider defaults; a 'null' value for one event accepts every action.
+    - connection_id (string) (required) — Connection ID from List repository connections, at most 128 characters.
+    - enabled (boolean) — Whether this trigger is enabled. Defaults to 'true' when omitted or 'null'.
+    - events (array<string>) — Events to subscribe to: 'pull_request' (GitHub) or 'merge_request' (GitLab), plus 'release' and 'issue'. Defaults to the provider's default event ('pull_request' for GitHub, 'merge_request' for GitLab); at least one is required. [pull_request, merge_request, release, issue]
+    - filters (object) — Filters keyed by event; omit for no filters.
+    - repository_id (integer) (required) — Numeric repository ID from the connection's 'repositories[].id'; must be positive.
+    - repository_path (string) (required) — Repository path with namespace, 'owner/repo'; must equal the path in 'repository_url'.
+    - repository_url (string) (required) — HTTP(S) repository URL without credentials, a query, or a fragment.
+    - trigger_id (string) — Existing GitHub or GitLab trigger to update. Omit or send an empty string to create a new trigger. Create ignores this value; on Update an ID that is not a trigger of the rule returns '400'.
+  oncall_incident_filters (array<array<object>>, via --data) — Incident conditions for the On-call incident trigger. Each inner array is a group whose conditions must all match; an incident in 'oncall_incident_channel_ids' starts a run when any group matches. Empty, 'null', or omitted matches every incident in those channels. A group with no condition returns 'InvalidParameter'.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
+  war_room_filters (array<array<object>>, via --data) — Incident conditions for the war room trigger, in the same form as 'oncall_incident_filters'. Empty, 'null', or omitted matches every incident in 'war_room_channel_ids'.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - account_id (integer) (required) — ID of the account that owns the rule.
@@ -301,7 +529,47 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - platform (string) — IM platform of the bound chat: 'feishu' (Feishu/Lark), 'dingtalk' (DingTalk), 'wecom' (WeCom), 'slack' (Slack), 'teams' (Microsoft Teams). Present only when 'place=im'. [feishu, dingtalk, wecom, slack, teams]
     - run_scope (string) (required) — 'person': runs as the owner; 'team': runs under the team in 'team_id'. [person, team]
     - team_id (integer) (required) — Team the runs belong to; '0' for a personal rule.
-  - execution_place (string) (required) — Where runs started by the schedule, HTTP POST, On-call incident, and manual triggers execute: 'web_console' (a web console session) or 'im' (the IM chat the rule was created from). War room runs always execute in the war room's group chat. Fixed at creation. [web_console, im]
+  - execution_place (string) (required) — Where runs started by the schedule, HTTP POST, On-call incident, RUM issue, and manual triggers execute: 'web_console' (a web console session) or 'im' (the IM chat the rule was created from). War room runs always execute in the war room's group chat. Fixed at creation. [web_console, im]
+  - gitee_triggers (array<object>) — Gitee repository triggers of the rule; omitted when there are none. 'plaintext_secret' appears only right after a trigger is created or its secret is rotated.
+    - enabled (boolean) (required) — Whether the trigger is enabled.
+    - events (array<string>) (required) — Events the trigger subscribes to. [push, tag_push, pull_request, issue, note]
+    - filters (object) — Filters configured for the trigger; omitted when it has none.
+    - issue_actions (array<string>) (required) — Issue actions the trigger accepts; 'null' means every issue action. [*, open, close, reopen, update]
+    - note_target_types (array<string>) (required) — Comment target types the trigger accepts. [issue, pull_request, commit]
+    - plaintext_secret (string) — Webhook secret, returned only in the response that creates the trigger or rotates its secret. Omitted otherwise.
+    - pull_request_actions (array<string>) (required) — Pull request actions the trigger accepts; '*' means every action. [*, open, update, merge, approved, tested, close, reopen]
+    - repository_path (string) (required) — '<owner>/<repo>' path parsed from 'repository_url'.
+    - repository_url (string) (required) — Repository URL as accepted at creation.
+    - trigger_id (string) (required) — Gitee trigger ID, used in delivery listings and to update the trigger.
+    - webhook_url (string) (required) — URL to register as the repository webhook in Gitee: the public API base URL plus '/safari/automation/triggers/<trigger_id>/gitee'.
+  - github_triggers (array<object>) — GitHub repository triggers of the rule; omitted when there are none.
+    - actions (object) (required) — Actions the trigger accepts, keyed by event; a 'null' value accepts every action.
+    - availability_reason (string) — Machine-readable reason for a non-available status, for example 'connection_unavailable', 'repository_access_revoked', 'hook_pending' or 'hook_error'. Omitted when the trigger is available.
+    - availability_status (string) — Whether the trigger can currently receive events: 'available' ready, 'pending' waiting for the GitLab webhook, 'unavailable' the connection or repository access is gone, 'error' the configuration or webhook is invalid, 'unknown' the connection state could not be read. Omitted when it was not resolved. [available, pending, unavailable, error, unknown]
+    - connection_id (string) (required) — Connection the trigger uses.
+    - enabled (boolean) (required) — Whether the trigger is enabled.
+    - events (array<string>) (required) — Events the trigger subscribes to. [pull_request, merge_request, release, issue]
+    - filters (object) — Filters configured for the trigger; omitted when it has none.
+    - hook_error (string) — Error recorded for the GitLab webhook when 'hook_status=error'; omitted otherwise.
+    - hook_status (string) — GitLab webhook status: 'pending' not confirmed yet, 'active' registered, 'error' the last attempt failed, 'deleting' being removed. Omitted for GitHub triggers. [pending, active, error, deleting]
+    - repository_id (integer) (required) — Repository ID on the provider.
+    - repository_path (string) (required) — Repository path with namespace, 'owner/repo'.
+    - repository_url (string) (required) — Repository URL.
+    - trigger_id (string) (required) — Trigger ID, used in delivery listings and to update the trigger.
+  - gitlab_triggers (array<object>) — GitLab repository triggers of the rule; omitted when there are none.
+    - actions (object) (required) — Actions the trigger accepts, keyed by event; a 'null' value accepts every action.
+    - availability_reason (string) — Machine-readable reason for a non-available status, for example 'connection_unavailable', 'repository_access_revoked', 'hook_pending' or 'hook_error'. Omitted when the trigger is available.
+    - availability_status (string) — Whether the trigger can currently receive events: 'available' ready, 'pending' waiting for the GitLab webhook, 'unavailable' the connection or repository access is gone, 'error' the configuration or webhook is invalid, 'unknown' the connection state could not be read. Omitted when it was not resolved. [available, pending, unavailable, error, unknown]
+    - connection_id (string) (required) — Connection the trigger uses.
+    - enabled (boolean) (required) — Whether the trigger is enabled.
+    - events (array<string>) (required) — Events the trigger subscribes to. [pull_request, merge_request, release, issue]
+    - filters (object) — Filters configured for the trigger; omitted when it has none.
+    - hook_error (string) — Error recorded for the GitLab webhook when 'hook_status=error'; omitted otherwise.
+    - hook_status (string) — GitLab webhook status: 'pending' not confirmed yet, 'active' registered, 'error' the last attempt failed, 'deleting' being removed. Omitted for GitHub triggers. [pending, active, error, deleting]
+    - repository_id (integer) (required) — Repository ID on the provider.
+    - repository_path (string) (required) — Repository path with namespace, 'owner/repo'.
+    - repository_url (string) (required) — Repository URL.
+    - trigger_id (string) (required) — Trigger ID, used in delivery listings and to update the trigger.
   - http_post_token (string) — HTTP POST trigger token. Returned only in the response that issues it: create with 'http_post_trigger_enabled=true', an update that creates the trigger, or an update with 'rotate_http_post_trigger_token=true'. Save it; it cannot be read again.
   - http_post_trigger_enabled (boolean) (required) — Whether the HTTP POST trigger is enabled.
   - http_post_trigger_id (string) — HTTP POST trigger ID. Omitted when the rule has no HTTP POST trigger.
@@ -312,13 +580,20 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - status (string) (required) — Run status, same meanings as 'status' in List Automation runs: 'queued', 'running', 'retrying' (in progress); 'succeeded', 'partial', 'failed', 'skipped' (did not execute or merged into another run), 'abandoned' (never completed), 'blocked' (ended waiting on a connector authorization). [queued, running, retrying, succeeded, partial, failed, skipped, abandoned, blocked]
   - name (string) (required) — Display name of the rule.
   - oncall_incident_channel_ids (array<integer>) — Channel IDs the On-call incident trigger watches. Omitted when the rule has no such trigger.
+  - oncall_incident_filters (array<array<object>>) — Incident conditions of the On-call incident trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no such trigger.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
   - oncall_incident_merge_similar (boolean) (required) — Whether similar incidents are merged into one analysis (see the create request). 'true' when the rule has no On-call incident trigger.
-  - oncall_incident_severities (array<string>) — Incident severities the On-call incident trigger watches: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no such trigger. [Critical, Warning, Info]
   - oncall_incident_trigger_enabled (boolean) (required) — Whether the On-call incident trigger is enabled.
   - oncall_incident_trigger_id (string) — On-call incident trigger ID. Omitted when the rule has no On-call incident trigger.
   - owner_id (integer) (required) — Person ID of the member who created the rule. For a personal rule, the only person who can manage it.
   - prompt (string) (required) — Task instruction sent to the AI SRE agent on every run.
   - rule_id (string) (required) — Rule ID (prefix 'arule_'). Pass it as 'rule_id' to get, update, delete, run, and list-runs calls.
+  - rum_issue_application_ids (array<string>) — RUM application IDs whose issue alerts can start a run. Omitted when the rule has no RUM issue trigger.
+  - rum_issue_severities (array<string>) — RUM issue alert severities that start a run: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no RUM issue trigger. [Critical, Warning, Info]
+  - rum_issue_trigger_enabled (boolean) (required) — Whether the RUM issue trigger is enabled.
+  - rum_issue_trigger_id (string) — RUM issue trigger ID. Omitted when the rule has no RUM issue trigger.
   - run_scope (string) (required) — Hidden session run scope. One of: 'person' (personal rule, team_id=0, runs as the creator; disabled when the creator leaves the account), 'team' (team rule, team_id>0, owned by the team and shared with its members; survives the creator leaving). Derived from the rule's team_id. [person, team]
   - schedule_next_fire_at_ms (string) (required) — Next scheduled fire time, Unix milliseconds. 0 means no future scheduled fire is available. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - schedule_trigger_enabled (boolean) (required) — Whether the schedule trigger is enabled.
@@ -327,11 +602,14 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - timezone (string) (required) — IANA timezone 'cron_expr' is evaluated in. Always populated for rules created after this field shipped; empty on legacy rows created before it, which still resolve to UTC when scheduled.
   - updated_at (string) (required) — Last update time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - war_room_channel_ids (array<integer>) — Channel IDs whose war rooms start a run. Omitted when the rule has no war room trigger.
-  - war_room_severities (array<string>) — Incident severities whose war rooms start a run: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no war room trigger. [Critical, Warning, Info]
+  - war_room_filters (array<array<object>>) — Incident conditions of the war room trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no war room trigger.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
   - war_room_trigger_enabled (boolean) (required) — Whether the war room trigger is enabled.
   - war_room_trigger_id (string) — War room trigger ID. Omitted when the rule has no war room trigger.
 `,
-		Example: `  flashduty safari automation-rule-create --data '{"cron_expr":"0 9 * * 1","enabled":true,"http_post_trigger_enabled":true,"name":"Weekly on-call review","oncall_incident_channel_ids":[456],"oncall_incident_severities":["Critical","Warning"],"oncall_incident_trigger_enabled":true,"prompt":"Summarize last week'\''s alert noise and escalation load.","schedule_trigger_enabled":true,"team_id":123,"timezone":"Asia/Shanghai"}'`,
+		Example: `  flashduty safari automation-rule-create --data '{"cron_expr":"0 9 * * 1","enabled":true,"gitee_triggers":[{"events":["pull_request"],"filters":{"pull_request":[{"field":"author","operator":"eq","value":"acme-ci-bot"}]},"pull_request_actions":["open","merge"],"repository_url":"https://gitee.com/acme-platform/checkout-api"}],"github_triggers":[{"actions":{"pull_request":["opened","merged"]},"connection_id":"app_inst_8842193","events":["pull_request"],"repository_id":641223907,"repository_path":"acme/api-server","repository_url":"https://github.com/acme/api-server"}],"http_post_trigger_enabled":true,"name":"Weekly on-call review","oncall_incident_channel_ids":[456],"oncall_incident_filters":[[{"key":"severity","oper":"IN","vals":["Critical","Warning"]}]],"oncall_incident_trigger_enabled":true,"prompt":"Summarize last week'\''s alert noise and escalation load.","schedule_trigger_enabled":true,"team_id":123,"timezone":"Asia/Shanghai"}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -359,14 +637,20 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("oncall-incident-merge-similar") {
 						body["oncall_incident_merge_similar"] = fOncallIncidentMergeSimilar
 					}
-					if cmd.Flags().Changed("oncall-incident-severities") {
-						body["oncall_incident_severities"] = fOncallIncidentSeverities
-					}
 					if cmd.Flags().Changed("oncall-incident-trigger-enabled") {
 						body["oncall_incident_trigger_enabled"] = fOncallIncidentTriggerEnabled
 					}
 					if cmd.Flags().Changed("prompt") {
 						body["prompt"] = fPrompt
+					}
+					if cmd.Flags().Changed("rum-issue-application-ids") {
+						body["rum_issue_application_ids"] = fRUMIssueApplicationIDs
+					}
+					if cmd.Flags().Changed("rum-issue-severities") {
+						body["rum_issue_severities"] = fRUMIssueSeverities
+					}
+					if cmd.Flags().Changed("rum-issue-trigger-enabled") {
+						body["rum_issue_trigger_enabled"] = fRUMIssueTriggerEnabled
 					}
 					if cmd.Flags().Changed("run-in") {
 						body["run_in"] = fRunIn
@@ -382,9 +666,6 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					}
 					if cmd.Flags().Changed("war-room-channel-ids") {
 						body["war_room_channel_ids"] = fWarRoomChannelIDs
-					}
-					if cmd.Flags().Changed("war-room-severities") {
-						body["war_room_severities"] = fWarRoomSeverities
 					}
 					if cmd.Flags().Changed("war-room-trigger-enabled") {
 						body["war_room_trigger_enabled"] = fWarRoomTriggerEnabled
@@ -407,23 +688,24 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 		},
 	}
 	cmd.Flags().StringVar(&fCronExpr, "cron-expr", "", "Schedule in local time of 'timezone'. Accepts 4 fields ('hour day month weekday', minute defaults to 0) or 5 fields ('minute hour day month weekday'). The minute must be one fixed integer; seconds (6 fields) are not supported; setting both day-of-month and day-of-week is rejected. Required even for rules that use only other triggers: send a valid expression with 'schedule_trigger_enabled=false'. (required)")
-	cmd.Flags().BoolVar(&fEnabled, "enabled", false, "Whether the rule's automatic triggers (schedule, HTTP POST, On-call incident, war room) are armed after creation. Defaults to 'false'. Manual runs work either way.")
-	cmd.Flags().StringVar(&fEnvironmentID, "environment-id", "", "BYOC runner ID. Required when 'environment_kind=byoc' and rejected for other kinds. A personal rule can only use account-scope runners; a team rule can use account-scope runners or runners of its own team.")
+	cmd.Flags().BoolVar(&fEnabled, "enabled", false, "Whether the rule's automatic triggers (schedule, HTTP POST, On-call incident, war room, RUM issue) are armed after creation. Defaults to 'false'. Manual runs work either way.")
+	cmd.Flags().StringVar(&fEnvironmentID, "environment-id", "", "BYOC runner ID. Required when 'environment_kind=byoc' and rejected for other kinds. A personal rule can use account-scope runners or its owner's own personal runners; a team rule can use account-scope runners or runners of its own team, never a personal runner.")
 	cmd.Flags().StringVar(&fEnvironmentKind, "environment-kind", "", "Runtime environment kind. Omit or send an empty value for automatic selection. One of: 'cloud' (platform-hosted cloud sandbox), 'byoc' (a self-hosted BYOC runner in the account, used with 'environment_id'); automatic selection prefers an online BYOC runner and falls back to the cloud sandbox. [cloud, byoc]")
 	cmd.Flags().BoolVar(&fHTTPPostTriggerEnabled, "http-post-trigger-enabled", false, "Whether to create an enabled HTTP POST trigger. When 'true', the response carries 'http_post_trigger_url' and the one-time 'http_post_token'.")
 	cmd.Flags().StringVar(&fName, "name", "", "Display name of the rule, 1–255 characters; leading and trailing spaces are trimmed. (required) (1-255 chars)")
 	cmd.Flags().IntSliceVar(&fOncallIncidentChannelIDs, "oncall-incident-channel-ids", nil, "Channel IDs to watch; incidents in these channels can start a run. Each ID must be positive.")
 	cmd.Flags().BoolVar(&fOncallIncidentMergeSimilar, "oncall-incident-merge-similar", false, "Whether to merge similar incidents into one analysis. When 'true' (default), an incident that closely resembles one already being analyzed by this rule (a run in progress or finished within the last 10 minutes) joins that run's session instead of starting a new one; its own run is recorded as 'skipped' with 'joined_session_id' set. When 'false', every matching incident starts its own run.")
-	cmd.Flags().StringSliceVar(&fOncallIncidentSeverities, "oncall-incident-severities", nil, "Incident severities to watch: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. [Critical, Warning, Info]")
-	cmd.Flags().BoolVar(&fOncallIncidentTriggerEnabled, "oncall-incident-trigger-enabled", false, "Whether the On-call incident trigger is enabled. When the trigger is created (this is 'true', or channel IDs or severities are sent), both 'oncall_incident_channel_ids' and 'oncall_incident_severities' must be non-empty.")
+	cmd.Flags().BoolVar(&fOncallIncidentTriggerEnabled, "oncall-incident-trigger-enabled", false, "Whether the On-call incident trigger is enabled. The trigger is created when this is 'true' or 'oncall_incident_channel_ids' is sent; 'oncall_incident_channel_ids' must then be non-empty.")
 	cmd.Flags().StringVar(&fPrompt, "prompt", "", "Task instruction sent to the AI SRE agent on every run. Must not be empty after trimming spaces. (required) (≥1 chars)")
+	cmd.Flags().StringSliceVar(&fRUMIssueApplicationIDs, "rum-issue-application-ids", nil, "RUM application IDs to watch; issue alerts of these applications can start a run. Each ID must be non-empty.")
+	cmd.Flags().StringSliceVar(&fRUMIssueSeverities, "rum-issue-severities", nil, "RUM issue alert severities that start a run: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. [Critical, Warning, Info]")
+	cmd.Flags().BoolVar(&fRUMIssueTriggerEnabled, "rum-issue-trigger-enabled", false, "Whether to create the RUM issue trigger. It is created when this is 'true' or 'rum_issue_application_ids' is non-empty; creating it needs at least one application and one severity.")
 	cmd.Flags().StringVar(&fRunIn, "run-in", "", "Where the rule's runs execute. 'web' (default): in a web console session. 'current-chat': in the IM chat the rule is created from; accepted only from a live IM conversation with the AI SRE agent, so API calls that send it get '400'. [web, current-chat]")
 	cmd.Flags().BoolVar(&fScheduleTriggerEnabled, "schedule-trigger-enabled", false, "Whether the schedule trigger is enabled. Defaults to 'true' when omitted; send 'false' for rules that should fire only from other triggers.")
 	cmd.Flags().Int64Var(&fTeamID, "team-id", 0, "Scope of the rule. '0': a personal rule owned by the caller. '>0': a team rule; the caller must be a member of that team. Omitted: a personal rule for an app key; a rule created by the AI SRE agent inherits its session's scope. The scope cannot be changed after creation. (min 0)")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA time zone name used to evaluate 'cron_expr', e.g. 'Asia/Shanghai'. Ambiguous names such as 'Local', 'CST', 'UTC+8', and 'GMT+8' are rejected. When omitted: the caller's member time zone, then the account time zone, then 'Asia/Shanghai'.")
 	cmd.Flags().IntSliceVar(&fWarRoomChannelIDs, "war-room-channel-ids", nil, "Channel IDs whose war rooms start a run. Each ID must be positive.")
-	cmd.Flags().StringSliceVar(&fWarRoomSeverities, "war-room-severities", nil, "Incident severities that start a run when their war room is created: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. [Critical, Warning, Info]")
-	cmd.Flags().BoolVar(&fWarRoomTriggerEnabled, "war-room-trigger-enabled", false, "Whether the war room trigger is enabled. It fires when a war room (IM group chat) is created for an incident in one of 'war_room_channel_ids' with a severity in 'war_room_severities'; the agent then runs inside that group chat. When the trigger is created (this is 'true', or 'war_room_channel_ids' is sent), both lists must be non-empty.")
+	cmd.Flags().BoolVar(&fWarRoomTriggerEnabled, "war-room-trigger-enabled", false, "Whether the war room trigger is enabled. It fires when a war room (IM group chat) is created for an incident in one of 'war_room_channel_ids' that matches 'war_room_filters'; the agent then runs inside that group chat. The trigger is created when this is 'true' or 'war_room_channel_ids' is sent; 'war_room_channel_ids' must then be non-empty.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -554,10 +836,8 @@ func genAutomationsRuleWriteUpdateCmd() *cobra.Command {
 	var fRotateHTTPPostTriggerToken bool
 	var fOncallIncidentTriggerEnabled bool
 	var fOncallIncidentChannelIDs []int
-	var fOncallIncidentSeverities []string
 	var fWarRoomTriggerEnabled bool
 	var fWarRoomChannelIDs []int
-	var fWarRoomSeverities []string
 	cmd := &cobra.Command{
 		Use:   "automation-rule-update <rule-id>",
 		Short: "Update Automation rule",
@@ -579,12 +859,18 @@ Request fields:
   --environment-id string — BYOC runner ID; required when the resulting 'environment_kind' is 'byoc', rejected otherwise.
   --http-post-trigger-enabled bool — Enable or disable the HTTP POST trigger. 'true' on a rule without one creates it and returns its token in this response.
   --rotate-http-post-trigger-token bool — When 'true', issues a new HTTP POST trigger token and invalidates the old one. The trigger must exist and be enabled. The new token is returned only in this response.
-  --oncall-incident-trigger-enabled bool — Enable or disable the On-call incident trigger. Creating it on a rule that has none also needs 'oncall_incident_channel_ids' and 'oncall_incident_severities'.
+  --oncall-incident-trigger-enabled bool — Enable or disable the On-call incident trigger. Creating it on a rule that has none also needs 'oncall_incident_channel_ids'.
   --oncall-incident-channel-ids []int — Replaces the watched channel IDs when non-empty; an empty or omitted list keeps the stored IDs.
-  --oncall-incident-severities []string — Replaces the watched severities when non-empty ('Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels); an empty or omitted list keeps the stored values. [Critical, Warning, Info]
-  --war-room-trigger-enabled bool — Enable or disable the war room trigger. Creating it on a rule that has none also needs 'war_room_channel_ids' and 'war_room_severities'. Omit to keep the current value.
+  --war-room-trigger-enabled bool — Enable or disable the war room trigger. Creating it on a rule that has none also needs 'war_room_channel_ids'. Omit to keep the current value.
   --war-room-channel-ids []int — Replaces the channel IDs whose war rooms start a run when non-empty; an empty or omitted list keeps the stored IDs.
-  --war-room-severities []string — Replaces the war room severities when non-empty ('Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels); an empty or omitted list keeps the stored values. [Critical, Warning, Info]
+  oncall_incident_filters (array<array<object>>, via --data) — Replaces the On-call incident trigger's conditions, in the same form as on create. Omit or send 'null' to keep them; send '[]' to match every incident in the trigger's channels.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
+  war_room_filters (array<array<object>>, via --data) — Replaces the war room trigger's conditions, in the same form as on create. Omit or send 'null' to keep them; send '[]' to match every incident in the trigger's channels.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - account_id (integer) (required) — ID of the account that owns the rule.
@@ -602,7 +888,47 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - platform (string) — IM platform of the bound chat: 'feishu' (Feishu/Lark), 'dingtalk' (DingTalk), 'wecom' (WeCom), 'slack' (Slack), 'teams' (Microsoft Teams). Present only when 'place=im'. [feishu, dingtalk, wecom, slack, teams]
     - run_scope (string) (required) — 'person': runs as the owner; 'team': runs under the team in 'team_id'. [person, team]
     - team_id (integer) (required) — Team the runs belong to; '0' for a personal rule.
-  - execution_place (string) (required) — Where runs started by the schedule, HTTP POST, On-call incident, and manual triggers execute: 'web_console' (a web console session) or 'im' (the IM chat the rule was created from). War room runs always execute in the war room's group chat. Fixed at creation. [web_console, im]
+  - execution_place (string) (required) — Where runs started by the schedule, HTTP POST, On-call incident, RUM issue, and manual triggers execute: 'web_console' (a web console session) or 'im' (the IM chat the rule was created from). War room runs always execute in the war room's group chat. Fixed at creation. [web_console, im]
+  - gitee_triggers (array<object>) — Gitee repository triggers of the rule; omitted when there are none. 'plaintext_secret' appears only right after a trigger is created or its secret is rotated.
+    - enabled (boolean) (required) — Whether the trigger is enabled.
+    - events (array<string>) (required) — Events the trigger subscribes to. [push, tag_push, pull_request, issue, note]
+    - filters (object) — Filters configured for the trigger; omitted when it has none.
+    - issue_actions (array<string>) (required) — Issue actions the trigger accepts; 'null' means every issue action. [*, open, close, reopen, update]
+    - note_target_types (array<string>) (required) — Comment target types the trigger accepts. [issue, pull_request, commit]
+    - plaintext_secret (string) — Webhook secret, returned only in the response that creates the trigger or rotates its secret. Omitted otherwise.
+    - pull_request_actions (array<string>) (required) — Pull request actions the trigger accepts; '*' means every action. [*, open, update, merge, approved, tested, close, reopen]
+    - repository_path (string) (required) — '<owner>/<repo>' path parsed from 'repository_url'.
+    - repository_url (string) (required) — Repository URL as accepted at creation.
+    - trigger_id (string) (required) — Gitee trigger ID, used in delivery listings and to update the trigger.
+    - webhook_url (string) (required) — URL to register as the repository webhook in Gitee: the public API base URL plus '/safari/automation/triggers/<trigger_id>/gitee'.
+  - github_triggers (array<object>) — GitHub repository triggers of the rule; omitted when there are none.
+    - actions (object) (required) — Actions the trigger accepts, keyed by event; a 'null' value accepts every action.
+    - availability_reason (string) — Machine-readable reason for a non-available status, for example 'connection_unavailable', 'repository_access_revoked', 'hook_pending' or 'hook_error'. Omitted when the trigger is available.
+    - availability_status (string) — Whether the trigger can currently receive events: 'available' ready, 'pending' waiting for the GitLab webhook, 'unavailable' the connection or repository access is gone, 'error' the configuration or webhook is invalid, 'unknown' the connection state could not be read. Omitted when it was not resolved. [available, pending, unavailable, error, unknown]
+    - connection_id (string) (required) — Connection the trigger uses.
+    - enabled (boolean) (required) — Whether the trigger is enabled.
+    - events (array<string>) (required) — Events the trigger subscribes to. [pull_request, merge_request, release, issue]
+    - filters (object) — Filters configured for the trigger; omitted when it has none.
+    - hook_error (string) — Error recorded for the GitLab webhook when 'hook_status=error'; omitted otherwise.
+    - hook_status (string) — GitLab webhook status: 'pending' not confirmed yet, 'active' registered, 'error' the last attempt failed, 'deleting' being removed. Omitted for GitHub triggers. [pending, active, error, deleting]
+    - repository_id (integer) (required) — Repository ID on the provider.
+    - repository_path (string) (required) — Repository path with namespace, 'owner/repo'.
+    - repository_url (string) (required) — Repository URL.
+    - trigger_id (string) (required) — Trigger ID, used in delivery listings and to update the trigger.
+  - gitlab_triggers (array<object>) — GitLab repository triggers of the rule; omitted when there are none.
+    - actions (object) (required) — Actions the trigger accepts, keyed by event; a 'null' value accepts every action.
+    - availability_reason (string) — Machine-readable reason for a non-available status, for example 'connection_unavailable', 'repository_access_revoked', 'hook_pending' or 'hook_error'. Omitted when the trigger is available.
+    - availability_status (string) — Whether the trigger can currently receive events: 'available' ready, 'pending' waiting for the GitLab webhook, 'unavailable' the connection or repository access is gone, 'error' the configuration or webhook is invalid, 'unknown' the connection state could not be read. Omitted when it was not resolved. [available, pending, unavailable, error, unknown]
+    - connection_id (string) (required) — Connection the trigger uses.
+    - enabled (boolean) (required) — Whether the trigger is enabled.
+    - events (array<string>) (required) — Events the trigger subscribes to. [pull_request, merge_request, release, issue]
+    - filters (object) — Filters configured for the trigger; omitted when it has none.
+    - hook_error (string) — Error recorded for the GitLab webhook when 'hook_status=error'; omitted otherwise.
+    - hook_status (string) — GitLab webhook status: 'pending' not confirmed yet, 'active' registered, 'error' the last attempt failed, 'deleting' being removed. Omitted for GitHub triggers. [pending, active, error, deleting]
+    - repository_id (integer) (required) — Repository ID on the provider.
+    - repository_path (string) (required) — Repository path with namespace, 'owner/repo'.
+    - repository_url (string) (required) — Repository URL.
+    - trigger_id (string) (required) — Trigger ID, used in delivery listings and to update the trigger.
   - http_post_token (string) — HTTP POST trigger token. Returned only in the response that issues it: create with 'http_post_trigger_enabled=true', an update that creates the trigger, or an update with 'rotate_http_post_trigger_token=true'. Save it; it cannot be read again.
   - http_post_trigger_enabled (boolean) (required) — Whether the HTTP POST trigger is enabled.
   - http_post_trigger_id (string) — HTTP POST trigger ID. Omitted when the rule has no HTTP POST trigger.
@@ -613,13 +939,20 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - status (string) (required) — Run status, same meanings as 'status' in List Automation runs: 'queued', 'running', 'retrying' (in progress); 'succeeded', 'partial', 'failed', 'skipped' (did not execute or merged into another run), 'abandoned' (never completed), 'blocked' (ended waiting on a connector authorization). [queued, running, retrying, succeeded, partial, failed, skipped, abandoned, blocked]
   - name (string) (required) — Display name of the rule.
   - oncall_incident_channel_ids (array<integer>) — Channel IDs the On-call incident trigger watches. Omitted when the rule has no such trigger.
+  - oncall_incident_filters (array<array<object>>) — Incident conditions of the On-call incident trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no such trigger.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
   - oncall_incident_merge_similar (boolean) (required) — Whether similar incidents are merged into one analysis (see the create request). 'true' when the rule has no On-call incident trigger.
-  - oncall_incident_severities (array<string>) — Incident severities the On-call incident trigger watches: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no such trigger. [Critical, Warning, Info]
   - oncall_incident_trigger_enabled (boolean) (required) — Whether the On-call incident trigger is enabled.
   - oncall_incident_trigger_id (string) — On-call incident trigger ID. Omitted when the rule has no On-call incident trigger.
   - owner_id (integer) (required) — Person ID of the member who created the rule. For a personal rule, the only person who can manage it.
   - prompt (string) (required) — Task instruction sent to the AI SRE agent on every run.
   - rule_id (string) (required) — Rule ID (prefix 'arule_'). Pass it as 'rule_id' to get, update, delete, run, and list-runs calls.
+  - rum_issue_application_ids (array<string>) — RUM application IDs whose issue alerts can start a run. Omitted when the rule has no RUM issue trigger.
+  - rum_issue_severities (array<string>) — RUM issue alert severities that start a run: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no RUM issue trigger. [Critical, Warning, Info]
+  - rum_issue_trigger_enabled (boolean) (required) — Whether the RUM issue trigger is enabled.
+  - rum_issue_trigger_id (string) — RUM issue trigger ID. Omitted when the rule has no RUM issue trigger.
   - run_scope (string) (required) — Hidden session run scope. One of: 'person' (personal rule, team_id=0, runs as the creator; disabled when the creator leaves the account), 'team' (team rule, team_id>0, owned by the team and shared with its members; survives the creator leaving). Derived from the rule's team_id. [person, team]
   - schedule_next_fire_at_ms (string) (required) — Next scheduled fire time, Unix milliseconds. 0 means no future scheduled fire is available. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - schedule_trigger_enabled (boolean) (required) — Whether the schedule trigger is enabled.
@@ -628,12 +961,15 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - timezone (string) (required) — IANA timezone 'cron_expr' is evaluated in. Always populated for rules created after this field shipped; empty on legacy rows created before it, which still resolve to UTC when scheduled.
   - updated_at (string) (required) — Last update time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - war_room_channel_ids (array<integer>) — Channel IDs whose war rooms start a run. Omitted when the rule has no war room trigger.
-  - war_room_severities (array<string>) — Incident severities whose war rooms start a run: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. Omitted when the rule has no war room trigger. [Critical, Warning, Info]
+  - war_room_filters (array<array<object>>) — Incident conditions of the war room trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no war room trigger.
+    - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
   - war_room_trigger_enabled (boolean) (required) — Whether the war room trigger is enabled.
   - war_room_trigger_id (string) — War room trigger ID. Omitted when the rule has no war room trigger.
 `,
 		Args:    requireBodyFieldOrExactArg("rule_id", "rule-id"),
-		Example: `  flashduty safari automation-rule-update --data '{"cron_expr":"15 9 * * 1","enabled":true,"oncall_incident_channel_ids":[456],"oncall_incident_severities":["Critical","Warning"],"oncall_incident_trigger_enabled":true,"rotate_http_post_trigger_token":true,"rule_id":"arule_7NnLzY2Qp8xS4kUaV3mR6b"}'`,
+		Example: `  flashduty safari automation-rule-update --data '{"cron_expr":"15 9 * * 1","enabled":true,"oncall_incident_channel_ids":[456],"oncall_incident_filters":[[{"key":"severity","oper":"IN","vals":["Critical","Warning"]}]],"oncall_incident_trigger_enabled":true,"rotate_gitee_trigger_id":"atrig_8fHq2mZ5vT1sKd7pN4wX9c","rotate_http_post_trigger_token":true,"rule_id":"arule_7NnLzY2Qp8xS4kUaV3mR6b"}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -679,17 +1015,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("oncall-incident-channel-ids") {
 						body["oncall_incident_channel_ids"] = fOncallIncidentChannelIDs
 					}
-					if cmd.Flags().Changed("oncall-incident-severities") {
-						body["oncall_incident_severities"] = fOncallIncidentSeverities
-					}
 					if cmd.Flags().Changed("war-room-trigger-enabled") {
 						body["war_room_trigger_enabled"] = fWarRoomTriggerEnabled
 					}
 					if cmd.Flags().Changed("war-room-channel-ids") {
 						body["war_room_channel_ids"] = fWarRoomChannelIDs
-					}
-					if cmd.Flags().Changed("war-room-severities") {
-						body["war_room_severities"] = fWarRoomSeverities
 					}
 					return nil
 				})
@@ -719,12 +1049,10 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fEnvironmentID, "environment-id", "", "BYOC runner ID; required when the resulting 'environment_kind' is 'byoc', rejected otherwise.")
 	cmd.Flags().BoolVar(&fHTTPPostTriggerEnabled, "http-post-trigger-enabled", false, "Enable or disable the HTTP POST trigger. 'true' on a rule without one creates it and returns its token in this response.")
 	cmd.Flags().BoolVar(&fRotateHTTPPostTriggerToken, "rotate-http-post-trigger-token", false, "When 'true', issues a new HTTP POST trigger token and invalidates the old one. The trigger must exist and be enabled. The new token is returned only in this response.")
-	cmd.Flags().BoolVar(&fOncallIncidentTriggerEnabled, "oncall-incident-trigger-enabled", false, "Enable or disable the On-call incident trigger. Creating it on a rule that has none also needs 'oncall_incident_channel_ids' and 'oncall_incident_severities'.")
+	cmd.Flags().BoolVar(&fOncallIncidentTriggerEnabled, "oncall-incident-trigger-enabled", false, "Enable or disable the On-call incident trigger. Creating it on a rule that has none also needs 'oncall_incident_channel_ids'.")
 	cmd.Flags().IntSliceVar(&fOncallIncidentChannelIDs, "oncall-incident-channel-ids", nil, "Replaces the watched channel IDs when non-empty; an empty or omitted list keeps the stored IDs.")
-	cmd.Flags().StringSliceVar(&fOncallIncidentSeverities, "oncall-incident-severities", nil, "Replaces the watched severities when non-empty ('Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels); an empty or omitted list keeps the stored values. [Critical, Warning, Info]")
-	cmd.Flags().BoolVar(&fWarRoomTriggerEnabled, "war-room-trigger-enabled", false, "Enable or disable the war room trigger. Creating it on a rule that has none also needs 'war_room_channel_ids' and 'war_room_severities'. Omit to keep the current value.")
+	cmd.Flags().BoolVar(&fWarRoomTriggerEnabled, "war-room-trigger-enabled", false, "Enable or disable the war room trigger. Creating it on a rule that has none also needs 'war_room_channel_ids'. Omit to keep the current value.")
 	cmd.Flags().IntSliceVar(&fWarRoomChannelIDs, "war-room-channel-ids", nil, "Replaces the channel IDs whose war rooms start a run when non-empty; an empty or omitted list keeps the stored IDs.")
-	cmd.Flags().StringSliceVar(&fWarRoomSeverities, "war-room-severities", nil, "Replaces the war room severities when non-empty ('Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels); an empty or omitted list keeps the stored values. [Critical, Warning, Info]")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -734,6 +1062,7 @@ func genAutomationsRunReadListCmd() *cobra.Command {
 	var fP int64
 	var fLimit int64
 	var fSearchAfterCtx string
+	var fKeyword string
 	var fRuleID string
 	var fStartedAfterMs int64
 	var fStartedBeforeMs int64
@@ -751,13 +1080,14 @@ API: POST /safari/automation/run/list (automation-run-read-list)
 
 Request fields:
   --page int — Page number, 1-based.
-  --limit int — Page size. Values below 1 fall back to 20.
+  --limit int — Page size, at most 100; a value below 1 falls back to 20. (max 100)
   --search-after-ctx string
+  --keyword string — Case-insensitive substring filter on the name the run history shows — the session name, the session ID when the session is unnamed, or the incident number and title of an On-call fan-in skip. Trimmed; omit or send an empty string for no filter. At most 64 characters. (≤64 chars)
   --rule-id string (required) — Target rule ID, from the list returned by 'POST /safari/automation/rule/list'.
   --started-after-ms int — Start-time lower bound, Unix milliseconds. Values below the 180-day run-history retention floor are clamped to it (that floor is also the default when omitted). (min 0)
   --started-before-ms int — Start-time upper bound, Unix milliseconds. Must be greater than or equal to the effective 'started_after_ms'; a value below the retention floor yields an empty result. (min 0)
   --status string — Run status filter: 'queued', 'running', 'retrying', 'succeeded', 'partial' (partially succeeded), 'failed', 'skipped' (e.g. rule or trigger no longer valid), 'abandoned' (stale run terminated by the system), 'blocked' (terminal; produced output but a connector is waiting on a human authorization); omit for no filter. [queued, running, retrying, succeeded, partial, failed, skipped, abandoned, blocked]
-  --trigger-kind string — Trigger filter: 'schedule' schedule trigger, 'debug' debug run, 'manual' manual run, 'http_post' HTTP POST trigger, 'oncall_incident' On-call incident trigger, 'war_room_created' war room trigger; omit for no filter. [schedule, debug, manual, http_post, oncall_incident, war_room_created]
+  --trigger-kind string — Trigger filter: 'schedule' schedule trigger, 'debug' debug run, 'manual' manual run, 'http_post' HTTP POST trigger, 'oncall_incident' On-call incident trigger, 'war_room_created' war room trigger, 'rum_issue' RUM issue trigger; omit for no filter. [schedule, debug, manual, http_post, oncall_incident, war_room_created, rum_issue]
   --since string — Window start, written to started_after_ms (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --started-after-ms/--started-before-ms also sets is an error.
   --until string — Window end, written to started_before_ms (Unix milliseconds); same forms as --since, plus '+2h' for the future.
 
@@ -767,6 +1097,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - attempts (integer) (required) — Number of execution attempts made for this run.
     - completed_at (string) (required) — Completion time, Unix milliseconds. 0 means not completed. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - created_at (string) (required) — Creation time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - credits_usage_nano (integer) — AI SRE credits accounted to the run's own session and its subagents, in nanocredits (1 credit = 1e9 nanocredits). Omitted when the run has no session of its own (an IM run or an On-call fan-in skip), when metering is off, or when the lookup failed; accounting lags the run by a few seconds.
     - duration_ms (integer) (required) — Duration in milliseconds.
     - error_code (string) (required) — Error code; empty when the run did not fail.
     - error_message (string) (required) — Error message; empty when the run did not fail.
@@ -783,7 +1114,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - started_at (string) (required) — Start time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - stats_json (object) (required) — Raw run statistics JSON; null when empty.
     - status (string) (required) — Run status. One of (the first three are in-flight, the rest terminal): | Value | Meaning | | --- | --- | | 'queued' | Enqueued, waiting for a worker | | 'running' | Executing | | 'retrying' | An attempt failed and a retry is scheduled | | 'succeeded' | Completed successfully | | 'partial' | Partially succeeded (currently only produced by memory-consolidation runs; rule runs never reach it) | | 'failed' | Terminal failure, no further retries | | 'skipped' | Not executed (e.g. grace period expired, trigger or rule invalid); the reason is kept on the run record. Also used for an On-call incident run merged into a similar incident's analysis (see 'joined_session_id') | | 'abandoned' | Still in-flight past the stale threshold and swept as never-completed (e.g. worker died) | | 'blocked' | Terminal: the run produced output but ended with a connector waiting on a human to complete authorization (distinct from 'failed') | [queued, running, retrying, succeeded, partial, failed, skipped, abandoned, blocked]
-    - trigger_kind (string) (required) — Trigger kind. One of: | Value | Meaning | | --- | --- | | 'schedule' | Fired by the rule's schedule trigger | | 'debug' | Debug run (reserved; current rule runs never carry this kind) | | 'manual' | Started with Run Automation rule | | 'http_post' | Fired via the rule's HTTP POST trigger | | 'oncall_incident' | Fired by a matching On-call incident | | 'war_room_created' | Fired when a war room was created for a matching incident; runs in that group chat | [schedule, debug, manual, http_post, oncall_incident, war_room_created]
+    - trigger_kind (string) (required) — Trigger kind. One of: | Value | Meaning | | --- | --- | | 'schedule' | Fired by the rule's schedule trigger | | 'debug' | Debug run (reserved; current rule runs never carry this kind) | | 'manual' | Started with Run Automation rule | | 'http_post' | Fired via the rule's HTTP POST trigger | | 'oncall_incident' | Fired by a matching On-call incident | | 'war_room_created' | Fired when a war room was created for a matching incident; runs in that group chat | | 'rum_issue' | Fired by a RUM issue alert delivered for one of the rule's RUM issue trigger applications | [schedule, debug, manual, http_post, oncall_incident, war_room_created, rum_issue]
     - updated_at (string) (required) — Last update time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - total (integer) (required) — Number of runs matching the filters across all pages.
 `,
@@ -803,6 +1134,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					}
 					if cmd.Flags().Changed("search-after-ctx") {
 						body["search_after_ctx"] = fSearchAfterCtx
+					}
+					if cmd.Flags().Changed("keyword") {
+						body["keyword"] = fKeyword
 					}
 					if cmd.Flags().Changed("rule-id") {
 						body["rule_id"] = fRuleID
@@ -840,15 +1174,269 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 		},
 	}
 	cmd.Flags().Int64Var(&fP, "page", 0, "Page number, 1-based.")
-	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Page size. Values below 1 fall back to 20.")
+	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Page size, at most 100; a value below 1 falls back to 20. (max 100)")
 	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Request field ")
+	cmd.Flags().StringVar(&fKeyword, "keyword", "", "Case-insensitive substring filter on the name the run history shows — the session name, the session ID when the session is unnamed, or the incident number and title of an On-call fan-in skip. Trimmed; omit or send an empty string for no filter. At most 64 characters. (≤64 chars)")
 	cmd.Flags().StringVar(&fRuleID, "rule-id", "", "Target rule ID, from the list returned by 'POST /safari/automation/rule/list'. (required)")
 	cmd.Flags().Int64Var(&fStartedAfterMs, "started-after-ms", 0, "Start-time lower bound, Unix milliseconds. Values below the 180-day run-history retention floor are clamped to it (that floor is also the default when omitted). (min 0)")
 	cmd.Flags().Int64Var(&fStartedBeforeMs, "started-before-ms", 0, "Start-time upper bound, Unix milliseconds. Must be greater than or equal to the effective 'started_after_ms'; a value below the retention floor yields an empty result. (min 0)")
 	cmd.Flags().StringVar(&fStatus, "status", "", "Run status filter: 'queued', 'running', 'retrying', 'succeeded', 'partial' (partially succeeded), 'failed', 'skipped' (e.g. rule or trigger no longer valid), 'abandoned' (stale run terminated by the system), 'blocked' (terminal; produced output but a connector is waiting on a human authorization); omit for no filter. [queued, running, retrying, succeeded, partial, failed, skipped, abandoned, blocked]")
-	cmd.Flags().StringVar(&fTriggerKind, "trigger-kind", "", "Trigger filter: 'schedule' schedule trigger, 'debug' debug run, 'manual' manual run, 'http_post' HTTP POST trigger, 'oncall_incident' On-call incident trigger, 'war_room_created' war room trigger; omit for no filter. [schedule, debug, manual, http_post, oncall_incident, war_room_created]")
+	cmd.Flags().StringVar(&fTriggerKind, "trigger-kind", "", "Trigger filter: 'schedule' schedule trigger, 'debug' debug run, 'manual' manual run, 'http_post' HTTP POST trigger, 'oncall_incident' On-call incident trigger, 'war_room_created' war room trigger, 'rum_issue' RUM issue trigger; omit for no filter. [schedule, debug, manual, http_post, oncall_incident, war_room_created, rum_issue]")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to started_after_ms (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --started-after-ms/--started-before-ms also sets is an error.")
 	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to started_before_ms (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
+func genAutomationsScmDeliveryReadListCmd() *cobra.Command {
+	var dataJSON string
+	var fP int64
+	var fLimit int64
+	var fSearchAfterCtx string
+	var fRuleID string
+	cmd := &cobra.Command{
+		Use:   "automation-scm-delivery-list <rule-id>",
+		Short: "List repository trigger deliveries",
+		Long: `List repository trigger deliveries.
+
+List the webhook deliveries a GitHub or GitLab repository trigger received, with the run each one started.
+
+API: POST /safari/automation/scm/delivery/list (automation-scm-delivery-read-list)
+
+Request fields:
+  --page int — Page number, starting at 1; '0' is treated as 1.
+  --limit int — Page size; '0' is treated as 20.
+  --search-after-ctx string
+  --rule-id string (required) — Automation rule whose deliveries to list.
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - deliveries (array<object>) (required) — Deliveries on the requested page, newest first.
+    - account_id (integer) (required) — Account that owns the rule.
+    - action (string) (required) — Action reported by the provider, stored as sent: 'opened', 'closed' or 'published' for GitHub, 'open' or 'merge' for GitLab. A merged GitHub pull request arrives as 'closed' with the merged fact set; 'merged' is only a trigger subscription alias, never the stored action. Empty when the event has no action.
+    - attempts (integer) (required) — How many times this dispatch has been attempted.
+    - connection_id (string) (required) — Repository connection the delivery arrived on.
+    - created_at (string) (required) — Unix timestamp in milliseconds when the delivery was recorded. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - delivery_id (string) (required) — Delivery ID the provider (or the platform) assigned to the webhook call.
+    - delivery_status (string) (required) — Status of the delivery itself. Always 'received' in this listing: rows exist only for deliveries that matched at least one trigger, and a delivery that matched none is not listed.
+    - dispatch_id (string) (required) — Dispatch ID of this delivery-to-trigger attempt.
+    - effective_timestamp (string) (required) — Unix timestamp in milliseconds of the moment the provider says the event happened. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - event_type (string) (required) — Provider event that fired, for example 'pull_request' or 'push'.
+    - object_id (string) (required) — Identifier of the provider object the event is about; empty for events without one.
+    - provider (string) (required) — Repository provider: 'github' GitHub, 'gitlab' GitLab, 'gitee' Gitee. [github, gitlab, gitee]
+    - reason (string) (required) — Reason the dispatch did not start a run or failed, for example 'rule_disabled', 'trigger_disabled', 'action_not_selected', 'filter_not_matched:<field>', 'connection_unavailable', 'preflight_failed' or 'admission_refused'. A 'duplicate' dispatch carries 'occurrence_exists'; empty when a run started.
+    - repository_id (integer) (required) — Repository ID on the provider.
+    - repository_path (string) (required) — Repository path, 'owner/name'.
+    - rule_id (string) (required) — Automation rule that received the delivery.
+    - run_id (string) (required) — Automation run this dispatch started; empty when no run was created. On a 'duplicate' dispatch, the run the earlier matching delivery started.
+    - session_id (string) (required) — Session the started run opened; empty when no run was created.
+    - status (string) (required) — Status of the dispatch: 'received' accepted, 'filtered' dropped by a filter, 'duplicate' already dispatched, 'started' a run was created, 'failed' the run could not start.
+    - summary_json (string) (required) — JSON text summarizing the event (title, author, branches and similar), stored with the delivery.
+    - trigger_id (string) (required) — Repository trigger inside that rule.
+    - updated_at (string) (required) — Unix timestamp in milliseconds of the last change to the dispatch. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - total (integer) (required) — Total number of deliveries recorded for the rule.
+`,
+		Args:    requireBodyFieldOrExactArg("rule_id", "rule-id"),
+		Example: `  flashduty safari automation-scm-delivery-list --data '{"limit":20,"p":1,"rule_id":"rule_7Qm2Xc9Tb1Vk"}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if err := genFoldPositional(args, body, "rule_id", "string"); err != nil {
+						return err
+					}
+					if cmd.Flags().Changed("page") {
+						body["p"] = fP
+					}
+					if cmd.Flags().Changed("limit") {
+						body["limit"] = fLimit
+					}
+					if cmd.Flags().Changed("search-after-ctx") {
+						body["search_after_ctx"] = fSearchAfterCtx
+					}
+					if cmd.Flags().Changed("rule-id") {
+						body["rule_id"] = fRuleID
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				req := new(flashduty.ScmDeliveryListRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.Automations.ScmDeliveryReadList(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Automations", "ScmDeliveryReadList"))
+			})
+		},
+	}
+	cmd.Flags().Int64Var(&fP, "page", 0, "Page number, starting at 1; '0' is treated as 1.")
+	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Page size; '0' is treated as 20.")
+	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Request field ")
+	cmd.Flags().StringVar(&fRuleID, "rule-id", "", "Automation rule whose deliveries to list. (required)")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
+func genAutomationsScmGitlabHookWriteRetryCmd() *cobra.Command {
+	var dataJSON string
+	var fRuleID string
+	var fTriggerID string
+	cmd := &cobra.Command{
+		Use:   "automation-scm-hooks-gitlab-retry",
+		Short: "Retry a GitLab trigger's webhook",
+		Long: `Retry a GitLab trigger's webhook.
+
+Re-create the GitLab webhook of one trigger and report the resulting hook status.
+
+API: POST /safari/automation/scm/hooks/gitlab/retry (automation-scm-gitlab-hook-write-retry)
+
+Request fields:
+  --rule-id string (required) — Automation rule that owns the trigger.
+  --trigger-id string (required) — GitLab trigger whose webhook should be re-created: the 'trigger_id' of an entry in the rule's 'gitlab_triggers' (see Get Automation rule).
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - hook_error (string) — GitLab's error message when 'hook_status' is 'error'; omitted otherwise.
+  - hook_status (string) (required) — Webhook status after the retry: 'active' the hook now exists on GitLab, 'pending' GitLab has not confirmed it yet, 'error' the attempt failed, 'deleted' the trigger no longer exists on GitLab.
+`,
+		Example: `  flashduty safari automation-scm-hooks-gitlab-retry --data '{"rule_id":"rule_7Qm2Xc9Tb1Vk","trigger_id":"trg_3Kd8ZpLw"}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("rule-id") {
+						body["rule_id"] = fRuleID
+					}
+					if cmd.Flags().Changed("trigger-id") {
+						body["trigger_id"] = fTriggerID
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				req := new(flashduty.RetryGitLabHookRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.Automations.ScmGitlabHookWriteRetry(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Automations", "ScmGitlabHookWriteRetry"))
+			})
+		},
+	}
+	cmd.Flags().StringVar(&fRuleID, "rule-id", "", "Automation rule that owns the trigger. (required)")
+	cmd.Flags().StringVar(&fTriggerID, "trigger-id", "", "GitLab trigger whose webhook should be re-created: the 'trigger_id' of an entry in the rule's 'gitlab_triggers' (see Get Automation rule). (required)")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
+func genAutomationsScmReadConnectionsCmd() *cobra.Command {
+	var dataJSON string
+	var fProvider string
+	cmd := &cobra.Command{
+		Use:   "automation-scm-connections",
+		Short: "List repository connections",
+		Long: `List repository connections.
+
+List the GitHub or GitLab connections the account can build a repository trigger on, with their repositories.
+
+API: POST /safari/automation/scm/connections (automation-scm-read-connections)
+
+Request fields:
+  --provider string (required) — Repository provider to list connections for: 'github' GitHub, 'gitlab' GitLab. Gitee triggers are created with a token instead and have no connection list. [github, gitlab]
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - connections (array<object>) (required) — Connections the account can use with this provider; empty when it has none.
+    - connection_id (string) (required) — Connection ID, passed as 'connection_id' when a repository trigger is created.
+    - name (string) (required) — Connection display name: the GitHub organization or the GitLab instance.
+    - provider (string) (required) — Repository provider: 'github' GitHub, 'gitlab' GitLab, 'gitee' Gitee. [github, gitlab, gitee]
+    - repositories (array<object>) (required) — Repositories this connection exposes.
+      - available (boolean) (required) — Whether the repository can be used in a trigger; 'false' when the connection is not active or the provider returned no ID.
+      - full_name (string) (required) — Repository full name, 'owner/name'.
+      - id (integer) (required) — Repository ID on the provider.
+      - reason (string) — Why the repository is unavailable; omitted when it is available.
+      - url (string) (required) — Repository web URL.
+    - status (string) (required) — Connection status: 'active' while the stored credentials still work, 'suspended' when the provider has paused it.
+`,
+		Example: `  flashduty safari automation-scm-connections --data '{"provider":"github"}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("provider") {
+						body["provider"] = fProvider
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				req := new(flashduty.ScmConnectionsRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.Automations.ScmReadConnections(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Automations", "ScmReadConnections"))
+			})
+		},
+	}
+	cmd.Flags().StringVar(&fProvider, "provider", "", "Repository provider to list connections for: 'github' GitHub, 'gitlab' GitLab. Gitee triggers are created with a token instead and have no connection list. (required) [github, gitlab]")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
+func genAutomationsScmReadOptionsCmd() *cobra.Command {
+	var dataJSON string
+	cmd := &cobra.Command{
+		Use:   "automation-scm-options",
+		Short: "Describe repository trigger options",
+		Long: `Describe repository trigger options.
+
+Describe which events, actions and filterable fields a GitHub, GitLab or Gitee repository trigger can use.
+
+API: POST /safari/automation/scm/options (automation-scm-read-options)
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - max_filter_value_bytes (integer) (required) — Maximum length in bytes of a single filter value.
+  - max_filter_values (integer) (required) — Maximum number of values a list-valued filter ('in', 'not_in') may carry.
+  - max_filters_per_event (integer) (required) — Maximum number of filters one event may carry inside a trigger configuration.
+  - providers (array<object>) (required) — Per-provider description of the events, actions and filterable fields a repository trigger can use.
+    - default_actions (object) (required) — Actions a new trigger for this provider turns on by default, keyed by event name; 'null' means the event has no default selection.
+    - default_event (string) (required) — Event a new trigger for this provider subscribes to when the caller picks none.
+    - events (array<object>) (required) — Events this provider can report, each with the actions and filterable fields a trigger may use.
+      - actions (array<string>) (required) — Actions of this event a trigger may subscribe to; the trigger fires only for a subscribed action.
+      - event (string) (required) — Event name as the provider spells it, for example 'pull_request', 'merge_request', 'release', 'issue', 'push', 'tag_push' or 'note'.
+      - fields (array<object>) (required) — Fields of this event a trigger may filter on.
+        - field (string) (required) — Field name, used as 'field' in a filter.
+        - operators (array<string>) (required) — Operators valid for this field. [eq, contains, starts_with, in, not_in, regex]
+        - value_type (string) (required) — Value type of the field, which decides the operators offered: 'string' a single identifier such as an author or branch, 'text' free text, 'bool' a boolean, 'labels' a list of labels.
+    - provider (string) (required) — Repository provider: 'github' GitHub, 'gitlab' GitLab, 'gitee' Gitee. [github, gitlab, gitee]
+  - schema_version (integer) (required) — Version of the trigger configuration schema described here; it is always 1 and a configuration with another version is rejected.
+`,
+		Example: `  flashduty safari automation-scm-options --data '{}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				_ = body
+				out, _, err := ctx.Client.Automations.ScmReadOptions(cmdContext(ctx.Cmd))
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Automations", "ScmReadOptions"))
+			})
+		},
+	}
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -878,11 +1466,20 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - icon (string) (required) — Icon identifier the console displays for the template, e.g. 'siren'.
     - key (string) — Stable, locale-independent template ID (lowercase letters, digits, underscores). Present only on templates that other console pages link to directly; omitted otherwise.
     - name (string) (required) — Localized template name; use it as the rule 'name'.
-    - oncall_incident_severities (array<string>) — Prefill for 'oncall_incident_severities' ('Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels). Omitted when the template does not use the On-call incident trigger. [Critical, Warning, Info]
+    - oncall_incident_filters (array<array<object>>) — Prefill for 'oncall_incident_filters'. Omitted when the template does not use the On-call incident trigger or has no conditions.
+      - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+      - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+      - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
     - oncall_incident_trigger_enabled (boolean) (required) — Prefill for 'oncall_incident_trigger_enabled'; when 'true', add 'oncall_incident_channel_ids' before creating.
     - prompt (string) (required) — Prefill for the create request's 'prompt'.
+    - recommended (boolean) — Whether the template catalog suggests starting with this template. Omitted when the template is not recommended.
+    - rum_issue_severities (array<string>) — Prefill for 'rum_issue_severities' ('Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels). Omitted when the template does not use the RUM issue trigger. [Critical, Warning, Info]
+    - rum_issue_trigger_enabled (boolean) (required) — Prefill for 'rum_issue_trigger_enabled'; when 'true', add 'rum_issue_application_ids' before creating.
     - schedule_trigger_enabled (boolean) (required) — Prefill for 'schedule_trigger_enabled'; 'true' exactly when 'cron_expr' is present.
-    - war_room_severities (array<string>) — Prefill for 'war_room_severities' ('Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels). Omitted when the template does not use the war room trigger. [Critical, Warning, Info]
+    - war_room_filters (array<array<object>>) — Prefill for 'war_room_filters'. Omitted when the template does not use the war room trigger or has no conditions.
+      - key (string) (required) — Incident field to match: 'title', 'description', 'severity', or 'labels.<name>' (for example 'labels.service'). 'severity' values are 'Critical' (most severe), 'Warning' and 'Info' (least severe). When the incident has no value for the key, 'IN' does not match and 'NOTIN' matches. (≥1 chars)
+      - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
+      - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
     - war_room_trigger_enabled (boolean) (required) — Prefill for 'war_room_trigger_enabled'; when 'true', add 'war_room_channel_ids' before creating.
 `,
 		Example: `  flashduty safari automation-template-list --data '{"locale":"en-US"}'`,
@@ -916,6 +1513,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 
 func registerGeneratedAutomations(root *cobra.Command) {
 	gSafari := genGroup(root, "safari", "AI SRE API")
+	genAddLeaf(gSafari, genAutomationsDeliveryReadListCmd())
 	genAddLeaf(gSafari, genAutomationsRuleReadGetCmd())
 	genAddLeaf(gSafari, genAutomationsRuleReadListCmd())
 	genAddLeaf(gSafari, genAutomationsRuleWriteCreateCmd())
@@ -923,5 +1521,9 @@ func registerGeneratedAutomations(root *cobra.Command) {
 	genAddLeaf(gSafari, genAutomationsRuleWriteRunCmd())
 	genAddLeaf(gSafari, genAutomationsRuleWriteUpdateCmd())
 	genAddLeaf(gSafari, genAutomationsRunReadListCmd())
+	genAddLeaf(gSafari, genAutomationsScmDeliveryReadListCmd())
+	genAddLeaf(gSafari, genAutomationsScmGitlabHookWriteRetryCmd())
+	genAddLeaf(gSafari, genAutomationsScmReadConnectionsCmd())
+	genAddLeaf(gSafari, genAutomationsScmReadOptionsCmd())
 	genAddLeaf(gSafari, genAutomationsTemplateReadListCmd())
 }

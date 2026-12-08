@@ -10,30 +10,41 @@ import (
 
 func genRuleFoldersReadHealthCmd() *cobra.Command {
 	var dataJSON string
+	var fScope string
 	cmd := &cobra.Command{
 		Use:   "folder-health",
 		Short: "Get monitor folder health",
 		Long: `Get monitor folder health.
 
-Get issue flags for the visible monitor folders, including issues in their descendants.
+Get issue flags for the monitor folders in the requested scope, including issues in their descendants.
 
 API: POST /monit/folder/health (monit-folder-read-health)
+
+Request fields:
+  --scope string — Which folders the response covers. 'mine' covers the folders of the caller's teams and the folders the caller created, plus their descendants; 'all' covers every folder of the account. When omitted, it is 'all' for account owners, admins and roles with the all-teams view scope, and 'mine' for other members. Any other value fails with 'InvalidParameter'. [mine, all]
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - items (array<object>) (required) — One health entry per folder visible to the caller, sorted by 'folder_id'.
     - folder_id (integer) (required) — ID of the folder this entry describes; matches 'id' in '/monit/folder/list'. (min 0)
     - has_issue (boolean) (required) — 'true' when a rule in this folder or in any descendant has an active alert or a runtime problem ('runtime_state' of 'offline', 'abnormal', 'stale', or 'no_datasource'). Rules in folders the caller cannot read are not counted.
 `,
+		Example: `  flashduty monit folder-health --data '{"scope":"all"}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("scope") {
+						body["scope"] = fScope
+					}
 					return nil
 				})
 				if err != nil {
 					return err
 				}
-				_ = body
-				out, _, err := ctx.Client.RuleFolders.ReadHealth(cmdContext(ctx.Cmd))
+				req := new(flashduty.FolderScopeRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.RuleFolders.ReadHealth(cmdContext(ctx.Cmd), req)
 				if err != nil {
 					return err
 				}
@@ -41,20 +52,25 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 			})
 		},
 	}
+	cmd.Flags().StringVar(&fScope, "scope", "", "Which folders the response covers. 'mine' covers the folders of the caller's teams and the folders the caller created, plus their descendants; 'all' covers every folder of the account. When omitted, it is 'all' for account owners, admins and roles with the all-teams view scope, and 'mine' for other members. Any other value fails with 'InvalidParameter'. [mine, all]")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
 
 func genRuleFoldersReadListCmd() *cobra.Command {
 	var dataJSON string
+	var fScope string
 	cmd := &cobra.Command{
 		Use:   "folder-list",
 		Short: "List monitor folders",
 		Long: `List monitor folders.
 
-List every monitor folder the caller can read.
+List the monitor folders in the requested scope.
 
 API: POST /monit/folder/list (monit-folder-read-list)
+
+Request fields:
+  --scope string — Which folders the response covers. 'mine' covers the folders of the caller's teams and the folders the caller created, plus their descendants; 'all' covers every folder of the account. When omitted, it is 'all' for account owners, admins and roles with the all-teams view scope, and 'mine' for other members. Any other value fails with 'InvalidParameter'. [mine, all]
 
 Response fields ('data' is a TOP-LEVEL array of these row objects — pipe 'jq '.[]'', NOT '.items[]'):
   - account_id (integer) (required) — Owning account ID.
@@ -70,17 +86,25 @@ Response fields ('data' is a TOP-LEVEL array of these row objects — pipe 'jq '
   - updated_at (string) (required) — Time of the last update or move as a Unix timestamp in seconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - updater_id (integer) (required) — Member ID of the last updater. Updates and moves both set it.
   - updater_name (string) (required) — Name of the last updater.
+  - writable (boolean) (required) — Whether the caller's folder grant (team member, folder creator, account owner or admin) allows editing this folder and its contents. Role permissions of the APP Key are checked separately.
 `,
+		Example: `  flashduty monit folder-list --data '{"scope":"all"}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("scope") {
+						body["scope"] = fScope
+					}
 					return nil
 				})
 				if err != nil {
 					return err
 				}
-				_ = body
-				out, _, err := ctx.Client.RuleFolders.ReadList(cmdContext(ctx.Cmd))
+				req := new(flashduty.FolderScopeRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.RuleFolders.ReadList(cmdContext(ctx.Cmd), req)
 				if err != nil {
 					return err
 				}
@@ -88,6 +112,7 @@ Response fields ('data' is a TOP-LEVEL array of these row objects — pipe 'jq '
 			})
 		},
 	}
+	cmd.Flags().StringVar(&fScope, "scope", "", "Which folders the response covers. 'mine' covers the folders of the caller's teams and the folders the caller created, plus their descendants; 'all' covers every folder of the account. When omitted, it is 'all' for account owners, admins and roles with the all-teams view scope, and 'mine' for other members. Any other value fails with 'InvalidParameter'. [mine, all]")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }

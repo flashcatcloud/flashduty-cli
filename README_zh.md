@@ -47,7 +47,7 @@ irm https://static.flashcat.cloud/flashduty-cli/install.ps1 | iex
 ## 快速上手
 
 ```bash
-# 1. 用 APP Key 登录（控制台：我的 → APP Key）
+# 1. 登录：选择浏览器登录或输入 APP Key
 flashduty login
 flashduty whoami
 
@@ -79,7 +79,7 @@ APP Key 的创建方法见 [API 参考](https://docs.flashduty.com/zh/openapi/in
 | RUM | `rum`、`sourcemap` |
 | AI SRE | `safari`、`session`、`automation` |
 | 平台 | `account`、`member`、`person`、`team`、`role`、`audit` |
-| CLI 自身 | `login`、`whoami`、`config`、`update`、`version`、`completion` |
+| CLI 自身 | `login`、`logout`、`whoami`、`config`、`update`、`version`、`completion` |
 
 ### 选择集成类型
 
@@ -104,18 +104,28 @@ flashduty status-page change-create <page_id> --type incident \
 
 ## 认证与配置
 
+`flashduty login` 先询问登录方式：
+
+1. **浏览器登录**（默认）：用 Flashduty 账号在浏览器中登录（OAuth 2.1 授权码 + PKCE，浏览器回跳到本机 `127.0.0.1` 上的一次性监听端口，所以浏览器必须在同一台机器上）。CLI 保存令牌并自动刷新访问令牌；刷新令牌失效后，命令会提示重新运行 `flashduty login`。
+2. **APP Key**：输入 APP Key（控制台：我的 → APP Key），适用于服务器或 SSH 登录的场景。
+
+`flashduty login --browser` 或 `flashduty login --app-key` 直接选定方式，不再询问。没有终端时，`flashduty login` 必须带其中一个 flag；自动化场景可改为设置 `FLASHDUTY_APP_KEY`。每次登录都会替换之前保存的凭据，`flashduty logout` 删除已保存的凭据。
+
 凭据按以下顺序读取：
 
 1. `--app-key` flag（隐藏，供脚本使用）
 2. `FLASHDUTY_APP_KEY` 环境变量
-3. `~/.flashduty/config.yaml`，由 `flashduty login` 写入，权限 `0600`
+3. `~/.flashduty/config.yaml`，由 `flashduty login` 写入，权限 `0600`：浏览器登录得到的令牌或 APP Key。令牌只发往登录时的 API 地址。
 
 ```yaml
-app_key: your_app_key
 base_url: https://api.flashcat.cloud
+app_key: your_app_key        # flashduty login --app-key 之后
+# 或者 flashduty login 之后：
+# oauth: {base_url: ..., token_endpoint: ..., access_token: ..., refresh_token: ..., expiry: ...}
 ```
 
 ```bash
+flashduty whoami                   # 当前身份和正在使用的凭据
 flashduty config show              # 打印当前配置（key 已脱敏）
 flashduty config set app_key KEY   # 设置 APP Key
 flashduty config set base_url URL  # 修改 API 地址

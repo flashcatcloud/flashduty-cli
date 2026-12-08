@@ -80,9 +80,11 @@ Get A2A agent detail
 
 ### a2a-agent-list
 List A2A agents
+- `--asc` bool — Sort ascending when true, descending when false. Honored only together with 'orderby'; with no 'orderby' the order is always 'created_at' descending.
 - `--include-account` bool — Include account-scoped ('team_id=0') rows. Defaults to 'true'; ignored when 'scope' is 'account' (always included) or 'team' (never included).
 - `--limit` int64 — Page size; 0 or less falls back to 20. No upper bound is enforced.
 - `--offset` int64 — Pagination offset — number of rows to skip, starting from 0.
+- `--orderby` string — Sort field: 'name', 'created_at' (creation time) or 'updated_at' (last edit). Omit to keep the default order — 'created_at' descending. · enum: name | created_at | updated_at
 - `--query` string — Case-insensitive substring search across agent name, instructions, card URL, agent ID, and the resolved card name. (≤128 chars)
 - `--scope` string — Visibility scope: 'all' (account-scope plus the caller's visible teams), 'account' (account-scope only), or 'team' (team-scoped rows across the caller's visible teams). · enum: all | account | team
 - `--team-ids` intSlice — Restrict to these team IDs. IDs of teams the caller does not belong to are ignored; empty means all of the caller's teams.
@@ -164,31 +166,40 @@ Create signed file URLs
 - response: single object (`data` unwrapped to the top level) — fields: content_type (string); download_url (string); expires_in (integer); frame_base (string); frame_expires_in (integer); frame_url (string); name (string); preview_url (string); size (integer)
 
 ### artifact-stream
-Download or preview a file
-- `--mode` string — 'download' (default) serves the file as an attachment; 'preview' serves it inline for browser display. Any other value falls back to 'download'. · enum: download | preview
-- `--t` string (required) — Signed token issued by 'POST /safari/artifact/sign'. Bound to the calling account and person; valid for 5 minutes.
+Download a file
+- `--t` string
+
+### automation-delivery-list <rule-id>
+List Gitee trigger deliveries
+- `--limit` int64 — Page size; '0' is treated as 20.
+- `--page` int64 — Page number, starting at 1; '0' is treated as 1.
+- `<rule-id>` (positional, required) string — Automation rule whose deliveries to list.
+- `--search-after-ctx` string
+- response: single object (`data` unwrapped to the top level) — fields: deliveries (array<object>); total (integer)
 
 ### automation-rule-create
 Create Automation rule
 - `--cron-expr` string (required) — Schedule in local time of 'timezone'. Accepts 4 fields ('hour day month weekday', minute defaults to 0) or 5 fields ('minute hour day month weekday'). The minute must be one fixed integer; seconds (6 fields) are not supported; setting both day-of-month and day-of-week is rejected. Required even for rules that use only other triggers: send a valid expression with 'schedule_trigger_enabled=false'.
-- `--enabled` bool — Whether the rule's automatic triggers (schedule, HTTP POST, On-call incident, war room) are armed after creation. Defaults to 'false'. Manual runs work either way.
-- `--environment-id` string — BYOC runner ID. Required when 'environment_kind=byoc' and rejected for other kinds. A personal rule can only use account-scope runners; a team rule can use account-scope runners or runners of its own team.
+- `--enabled` bool — Whether the rule's automatic triggers (schedule, HTTP POST, On-call incident, war room, RUM issue) are armed after creation. Defaults to 'false'. Manual runs work either way.
+- `--environment-id` string — BYOC runner ID. Required when 'environment_kind=byoc' and rejected for other kinds. A personal rule can use account-scope runners or its owner's own personal runners; a team rule can use account-scope runners or runners of its own team, never a personal runner.
 - `--environment-kind` string — Runtime environment kind. Omit or send an empty value for automatic selection. One of: 'cloud' (platform-hosted cloud sandbox), 'byoc' (a self-hosted BYOC runner in the account, used with 'environment_id'); automatic selection prefers an online BYOC runner and falls back to the cloud sandbox. · enum: cloud | byoc
 - `--http-post-trigger-enabled` bool — Whether to create an enabled HTTP POST trigger. When 'true', the response carries 'http_post_trigger_url' and the one-time 'http_post_token'.
 - `--name` string (required) — Display name of the rule, 1–255 characters; leading and trailing spaces are trimmed. (1-255 chars)
 - `--oncall-incident-channel-ids` intSlice — Channel IDs to watch; incidents in these channels can start a run. Each ID must be positive.
 - `--oncall-incident-merge-similar` bool — Whether to merge similar incidents into one analysis. When 'true' (default), an incident that closely resembles one already being analyzed by this rule (a run in progress or finished within the last 10 minutes) joins that run's session instead of starting a new one; its own run is recorded as 'skipped' with 'joined_session_id' set. When 'false', every matching incident starts its own run.
-- `--oncall-incident-severities` stringSlice — Incident severities to watch: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. · enum: Critical | Warning | Info
-- `--oncall-incident-trigger-enabled` bool — Whether the On-call incident trigger is enabled. When the trigger is created (this is 'true', or channel IDs or severities are sent), both 'oncall_incident_channel_ids' and 'oncall_incident_severities' must be non-empty.
+- `--oncall-incident-trigger-enabled` bool — Whether the On-call incident trigger is enabled. The trigger is created when this is 'true' or 'oncall_incident_channel_ids' is sent; 'oncall_incident_channel_ids' must then be non-empty.
 - `--prompt` string (required) — Task instruction sent to the AI SRE agent on every run. Must not be empty after trimming spaces. (≥1 chars)
+- `--rum-issue-application-ids` stringSlice — RUM application IDs to watch; issue alerts of these applications can start a run. Each ID must be non-empty.
+- `--rum-issue-severities` stringSlice — RUM issue alert severities that start a run: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. · enum: Critical | Warning | Info
+- `--rum-issue-trigger-enabled` bool — Whether to create the RUM issue trigger. It is created when this is 'true' or 'rum_issue_application_ids' is non-empty; creating it needs at least one application and one severity.
 - `--run-in` string — Where the rule's runs execute. 'web' (default): in a web console session. 'current-chat': in the IM chat the rule is created from; accepted only from a live IM conversation with the AI SRE agent, so API calls that send it get '400'. · enum: web | current-chat
 - `--schedule-trigger-enabled` bool — Whether the schedule trigger is enabled. Defaults to 'true' when omitted; send 'false' for rules that should fire only from other triggers.
 - `--team-id` int64 — Scope of the rule. '0': a personal rule owned by the caller. '>0': a team rule; the caller must be a member of that team. Omitted: a personal rule for an app key; a rule created by the AI SRE agent inherits its session's scope. The scope cannot be changed after creation. (min 0)
 - `--timezone` string — IANA time zone name used to evaluate 'cron_expr', e.g. 'Asia/Shanghai'. Ambiguous names such as 'Local', 'CST', 'UTC+8', and 'GMT+8' are rejected. When omitted: the caller's member time zone, then the account time zone, then 'Asia/Shanghai'.
 - `--war-room-channel-ids` intSlice — Channel IDs whose war rooms start a run. Each ID must be positive.
-- `--war-room-severities` stringSlice — Incident severities that start a run when their war room is created: 'Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels. · enum: Critical | Warning | Info
-- `--war-room-trigger-enabled` bool — Whether the war room trigger is enabled. It fires when a war room (IM group chat) is created for an incident in one of 'war_room_channel_ids' with a severity in 'war_room_severities'; the agent then runs inside that group chat. When the trigger is created (this is 'true', or 'war_room_channel_ids' is sent), both lists must be non-empty.
-- response: single object (`data` unwrapped to the top level) — fields: account_id (integer); can_edit (boolean); created_at (string); cron_expr (string); enabled (boolean); environment_id (string); environment_kind (string); execution_location (object); execution_place (string); http_post_token (string); http_post_trigger_enabled (boolean); http_post_trigger_id (string); http_post_trigger_url (string); last_run (object); name (string); oncall_incident_channel_ids (array<integer>); oncall_incident_merge_similar (boolean); oncall_incident_severities (array<string>); oncall_incident_trigger_enabled (boolean); oncall_incident_trigger_id (string); owner_id (integer); prompt (string); rule_id (string); run_scope (string); schedule_next_fire_at_ms (string); schedule_trigger_enabled (boolean); schedule_trigger_id (string); team_id (integer); timezone (string); updated_at (string); war_room_channel_ids (array<integer>); war_room_severities (array<string>); war_room_trigger_enabled (boolean); war_room_trigger_id (string)
+- `--war-room-trigger-enabled` bool — Whether the war room trigger is enabled. It fires when a war room (IM group chat) is created for an incident in one of 'war_room_channel_ids' that matches 'war_room_filters'; the agent then runs inside that group chat. The trigger is created when this is 'true' or 'war_room_channel_ids' is sent; 'war_room_channel_ids' must then be non-empty.
+- body-only (`--data`): gitee_triggers (array<object>); github_triggers (array<object>); gitlab_triggers (array<object>); oncall_incident_filters (array<array<object>>); war_room_filters (array<array<object>>)
+- response: single object (`data` unwrapped to the top level) — fields: account_id (integer); can_edit (boolean); created_at (string); cron_expr (string); enabled (boolean); environment_id (string); environment_kind (string); execution_location (object); execution_place (string); gitee_triggers (array<object>); github_triggers (array<object>); gitlab_triggers (array<object>); http_post_token (string); http_post_trigger_enabled (boolean); http_post_trigger_id (string); http_post_trigger_url (string); last_run (object); name (string); oncall_incident_channel_ids (array<integer>); oncall_incident_filters (array<array<object>>); oncall_incident_merge_similar (boolean); oncall_incident_trigger_enabled (boolean); oncall_incident_trigger_id (string); owner_id (integer); prompt (string); rule_id (string); rum_issue_application_ids (array<string>); rum_issue_severities (array<string>); rum_issue_trigger_enabled (boolean); rum_issue_trigger_id (string); run_scope (string); schedule_next_fire_at_ms (string); schedule_trigger_enabled (boolean); schedule_trigger_id (string); team_id (integer); timezone (string); updated_at (string); war_room_channel_ids (array<integer>); war_room_filters (array<array<object>>); war_room_trigger_enabled (boolean); war_room_trigger_id (string)
 
 ### automation-rule-delete <rule-id>
 Delete Automation rule
@@ -225,21 +236,21 @@ Update Automation rule
 - `--http-post-trigger-enabled` bool — Enable or disable the HTTP POST trigger. 'true' on a rule without one creates it and returns its token in this response.
 - `--name` string — New display name, at most 255 characters. An empty string after trimming is rejected. (≤255 chars)
 - `--oncall-incident-channel-ids` intSlice — Replaces the watched channel IDs when non-empty; an empty or omitted list keeps the stored IDs.
-- `--oncall-incident-severities` stringSlice — Replaces the watched severities when non-empty ('Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels); an empty or omitted list keeps the stored values. · enum: Critical | Warning | Info
-- `--oncall-incident-trigger-enabled` bool — Enable or disable the On-call incident trigger. Creating it on a rule that has none also needs 'oncall_incident_channel_ids' and 'oncall_incident_severities'.
+- `--oncall-incident-trigger-enabled` bool — Enable or disable the On-call incident trigger. Creating it on a rule that has none also needs 'oncall_incident_channel_ids'.
 - `--prompt` string — New task instruction for the agent. Omit to keep the current one.
 - `--rotate-http-post-trigger-token` bool — When 'true', issues a new HTTP POST trigger token and invalidates the old one. The trigger must exist and be enabled. The new token is returned only in this response.
 - `<rule-id>` (positional, required) string — Target rule ID, from the list returned by 'POST /safari/automation/rule/list'.
 - `--schedule-trigger-enabled` bool — Whether the schedule trigger is enabled. Omit to keep the current value.
 - `--timezone` string — New IANA time zone for 'cron_expr'. An empty string stores 'UTC'. Omit or send 'null' to keep the current time zone.
 - `--war-room-channel-ids` intSlice — Replaces the channel IDs whose war rooms start a run when non-empty; an empty or omitted list keeps the stored IDs.
-- `--war-room-severities` stringSlice — Replaces the war room severities when non-empty ('Critical' (most severe), 'Warning', or 'Info' (least severe) — the On-call incident severity levels); an empty or omitted list keeps the stored values. · enum: Critical | Warning | Info
-- `--war-room-trigger-enabled` bool — Enable or disable the war room trigger. Creating it on a rule that has none also needs 'war_room_channel_ids' and 'war_room_severities'. Omit to keep the current value.
+- `--war-room-trigger-enabled` bool — Enable or disable the war room trigger. Creating it on a rule that has none also needs 'war_room_channel_ids'. Omit to keep the current value.
+- body-only (`--data`): oncall_incident_filters (array<array<object>>); war_room_filters (array<array<object>>)
 - response: same shape as `automation-rule-create` above
 
 ### automation-run-list <rule-id>
 List Automation runs
-- `--limit` int64 — Page size. Values below 1 fall back to 20.
+- `--keyword` string — Case-insensitive substring filter on the name the run history shows — the session name, the session ID when the session is unnamed, or the incident number and title of an On-call fan-in skip. Trimmed; omit or send an empty string for no filter. At most 64 characters. (≤64 chars)
+- `--limit` int64 — Page size, at most 100; a value below 1 falls back to 20. (max 100)
 - `--page` int64 — Page number, 1-based.
 - `<rule-id>` (positional, required) string — Target rule ID, from the list returned by 'POST /safari/automation/rule/list'.
 - `--search-after-ctx` string
@@ -247,9 +258,32 @@ List Automation runs
 - `--started-after-ms` int64 — Start-time lower bound, Unix milliseconds. Values below the 180-day run-history retention floor are clamped to it (that floor is also the default when omitted). (min 0)
 - `--started-before-ms` int64 — Start-time upper bound, Unix milliseconds. Must be greater than or equal to the effective 'started_after_ms'; a value below the retention floor yields an empty result. (min 0)
 - `--status` string — Run status filter: 'queued', 'running', 'retrying', 'succeeded', 'partial' (partially succeeded), 'failed', 'skipped' (e.g. rule or trigger no longer valid), 'abandoned' (stale run terminated by the system), 'blocked' (terminal; produced output but a connector is waiting on a human authorization); omit for no filter. · enum: queued | running | retrying | succeeded | partial | failed | skipped | abandoned | blocked
-- `--trigger-kind` string — Trigger filter: 'schedule' schedule trigger, 'debug' debug run, 'manual' manual run, 'http_post' HTTP POST trigger, 'oncall_incident' On-call incident trigger, 'war_room_created' war room trigger; omit for no filter. · enum: schedule | debug | manual | http_post | oncall_incident | war_room_created
+- `--trigger-kind` string — Trigger filter: 'schedule' schedule trigger, 'debug' debug run, 'manual' manual run, 'http_post' HTTP POST trigger, 'oncall_incident' On-call incident trigger, 'war_room_created' war room trigger, 'rum_issue' RUM issue trigger; omit for no filter. · enum: schedule | debug | manual | http_post | oncall_incident | war_room_created | rum_issue
 - `--until` string — Window end, written to started_before_ms (Unix milliseconds); same forms as --since, plus '+2h' for the future.
 - response: single object (`data` unwrapped to the top level) — fields: runs (array<object>); total (integer)
+
+### automation-scm-connections
+List repository connections
+- `--provider` string (required) — Repository provider to list connections for: 'github' GitHub, 'gitlab' GitLab. Gitee triggers are created with a token instead and have no connection list. · enum: github | gitlab
+- response: single object (`data` unwrapped to the top level) — fields: connections (array<object>)
+
+### automation-scm-delivery-list <rule-id>
+List repository trigger deliveries
+- `--limit` int64 — Page size; '0' is treated as 20.
+- `--page` int64 — Page number, starting at 1; '0' is treated as 1.
+- `<rule-id>` (positional, required) string — Automation rule whose deliveries to list.
+- `--search-after-ctx` string
+- response: same shape as `automation-delivery-list <rule-id>` above
+
+### automation-scm-hooks-gitlab-retry
+Retry a GitLab trigger's webhook
+- `--rule-id` string (required) — Automation rule that owns the trigger.
+- `--trigger-id` string (required) — GitLab trigger whose webhook should be re-created: the 'trigger_id' of an entry in the rule's 'gitlab_triggers' (see Get Automation rule).
+- response: single object (`data` unwrapped to the top level) — fields: hook_error (string); hook_status (string)
+
+### automation-scm-options
+Describe repository trigger options
+- response: single object (`data` unwrapped to the top level) — fields: max_filter_value_bytes (integer); max_filter_values (integer); max_filters_per_event (integer); providers (array<object>); schema_version (integer)
 
 ### automation-template-list
 List Automation templates
@@ -272,7 +306,7 @@ List self-hosted Runners
 - `--scope` string — 'all' account-scope and team Runners; 'account' account-scope only; 'team' team Runners only. Overrides 'include_account'. · enum: all | account | team
 - `--search-after-ctx` string
 - `--team-ids` intSlice — Restrict team Runners to these teams; IDs of teams the caller does not belong to are ignored.
-- response: `{environments: [...], latest_version, total}` page wrapper — pipe `--json | jq '.environments[]'` (NOT top-level `.[]`) — environments fields: arch (string); can_edit (boolean); created_at (string); environment_id (string); hostname (string); ip_address (string); labels (array<string>); name (string); os (string); status (string); team_id (integer); vcs_credentials_disabled (boolean); version (string)
+- response: `{environments: [...], latest_version, total}` page wrapper — pipe `--json | jq '.environments[]'` (NOT top-level `.[]`) — environments fields: app_credentials_disabled (boolean); arch (string); can_edit (boolean); created_at (string); environment_id (string); hostname (string); ip_address (string); labels (array<string>); name (string); os (string); status (string); team_id (integer); version (string)
 
 ### knowledge-file-delete
 Delete knowledge file
@@ -322,8 +356,10 @@ Ensure knowledge
 
 ### knowledge-pack-list
 List knowledge
+- `--asc` bool — Sort ascending when true, descending when false. Honored only together with 'orderby'; with no 'orderby' the default order applies.
 - `--include-account` bool — Whether to include the account knowledge when 'scope' is 'all' or omitted. Defaults to 'true'.
 - `--limit` int64 — Page size. Defaults to 20 when 'p' is set and 'limit' is omitted; no upper bound is enforced.
+- `--orderby` string — Sort field; 'updated_at' (last edit) is the only key, since a pack has no name of its own. Omit to keep the default order — the account pack first, then teams by ID. · enum: updated_at
 - `--page` int64 — Page number, 1-based. When both 'p' and 'limit' are omitted (or ≤ 0), all matching knowledge is returned without paging; when only 'limit' is set, 'p' defaults to 1.
 - `--query` string — Case-insensitive substring filter over knowledge ID, scope, scope ID, account ID and team name. Account knowledge also matches '账户'/'账号' and team knowledge also matches '团队'. Leading and trailing spaces are ignored. (≤128 chars)
 - `--scope` string — Which scopes to return: - 'all' (default): account knowledge (unless 'include_account' is 'false') plus the visible team knowledge. - 'account': only the account knowledge; 'include_account' and 'team_ids' are ignored. - 'team': only team knowledge, optionally narrowed by 'team_ids'; 'include_account' is ignored. · enum: all | account | team
@@ -379,8 +415,10 @@ Get MCP server detail
 
 ### mcp-server-list
 List MCP servers
+- `--asc` bool — Sort ascending when true, descending when false. Honored only together with 'orderby'; with no 'orderby' the order is always 'name' ascending.
 - `--include-account` bool — Include account-scoped ('team_id=0') rows. Defaults to 'true'; ignored when 'scope' is 'account' (always included) or 'team' (never included).
 - `--limit` int64 — Page size; values below 1 fall back to 20. No upper bound is enforced.
+- `--orderby` string — Sort field: 'name', 'created_at' (creation time) or 'updated_at' (last edit). Omit to keep the default order — 'name' ascending. · enum: name | created_at | updated_at
 - `--page` int64 — Page number, 1-based; values below 1 are treated as 1.
 - `--query` string — Case-insensitive substring search across name, description, AI-generated description, server ID, transport, URL, command, and source template name. (≤128 chars)
 - `--scope` string — Restrict results to a scope: 'account' for account-wide rows only, 'team' for the caller's own visible team rows only, or omit (defaults to 'all') for both, subject to team_ids/include_account. · enum: all | account | team
@@ -476,8 +514,10 @@ Get skill detail
 
 ### skill-list
 List skills
+- `--asc` bool — Sort ascending when true, descending when false. Honored only together with 'orderby'; with no 'orderby' the order is always 'name' ascending.
 - `--include-account` bool — Include account-scoped (team_id=0) rows. Defaults to true. Ignored when 'scope' is 'account' or 'team'.
 - `--limit` int64 — Page size; values below 1 fall back to 20.
+- `--orderby` string — Sort field: 'name', 'created_at' (creation time) or 'updated_at' (last edit). Omit to keep the default order — 'name' ascending. · enum: name | created_at | updated_at
 - `--page` int64 — Page number, 1-based; values below 1 fall back to 1.
 - `--query` string — Free-text search across skill name, description, English description, skill ID, marketplace source template name, and author. (≤128 chars)
 - `--scope` string — Which skills to return; overrides 'include_account' when set: - 'all' (default): account-scope skills (unless 'include_account' is false) plus the caller's team skills - 'account': account-scope skills only ('team_id' = 0) - 'team': the caller's team skills only · enum: all | account | team

@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // setHomeDir overrides HOME (or USERPROFILE on Windows) so that
@@ -440,5 +441,107 @@ func TestConfigSource_UnknownKeyWithFile(t *testing.T) {
 	got := ConfigSource("unknown")
 	if !strings.HasPrefix(got, "(from ") {
 		t.Errorf("ConfigSource(\"unknown\") with file present = %q, want prefix %q", got, "(from ")
+	}
+}
+
+func TestRead_IgnoresEnv(t *testing.T) {
+	setHomeDir(t)
+	if err := Save(&Config{AppKey: "file-key", BaseURL: "https://file.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FLASHDUTY_APP_KEY", "env-key")
+	t.Setenv("FLASHDUTY_BASE_URL", "https://env.example.com")
+
+	cfg, err := Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AppKey != "file-key" || cfg.BaseURL != "https://file.example.com" {
+		t.Errorf("Read() = %+v, want the file's values", cfg)
+	}
+}
+
+func TestSave_OAuthRoundtrip(t *testing.T) {
+	setHomeDir(t)
+	clearEnvVars(t)
+	expiry := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
+	want := OAuth{
+		BaseURL:       "https://api.example.com",
+		TokenEndpoint: "https://api.example.com/oauth/token",
+		AccessToken:   "oauth:a",
+		RefreshToken:  "oauth:r",
+		Expiry:        expiry,
+	}
+	if err := Save(&Config{BaseURL: "https://api.example.com", OAuth: &want}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.OAuth == nil || *cfg.OAuth != want || cfg.AppKey != "" {
+		t.Errorf("Read() = %+v, want OAuth %+v", cfg, want)
+	}
+	entries, err := os.ReadDir(ConfigDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Errorf("config dir holds %d entries, want only the config file (no temp files left)", len(entries))
+	}
+}
+
+func TestSave_WritesThroughSymlink(t *testing.T) {
+	home := setHomeDir(t)
+	clearEnvVars(t)
+	target := filepath.Join(home, "dotfiles", "flashduty.yaml")
+	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("base_url: https://old.example.com\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(ConfigDir(), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, ConfigPath()); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	if err := Save(&Config{BaseURL: "https://new.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+
+	info, err := os.Lstat(ConfigPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("config path mode = %v, want it to stay a symlink", info.Mode())
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "https://new.example.com") {
+		t.Errorf("symlink target = %q, want the saved config", data)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0600 {
+			t.Errorf("symlink target mode = %o, want 0600", info.Mode().Perm())
+		}
+	}
+	for _, dir := range []string{ConfigDir(), filepath.Dir(target)} {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 1 {
+			t.Errorf("%s holds %d entries, want 1 (no temp files left)", dir, len(entries))
+		}
 	}
 }
