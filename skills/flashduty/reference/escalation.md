@@ -102,7 +102,12 @@ Update escalation rule
 - **`layers`** (required via `--data` on create/update): each layer needs
   `target` (with `person_ids` / `team_ids` / `schedule_to_role_ids` /
   `emails` + `by`, OR `webhooks`) and optionally `notify_step`, `max_times`,
-  `escalate_window`, `force_escalate`. To look up IM group `chat_id` values
+  `escalate_window`, `force_escalate`. `by` maps severity to channels
+  (`{"critical":["voice","sms"],"warning":["email"]}`), or
+  `{"follow_preference":true}` to use each responder's own notification
+  settings — prefer it unless the user names channels. `person_ids` are
+  member IDs: `whoami` returns name and email only, so resolve "me" with
+  `flashduty member list --query <email> --fields member_id`. To look up IM group `chat_id` values
   for a DingTalk / Feishu / Slack / Teams integration, use
   `flashduty datasource {dingtalk,feishu,slack,teams}-self-chat-list <data-source-id> --output-format toon`
   (see `reference/integration.md`).
@@ -118,6 +123,8 @@ Update escalation rule
   cannot be expressed as a flat flag. Omitting it returns a validation error.
 - **`channel-id` is positional ONLY on `escalate-rule-list`**; every other
   `escalate-rule-*` verb takes it as the `--channel-id` flag.
+- **Only a disabled rule can be deleted** — run `escalate-rule-disable`
+  first, or `escalate-rule-delete` fails with `InvalidParameter`.
 - **`rule-id` is a MongoDB ObjectID string**, not an integer. Retrieve it
   from `escalate-rule-list` before any update/delete/enable/disable.
 
