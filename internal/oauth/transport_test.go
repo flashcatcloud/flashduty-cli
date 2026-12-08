@@ -257,6 +257,38 @@ func TestTransportStopsAfterLogout(t *testing.T) {
 	}
 }
 
+// closeTracker is a request body that records whether it was closed.
+type closeTracker struct {
+	io.Reader
+	closed bool
+}
+
+func (c *closeTracker) Close() error {
+	c.closed = true
+	return nil
+}
+
+func TestTransportClosesBodyWhenNoTokenIsAvailable(t *testing.T) {
+	e := newTransportEnv(t)
+	cred := e.save("a1", "r1", time.Now().Add(time.Hour))
+	if err := config.Save(&config.Config{BaseURL: e.api.URL}); err != nil { // flashduty logout
+		t.Fatal(err)
+	}
+
+	body := &closeTracker{Reader: strings.NewReader(`{}`)}
+	req, err := http.NewRequest(http.MethodPost, e.api.URL+"/member/info", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer a1")
+	if _, err := NewTransport(cred, http.DefaultTransport).RoundTrip(req); !errors.Is(err, ErrSignInExpired) {
+		t.Fatalf("error = %v, want ErrSignInExpired", err)
+	}
+	if !body.closed {
+		t.Error("request body left open after RoundTrip failed")
+	}
+}
+
 func TestTransportLeavesOtherAuthorizationAlone(t *testing.T) {
 	e := newTransportEnv(t)
 	cred := e.save("a1", "r1", time.Now().Add(-time.Minute))

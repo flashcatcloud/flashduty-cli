@@ -142,14 +142,18 @@ func UpdateOAuth(update func(saved *OAuth) (*OAuth, error)) error {
 // writeFile replaces the config file with data. It writes a temporary file and
 // renames it over the config, so a concurrent reader (another CLI process
 // refreshing the same sign-in) sees the old or the new file, never a partial
-// one.
+// one. A config file that is a symlink stays one: the file it points to is
+// the one replaced.
 func writeFile(data []byte) error {
-	dir := ConfigDir()
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(ConfigDir(), 0700); err != nil {
 		return fmt.Errorf("failed to create config directory: %w", err)
 	}
+	target := ConfigPath()
+	if resolved, err := filepath.EvalSymlinks(target); err == nil {
+		target = resolved
+	}
 
-	tmp, err := os.CreateTemp(dir, configFileName+".*")
+	tmp, err := os.CreateTemp(filepath.Dir(target), configFileName+".*")
 	if err != nil {
 		return fmt.Errorf("failed to write config file: %w", err)
 	}
@@ -172,7 +176,7 @@ func writeFile(data []byte) error {
 	// On Windows the rename fails while another process has the config open
 	// for reading; such reads are brief, so retry for a moment.
 	for attempt := 0; ; attempt++ {
-		err = os.Rename(tmp.Name(), ConfigPath())
+		err = os.Rename(tmp.Name(), target)
 		if err == nil {
 			return nil
 		}
