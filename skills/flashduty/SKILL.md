@@ -13,7 +13,7 @@ hidden: true  # internal-only: withheld from skills.sh public discovery (Safari 
 ## Auth & availability
 
 - **Auth.** Set your Flashduty app key once — `export FLASHDUTY_APP_KEY=<key>` — or pass `--app-key <key>` per call. Then just call the verb.
-- **No curl for the API.** The CLI is the only supported path to Flashduty — never hand-roll an HTTP call.
+- **No curl for the API.** The CLI is the only supported path to Flashduty — never hand-roll an HTTP call. The one exception is an integration's inbound push URL (`/event/push/...?integration_key=...`): that is the monitoring system's side, so sending a test event there with `curl` is expected — see `reference/integration.md` §Send a test event.
 - **If `flashduty: command not found`** (rare — it is normally on PATH at startup): install from the Flashduty CDN into a user-writable dir (no sudo, no hang), then tell the user — don't work around it: `curl -sSL https://static.flashcat.cloud/flashduty-cli/install.sh | FLASHDUTY_INSTALL_DIR="$HOME/.local/bin" sh && export PATH="$HOME/.local/bin:$PATH"`.
 - **If `jq` is missing** and you genuinely need JSON filtering, it is fine to install it into a user-writable dir the same way (`$HOME/.local/bin`) and continue. But first ask whether you can avoid `jq` entirely by using `--output-format toon`, `--fields`, a returned `total`, or a server-side aggregation verb (`insight`, `rule-counter-*`, etc.).
 
@@ -77,7 +77,7 @@ Some asks span several commands. For those the skill ships a script that fetches
 | datasource 数据源 = a system Flashmonit queries (Prometheus / Loki / SQL / SLS) / connect a datasource 连接数据源 / SLS project / logstore / Redis / MongoDB / Kafka / database overview 数据库概览 / locks 锁 / slowlog 慢日志 | **`reference/monit-datasource.md`** |
 | automation / 自动化 / 定时 AI SRE / scheduled AI task / daily brief / weekly report / webhook trigger / POST trigger / chat-created automation | **`reference/automation.md`** |
 | metric/log query / 指标查询 / 日志查询 / PromQL / LogsQL / SQL / trend 趋势 / log clustering 日志聚类 / datasource RCA 数据源排查 | **`reference/monit-query.md`** |
-| public integration 公共集成 / dedicated integration 专属集成 / 集成中心 / integration 集成 / alert source 告警来源 / integration key 集成 Key / IM bot / webhook configuration | **`reference/integration.md`** |
+| public integration 公共集成 / dedicated integration 专属集成 / 集成中心 / integration 集成 / alert source 告警来源 / integration key 集成 Key / push URL 推送地址 / send a test alert 发测试告警 / IM bot / webhook configuration | **`reference/integration.md`** |
 | channel / 协作空间 / collaboration space / 频道 / alert grouping 告警分组 | **`reference/channel.md`** |
 | dispatch rule 分派策略 / 分派规则 / escalation rule 升级规则 / notify layers 通知层级 / who gets paged | **`reference/escalation.md`** |
 | silence 静默 / 屏蔽 / inhibit 抑制 / drop rule 丢弃 / noise reduction 降噪 / maintenance silence 维护窗口静默 | **`reference/noise.md`** |

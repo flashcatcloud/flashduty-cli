@@ -197,6 +197,31 @@ Update dedicated integration
 
 <!-- GENERATED:channel[integration] END -->
 
+## Send a test event
+
+The CLI configures integrations; it does not send alerts. A monitoring system pushes events to the integration's push URL, authenticated by the integration key (not the App Key):
+
+```
+<api-origin>/event/push/alert/<source>?integration_key=<integration-key>
+```
+
+- `<api-origin>` is the origin the CLI talks to: `https://api.flashcat.cloud` unless `--base-url` / the config points elsewhere.
+- `<source>` depends on the integration type: `standard.alert` → `standard`, `prometheus.alert` → `prometheus`. For any other type, take the exact URL and payload format from that alert source's integration guide; do not derive `<source>` from `plugin_type`.
+- Read the key with `integration info` / `channel integration-info --fields integration_key`; keep it out of reports.
+
+With confirmation, push one event in the format the source sends, then verify end to end:
+
+```bash
+# standard.alert; for prometheus.alert POST an Alertmanager webhook payload to .../alert/prometheus
+curl -sS -X POST '<api-origin>/event/push/alert/standard?integration_key=<integration-key>' \
+  -H 'Content-Type: application/json' \
+  -d '{"event_status":"Warning","alert_key":"cli-test-1","title_rule":"CLI test alert","description":"test event","labels":{"source":"cli-test"}}'
+flashduty incident list --channel-ids <channel-id> --fields incident_id,title,progress --output-format toon
+flashduty incident timeline <incident-id> --output-format toon
+```
+
+The timeline shows the dispatch (`i_assign`, with the responders) and each notification attempt (`i_notify`, with `by` and `failed_reason`). `i_notify` without `failed_reason` means Flashduty sent it, not that the person received it; delivery is confirmed by the recipient. Close the test incident with `incident close` when done.
+
 ## IM group chats (`datasource`)
 
 To look up IM group `chat_id` / channel IDs for an IM integration (for example when configuring escalation rule group notifications), find the integration's `data_source_id` (via `flashduty datasource im-war-room-enabled-list` or `flashduty integration list`) and run the matching `*-self-chat-list` command:
