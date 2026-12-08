@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -29,8 +30,32 @@ func setupAuthTest(t *testing.T) {
 	t.Setenv("FLASHDUTY_BASE_URL", "")
 	t.Setenv("FLASHDUTY_CRED_FD", "")
 	newClientFn = defaultNewClient
-	origOpen, origRead := openBrowserFn, readAppKeyFn
-	t.Cleanup(func() { openBrowserFn, readAppKeyFn = origOpen, origRead })
+	origOpen, origRead, origStdin := openBrowserFn, readAppKeyFn, loginStdinFn
+	t.Cleanup(func() { openBrowserFn, readAppKeyFn, loginStdinFn = origOpen, origRead, origStdin })
+	loginStdinFn = func() (io.Reader, bool) { return failingReader{t}, false }
+}
+
+// failingReader fails the test when the login command reads it.
+type failingReader struct{ t *testing.T }
+
+func (r failingReader) Read([]byte) (int, error) {
+	r.t.Error("login read stdin")
+	return 0, io.EOF
+}
+
+// typeAtTerminal makes the method prompt read input from a terminal.
+func typeAtTerminal(input string) {
+	loginStdinFn = func() (io.Reader, bool) { return strings.NewReader(input), true }
+}
+
+// failBrowser fails the test when login takes the browser path.
+func failBrowser(t *testing.T) func(string) error {
+	return func(string) error { t.Error("login opened a browser"); return nil }
+}
+
+// failAppKey fails the test when login takes the App Key path.
+func failAppKey(t *testing.T) func() ([]byte, error) {
+	return func() ([]byte, error) { t.Error("login asked for an app key"); return nil, io.EOF }
 }
 
 // fakeFlashduty is one server playing the Flashduty API and its
@@ -115,10 +140,15 @@ func TestLoginWithBrowserSavesSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	openBrowserFn = f.browser(t)
+	readAppKeyFn = failAppKey(t)
+	typeAtTerminal("1\n")
 
 	out, err := execCommand("login", "--base-url", f.srv.URL)
 	if err != nil {
 		t.Fatalf("login: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "1) Browser sign-in") || !strings.Contains(out, "2) App Key") {
+		t.Errorf("output = %q, want the sign-in method prompt", out)
 	}
 	if !strings.Contains(out, "No browser on this host?") || !strings.Contains(out, "flashduty login --app-key") {
 		t.Errorf("output = %q, want the hint for hosts without a browser", out)
@@ -155,15 +185,123 @@ func TestLoginWithAppKeyReplacesSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	readAppKeyFn = func() ([]byte, error) { return []byte("key-1"), nil }
-	openBrowserFn = func(string) error { t.Error("--app-key opened a browser"); return nil }
+	openBrowserFn = failBrowser(t)
+	typeAtTerminal("2\n")
 
-	out, err := execCommand("login", "--app-key")
+	out, err := execCommand("login")
 	if err != nil {
-		t.Fatalf("login --app-key: %v\n%s", err, out)
+		t.Fatalf("login: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "Enter your Flashduty App Key:") {
+		t.Errorf("output = %q, want the App Key prompt", out)
 	}
 	cfg := readConfig(t)
 	if cfg.AppKey != "key-1" || cfg.OAuth != nil {
 		t.Errorf("saved config = %+v, want the app key replacing the sign-in", cfg)
+	}
+}
+
+func TestLoginMethodPrompt(t *testing.T) {
+	tests := []struct {
+		name       string
+		input      string
+		wantAppKey bool
+	}{
+		{name: "empty input picks the browser", input: "\n"},
+		{name: "invalid input asks again", input: "3\nbrowser\n2\n", wantAppKey: true},
+		{name: "last line without newline", input: "2", wantAppKey: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupAuthTest(t)
+			f := newFakeFlashduty(t)
+			typeAtTerminal(tt.input)
+			if tt.wantAppKey {
+				readAppKeyFn = func() ([]byte, error) { return []byte("key-1"), nil }
+				openBrowserFn = failBrowser(t)
+			} else {
+				readAppKeyFn = failAppKey(t)
+				openBrowserFn = f.browser(t)
+			}
+
+			out, err := execCommand("login", "--base-url", f.srv.URL)
+			if err != nil {
+				t.Fatalf("login: %v\n%s", err, out)
+			}
+			if !strings.Contains(out, "Choose 1 or 2 [1]:") {
+				t.Errorf("output = %q, want the sign-in method prompt", out)
+			}
+			if cfg := readConfig(t); (cfg.AppKey == "key-1") != tt.wantAppKey || (cfg.OAuth != nil) == tt.wantAppKey {
+				t.Errorf("saved config = %+v, want app key = %v", cfg, tt.wantAppKey)
+			}
+		})
+	}
+}
+
+func TestLoginMethodPromptGivesUpAfterThreeInvalidChoices(t *testing.T) {
+	setupAuthTest(t)
+	readAppKeyFn = failAppKey(t)
+	openBrowserFn = failBrowser(t)
+	typeAtTerminal("3\n4\n5\n2\n")
+
+	out, err := execCommand("login")
+	if err == nil || !strings.Contains(err.Error(), "no valid sign-in method after 3 attempts") {
+		t.Fatalf("error = %v, want giving up after 3 attempts\n%s", err, out)
+	}
+	if n := strings.Count(out, "Choose 1 or 2"); n != 3 {
+		t.Errorf("prompt shown %d times, want 3\n%s", n, out)
+	}
+}
+
+func TestLoginMethodFlagsSkipPrompt(t *testing.T) {
+	setupAuthTest(t)
+	f := newFakeFlashduty(t)
+	// setupAuthTest left a terminal-less stdin that fails the test when read.
+
+	readAppKeyFn = failAppKey(t)
+	openBrowserFn = f.browser(t)
+	if out, err := execCommand("login", "--browser", "--base-url", f.srv.URL); err != nil {
+		t.Fatalf("login --browser: %v\n%s", err, out)
+	}
+	if cfg := readConfig(t); cfg.OAuth == nil {
+		t.Errorf("saved config = %+v, want a browser sign-in", cfg)
+	}
+
+	readAppKeyFn = func() ([]byte, error) { return []byte("key-1"), nil }
+	openBrowserFn = failBrowser(t)
+	if out, err := execCommand("login", "--app-key"); err != nil {
+		t.Fatalf("login --app-key: %v\n%s", err, out)
+	}
+	if cfg := readConfig(t); cfg.AppKey != "key-1" || cfg.OAuth != nil {
+		t.Errorf("saved config = %+v, want the app key", cfg)
+	}
+}
+
+func TestLoginRejectsBothMethodFlags(t *testing.T) {
+	setupAuthTest(t)
+	readAppKeyFn = failAppKey(t)
+	openBrowserFn = failBrowser(t)
+
+	_, err := execCommand("login", "--browser", "--app-key")
+	if err == nil || !strings.Contains(err.Error(), "none of the others can be") {
+		t.Fatalf("error = %v, want --browser and --app-key rejected together", err)
+	}
+}
+
+func TestLoginWithoutTerminalNeedsMethodFlag(t *testing.T) {
+	setupAuthTest(t)
+	readAppKeyFn = failAppKey(t)
+	openBrowserFn = failBrowser(t)
+	// setupAuthTest left a terminal-less stdin that fails the test when read.
+
+	_, err := execCommand("login")
+	if err == nil {
+		t.Fatal("login without a terminal succeeded, want an error")
+	}
+	for _, want := range []string{"--app-key", "--browser", "FLASHDUTY_APP_KEY"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want it to mention %s", err, want)
+		}
 	}
 }
 

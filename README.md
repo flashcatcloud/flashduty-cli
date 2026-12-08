@@ -47,7 +47,7 @@ Download the archive for your platform from [GitHub Releases](https://github.com
 ## Quick start
 
 ```bash
-# 1. Sign in through your browser (or: flashduty login --app-key)
+# 1. Sign in: choose a browser sign-in or an APP key
 flashduty login
 flashduty whoami
 
@@ -66,7 +66,7 @@ flashduty change list --since 2h
 flashduty status-page --help
 ```
 
-On a host without a browser, `flashduty login --app-key` takes an APP key instead; how to create one is described in the [API reference](https://docs.flashduty.com/en/openapi/introduction).
+On a server or over SSH, choose the APP key; how to create one is described in the [API reference](https://docs.flashduty.com/en/openapi/introduction).
 
 ## Command groups
 
@@ -104,7 +104,12 @@ flashduty status-page change-create <page_id> --type incident \
 
 ## Authentication and configuration
 
-`flashduty login` opens your browser to sign in with your Flashduty account (OAuth 2.1 authorization code with PKCE; the browser returns to a one-time listener on `127.0.0.1`). The CLI saves the tokens and refreshes the access token automatically; when the refresh token can no longer be used, commands ask you to run `flashduty login` again. `flashduty login --app-key` prompts for an APP key instead. Each login replaces the credential saved before; `flashduty logout` removes it.
+`flashduty login` asks how to sign in:
+
+1. **Browser sign-in** (default): your browser signs in with your Flashduty account (OAuth 2.1 authorization code with PKCE; the browser returns to a one-time listener on `127.0.0.1`, so the browser must run on the same machine). The CLI saves the tokens and refreshes the access token automatically; when the refresh token can no longer be used, commands ask you to run `flashduty login` again.
+2. **APP key**: type an APP key (console: My → APP Key). Use this on a server or over SSH.
+
+`flashduty login --browser` or `flashduty login --app-key` picks the method without asking. Without a terminal, `flashduty login` requires one of the two flags; automation can set `FLASHDUTY_APP_KEY` instead. Each login replaces the credential saved before; `flashduty logout` removes it.
 
 Credentials are resolved in this order:
 

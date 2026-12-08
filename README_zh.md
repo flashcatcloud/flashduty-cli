@@ -47,7 +47,7 @@ irm https://static.flashcat.cloud/flashduty-cli/install.ps1 | iex
 ## 快速上手
 
 ```bash
-# 1. 在浏览器中登录（或：flashduty login --app-key）
+# 1. 登录：选择浏览器登录或输入 APP Key
 flashduty login
 flashduty whoami
 
@@ -104,7 +104,12 @@ flashduty status-page change-create <page_id> --type incident \
 
 ## 认证与配置
 
-`flashduty login` 打开浏览器，用 Flashduty 账号登录（OAuth 2.1 授权码 + PKCE，浏览器回跳到本机 `127.0.0.1` 上的一次性监听端口）。CLI 保存令牌并自动刷新访问令牌；刷新令牌失效后，命令会提示重新运行 `flashduty login`。`flashduty login --app-key` 改为输入 APP Key（控制台：我的 → APP Key），适用于没有浏览器的主机。每次登录都会替换之前保存的凭据，`flashduty logout` 删除已保存的凭据。
+`flashduty login` 先询问登录方式：
+
+1. **浏览器登录**（默认）：用 Flashduty 账号在浏览器中登录（OAuth 2.1 授权码 + PKCE，浏览器回跳到本机 `127.0.0.1` 上的一次性监听端口，所以浏览器必须在同一台机器上）。CLI 保存令牌并自动刷新访问令牌；刷新令牌失效后，命令会提示重新运行 `flashduty login`。
+2. **APP Key**：输入 APP Key（控制台：我的 → APP Key），适用于服务器或 SSH 登录的场景。
+
+`flashduty login --browser` 或 `flashduty login --app-key` 直接选定方式，不再询问。没有终端时，`flashduty login` 必须带其中一个 flag；自动化场景可改为设置 `FLASHDUTY_APP_KEY`。每次登录都会替换之前保存的凭据，`flashduty logout` 删除已保存的凭据。
 
 凭据按以下顺序读取：
 
