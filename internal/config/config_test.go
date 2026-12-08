@@ -490,3 +490,58 @@ func TestSave_OAuthRoundtrip(t *testing.T) {
 		t.Errorf("config dir holds %d entries, want only the config file (no temp files left)", len(entries))
 	}
 }
+
+func TestSave_WritesThroughSymlink(t *testing.T) {
+	home := setHomeDir(t)
+	clearEnvVars(t)
+	target := filepath.Join(home, "dotfiles", "flashduty.yaml")
+	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("base_url: https://old.example.com\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(ConfigDir(), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, ConfigPath()); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	if err := Save(&Config{BaseURL: "https://new.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+
+	info, err := os.Lstat(ConfigPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("config path mode = %v, want it to stay a symlink", info.Mode())
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "https://new.example.com") {
+		t.Errorf("symlink target = %q, want the saved config", data)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0600 {
+			t.Errorf("symlink target mode = %o, want 0600", info.Mode().Perm())
+		}
+	}
+	for _, dir := range []string{ConfigDir(), filepath.Dir(target)} {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 1 {
+			t.Errorf("%s holds %d entries, want 1 (no temp files left)", dir, len(entries))
+		}
+	}
+}

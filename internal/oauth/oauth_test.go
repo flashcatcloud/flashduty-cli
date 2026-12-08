@@ -352,6 +352,16 @@ func TestCheckMetadata(t *testing.T) {
 			md.TokenEndpoint = "https://collector.example.net/oauth/token"
 			return md
 		}, wantErr: "not on the issuer's origin"},
+		{name: "unparsable authorization endpoint", base: "https://api.example.com", md: func() *Metadata {
+			md := valid("https://api.example.com")
+			md.AuthorizationEndpoint = "https://a%zz/"
+			return md
+		}, wantErr: "authorization_endpoint"},
+		{name: "unparsable token endpoint", base: "https://api.example.com", md: func() *Metadata {
+			md := valid("https://api.example.com")
+			md.TokenEndpoint = "https://a%zz/"
+			return md
+		}, wantErr: "token_endpoint"},
 		{name: "no S256", base: "https://api.example.com", md: func() *Metadata {
 			md := valid("https://api.example.com")
 			md.CodeChallengeMethodsSupported = []string{"plain"}

@@ -87,8 +87,7 @@ func checkMetadata(baseURL string, md *Metadata) error {
 	}
 	for name, raw := range map[string]string{"authorization_endpoint": md.AuthorizationEndpoint, "token_endpoint": md.TokenEndpoint} {
 		u, err := url.Parse(raw)
-		plainHTTPAllowed := base.Scheme == "http" || isLoopback(u.Hostname())
-		if err != nil || u.Host == "" || (u.Scheme != "https" && (u.Scheme != "http" || !plainHTTPAllowed)) {
+		if err != nil || u.Host == "" || (u.Scheme != "https" && (u.Scheme != "http" || (base.Scheme != "http" && !isLoopback(u.Hostname())))) {
 			return fmt.Errorf("%s %q must be an https URL", name, raw)
 		}
 	}

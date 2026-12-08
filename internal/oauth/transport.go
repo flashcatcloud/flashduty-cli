@@ -56,6 +56,10 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	access, err := t.accessToken(req.Context())
 	if err != nil {
+		// RoundTrip must close the body even when it sends nothing.
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
 		return nil, err
 	}
 	resp, err := t.send(req, access, req.Body)
