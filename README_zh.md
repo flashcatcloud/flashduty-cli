@@ -18,55 +18,72 @@
 - **适合脚本和 Agent。** 输出支持 `table`、`json`、`toon`（紧凑格式，更省 token）。结构化输出包含 API 返回的全部行和字段。`--fields` 只返回需要的字段。
 - **单个二进制。** 支持 macOS、Linux、Windows 的 amd64 和 arm64。`flashduty update` 原地升级。
 
-## 安装
+## 接入
 
-### macOS / Linux
+| | |
+|---|---|
+| 安装脚本 | macOS、Linux：`https://static.flashcat.cloud/flashduty-cli/install.sh`。Windows（PowerShell）：`https://static.flashcat.cloud/flashduty-cli/install.ps1` |
+| 安装位置 | `PATH` 上已有 `flashduty` 所在目录，没有则 `/usr/local/bin`；该目录需要 sudo 密码而脚本无法询问时，装到 `~/.local/bin`。Windows：`~\.flashduty\bin`。见[安装选项](#安装选项) |
+| 手动下载 | [GitHub Releases](https://github.com/flashcatcloud/flashduty-cli/releases)：解压后把 `flashduty` 放到 `PATH` 中 |
+| 登录 | `flashduty login --browser`：在同一台机器的浏览器中用 OAuth 登录（登录完成后回跳到 `127.0.0.1`），最多等待 5 分钟。`flashduty login --app-key`：在隐藏输入中键入 APP Key（控制台：我的 → APP Key），适用于服务器或 SSH。不带参数的 `flashduty login` 会询问用哪种，需要终端 |
+| 脚本与 CI | 设置 `FLASHDUTY_APP_KEY`，无需登录。凭据优先级见[认证与配置](#认证与配置) |
+| 私有化部署 | `--base-url`、`FLASHDUTY_BASE_URL` 或 `flashduty config set base_url <url>`（默认 `https://api.flashcat.cloud`），设置后再登录 |
+
+### 安装并登录
 
 ```bash
-curl -sSL https://static.flashcat.cloud/flashduty-cli/install.sh | sh
+curl -sSL https://static.flashcat.cloud/flashduty-cli/install.sh | sh   # Windows：irm https://static.flashcat.cloud/flashduty-cli/install.ps1 | iex
+flashduty login
+flashduty whoami
 ```
 
-### Windows (PowerShell)
+要让 AI 编程助手（Claude Code、Codex、Cursor、Gemini CLI 等）使用 CLI，再为本机检测到的助手安装 `flashduty` skill（需要 Node.js）：
 
-```powershell
-irm https://static.flashcat.cloud/flashduty-cli/install.ps1 | iex
+```bash
+npx skills add flashcatcloud/flashduty-cli -y -g
 ```
 
-### 手动下载
+### 让 Agent 代为安装
 
-从 [GitHub Releases](https://github.com/flashcatcloud/flashduty-cli/releases) 下载对应平台的压缩包，解压后把二进制放到 `PATH` 中。
+把下面这段话发给能执行 shell 命令的 Agent，如 Claude Code、Codex 或 Cursor 的 Agent 模式：
 
-### 安装选项
+```text
+帮我在这台机器上安装 Flashduty CLI 和它的 Agent skill，然后让我登录。
+1. 安装 CLI。macOS/Linux：curl -sSL https://static.flashcat.cloud/flashduty-cli/install.sh | sh
+   Windows PowerShell：irm https://static.flashcat.cloud/flashduty-cli/install.ps1 | iex
+   如果安装脚本提示安装目录不在 PATH 中，就用它打印的完整路径调用 flashduty。
+2. 安装 skill：npx skills add flashcatcloud/flashduty-cli -y -g
+3. 运行 flashduty login --browser。它会打开我的浏览器，最多等 5 分钟让我完成登录。把它打印的登录地址发给我，以防浏览器没有打开。如果你的 shell 会更早超时，就放到后台运行。
+4. 运行 flashduty whoami，告诉我显示的账户和成员。
+不要让我把 APP Key 粘贴到对话里。如果这里无法用浏览器登录（这台机器没有浏览器），请我在自己的终端运行 flashduty login --app-key，并在那里输入 Key。
+```
+
+## 安装选项
 
 | 变量 | 说明 | 默认值 |
 |------|------|--------|
 | `FLASHDUTY_VERSION` | 安装指定版本（如 `v1.5.12`） | 最新版 |
-| `FLASHDUTY_INSTALL_DIR` | 安装目录 | shell：`PATH` 上已有 `flashduty` 所在目录，没有则 `/usr/local/bin`；PowerShell：`~\.flashduty\bin` |
+| `FLASHDUTY_INSTALL_DIR` | 安装目录 | 见[接入](#接入) |
+| `INSTALLED_NAME` | 安装后的命令名，如 `fduty` | `flashduty` |
 | `MIRROR_URL` | 下载镜像地址（必须是 `https://`） | `https://static.flashcat.cloud/flashduty-cli` |
 
 ## 快速上手
 
 ```bash
-# 1. 登录：选择浏览器登录或输入 APP Key
-flashduty login
-flashduty whoami
-
-# 2. 处理故障
+# 处理故障
 flashduty incident list --since 24h --severity Critical
 flashduty incident info <incident_id>
 flashduty incident ack <incident_id>
 flashduty incident merge <target_id> --source <id1>,<id2>   # 源故障默认关闭并保留
 flashduty incident close <incident_id>
 
-# 3. 谁在值班，最近有什么变更
+# 谁在值班，最近有什么变更
 flashduty oncall who
 flashduty change list --since 2h
 
-# 4. 浏览任意模块
+# 浏览任意模块
 flashduty status-page --help
 ```
-
-APP Key 的创建方法见 [API 参考](https://docs.flashduty.com/zh/openapi/introduction)。
 
 ## 命令分组
 
@@ -104,12 +121,7 @@ flashduty status-page change-create <page_id> --type incident \
 
 ## 认证与配置
 
-`flashduty login` 先询问登录方式：
-
-1. **浏览器登录**（默认）：用 Flashduty 账号在浏览器中登录（OAuth 2.1 授权码 + PKCE，浏览器回跳到本机 `127.0.0.1` 上的一次性监听端口，所以浏览器必须在同一台机器上）。CLI 保存令牌并自动刷新访问令牌；刷新令牌失效后，命令会提示重新运行 `flashduty login`。
-2. **APP Key**：输入 APP Key（控制台：我的 → APP Key），适用于服务器或 SSH 登录的场景。
-
-`flashduty login --browser` 或 `flashduty login --app-key` 直接选定方式，不再询问。没有终端时，`flashduty login` 必须带其中一个 flag；自动化场景可改为设置 `FLASHDUTY_APP_KEY`。每次登录都会替换之前保存的凭据，`flashduty logout` 删除已保存的凭据。
+每次 `flashduty login` 都会替换之前保存的凭据，`flashduty logout` 删除已保存的凭据。浏览器登录的访问令牌自动刷新；刷新令牌失效后，命令会提示重新运行 `flashduty login`。
 
 凭据按以下顺序读取：
 
