@@ -20,7 +20,7 @@
 
 ## 接入
 
-| | |
+| 项目 | 说明 |
 |---|---|
 | 安装脚本 | macOS、Linux：`https://static.flashcat.cloud/flashduty-cli/install.sh`。Windows（PowerShell）：`https://static.flashcat.cloud/flashduty-cli/install.ps1` |
 | 安装位置 | `PATH` 上已有 `flashduty` 所在目录，没有则 `/usr/local/bin`；该目录需要 sudo 密码而脚本无法询问时，装到 `~/.local/bin`。Windows：`~\.flashduty\bin`。见[安装选项](#安装选项) |

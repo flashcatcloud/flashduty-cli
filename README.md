@@ -20,7 +20,7 @@ English | [中文](README_zh.md)
 
 ## Setup
 
-| | |
+| Item | Value |
 |---|---|
 | Install script | macOS, Linux: `https://static.flashcat.cloud/flashduty-cli/install.sh`. Windows (PowerShell): `https://static.flashcat.cloud/flashduty-cli/install.ps1` |
 | Install location | The directory of the `flashduty` already on `PATH`, else `/usr/local/bin`; when that needs a sudo password the script can't ask for, `~/.local/bin`. Windows: `~\.flashduty\bin`. See [Installer options](#installer-options) |
