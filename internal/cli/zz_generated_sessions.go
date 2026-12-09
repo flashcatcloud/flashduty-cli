@@ -12,19 +12,19 @@ func genSessionsModelReadGetCmd() *cobra.Command {
 	var dataJSON string
 	cmd := &cobra.Command{
 		Use:   "model-get",
-		Short: "Get model tiers",
-		Long: `Get model tiers.
+		Short: "Get models",
+		Long: `Get models.
 
-Return the model tiers this deployment offers and the account's default and Mate tiers.
+Return the models this deployment offers and the account's default and Mate models.
 
 API: POST /safari/model/get (model-read-get)
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - can_edit (boolean) (required) — True when the caller is an account owner or admin.
-  - default_model (string) (required) — Tier new AI SRE sessions use ('lite', 'pro' or 'max'). [lite, pro, max]
+  - default_model (string) (required) — Model new AI SRE sessions use ('lite', 'pro' or 'max'). [lite, pro, max]
   - mate (boolean) (required) — Whether the account runs Mate.
-  - mate_model (string) (required) — Tier Mate (the IM chat assistant) uses ('lite', 'pro' or 'max'). [lite, pro, max]
-  - models (array<string>) (required) — Model tiers this deployment offers, a subset of 'lite', 'pro' and 'max'. Fewer than two means there is no choice. [lite, pro, max]
+  - mate_model (string) (required) — Model Mate (the IM chat assistant) uses ('lite', 'pro' or 'max'). [lite, pro, max]
+  - models (array<string>) (required) — Models this deployment offers, a subset of 'lite', 'pro' and 'max'. Fewer than two means there is no choice. [lite, pro, max]
 `,
 		Example: `  flashduty safari model-get --data '{}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -54,23 +54,23 @@ func genSessionsModelWriteUpdateCmd() *cobra.Command {
 	var fMateModel string
 	cmd := &cobra.Command{
 		Use:   "model-update",
-		Short: "Update model tiers",
-		Long: `Update model tiers.
+		Short: "Update models",
+		Long: `Update models.
 
-Set the account's default and Mate tiers and return the updated tier settings.
+Set the account's default and Mate models and return the updated model settings.
 
 API: POST /safari/model/update (model-write-update)
 
 Request fields:
-  --default-model string — Tier new AI SRE sessions use: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '""' to restore the deployment default. [lite, pro, max]
-  --mate-model string — Tier Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '""' to restore the deployment default. [lite, pro, max]
+  --default-model string — Model new AI SRE sessions use: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '""' to restore the deployment default. [lite, pro, max]
+  --mate-model string — Model Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '""' to restore the deployment default. [lite, pro, max]
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - can_edit (boolean) (required) — True when the caller is an account owner or admin.
-  - default_model (string) (required) — Tier new AI SRE sessions use ('lite', 'pro' or 'max'). [lite, pro, max]
+  - default_model (string) (required) — Model new AI SRE sessions use ('lite', 'pro' or 'max'). [lite, pro, max]
   - mate (boolean) (required) — Whether the account runs Mate.
-  - mate_model (string) (required) — Tier Mate (the IM chat assistant) uses ('lite', 'pro' or 'max'). [lite, pro, max]
-  - models (array<string>) (required) — Model tiers this deployment offers, a subset of 'lite', 'pro' and 'max'. Fewer than two means there is no choice. [lite, pro, max]
+  - mate_model (string) (required) — Model Mate (the IM chat assistant) uses ('lite', 'pro' or 'max'). [lite, pro, max]
+  - models (array<string>) (required) — Models this deployment offers, a subset of 'lite', 'pro' and 'max'. Fewer than two means there is no choice. [lite, pro, max]
 `,
 		Example: `  flashduty safari model-update --data '{"default_model":"pro"}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -99,8 +99,8 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 			})
 		},
 	}
-	cmd.Flags().StringVar(&fDefaultModel, "default-model", "", "Tier new AI SRE sessions use: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '\"\"' to restore the deployment default. [lite, pro, max]")
-	cmd.Flags().StringVar(&fMateModel, "mate-model", "", "Tier Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '\"\"' to restore the deployment default. [lite, pro, max]")
+	cmd.Flags().StringVar(&fDefaultModel, "default-model", "", "Model new AI SRE sessions use: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '\"\"' to restore the deployment default. [lite, pro, max]")
+	cmd.Flags().StringVar(&fMateModel, "mate-model", "", "Model Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '\"\"' to restore the deployment default. [lite, pro, max]")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -200,7 +200,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - is_mine (boolean) (required) — True when the caller created this session.
     - is_running (boolean) (required) — True when an agent turn is currently in flight for this session.
     - last_event_at (string) — Unix timestamp in milliseconds of the latest assistant-side event; user messages alone do not advance it. Omitted when 0. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
-    - model (string) — Model tier the session uses: 'lite', 'pro' or 'max'. Bound when the session's first turn starts; omitted before that. [lite, pro, max]
+    - model (string) — Model the session uses: 'lite', 'pro' or 'max'. Bound when the session's first turn starts; omitted before that. [lite, pro, max]
     - parent_session_id (string) — Parent session id for subagent (child) sessions; empty otherwise.
     - person_id (string) (required) — Creator person id.
     - pinned_at (string) (required) — When the caller pinned this session, as a Unix timestamp in milliseconds; 0 when not pinned. Pins are per user. Filled by 'POST /safari/session/list' only; always 0 in 'POST /safari/session/get'. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
@@ -359,7 +359,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - is_mine (boolean) (required) — True when the caller created this session.
     - is_running (boolean) (required) — True when an agent turn is currently in flight for this session.
     - last_event_at (string) — Unix timestamp in milliseconds of the latest assistant-side event; user messages alone do not advance it. Omitted when 0. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
-    - model (string) — Model tier the session uses: 'lite', 'pro' or 'max'. Bound when the session's first turn starts; omitted before that. [lite, pro, max]
+    - model (string) — Model the session uses: 'lite', 'pro' or 'max'. Bound when the session's first turn starts; omitted before that. [lite, pro, max]
     - parent_session_id (string) — Parent session id for subagent (child) sessions; empty otherwise.
     - person_id (string) (required) — Creator person id.
     - pinned_at (string) (required) — When the caller pinned this session, as a Unix timestamp in milliseconds; 0 when not pinned. Pins are per user. Filled by 'POST /safari/session/list' only; always 0 in 'POST /safari/session/get'. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.

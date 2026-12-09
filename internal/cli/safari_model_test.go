@@ -11,13 +11,13 @@ import (
 )
 
 // The model-update body carries only the flags the user set: an omitted flag
-// keeps the account's current tier, and an empty value restores the default.
+// keeps the account's current model, and an empty value restores the default.
 func TestSafariModelUpdateSendsOnlySetFlags(t *testing.T) {
 	for name, tc := range map[string]struct {
 		args []string
 		want map[string]any
 	}{
-		"one tier":      {[]string{"--mate-model", "pro"}, map[string]any{"mate_model": "pro"}},
+		"one model":     {[]string{"--mate-model", "pro"}, map[string]any{"mate_model": "pro"}},
 		"restore empty": {[]string{"--default-model", ""}, map[string]any{"default_model": ""}},
 		"both":          {[]string{"--default-model", "max", "--mate-model", "lite"}, map[string]any{"default_model": "max", "mate_model": "lite"}},
 	} {

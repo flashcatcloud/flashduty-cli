@@ -93,10 +93,10 @@ stdin), or piped stdin. Without --session-id a new session is started;
 team) and --env-kind/--env-id pick the execution environment. Each --file is
 uploaded as an attachment to the session and attached to the message.
 
---model picks the session's model tier (lite, pro or max); on an existing
-session it switches the tier from the next turn on. Without it a new session
-uses the account default and an existing one keeps its tier.
-'safari model-get' lists the tiers the deployment offers.
+--model picks the session's model (lite, pro or max); on an existing
+session it switches the model from the next turn on. Without it a new session
+uses the account default and an existing one keeps its model.
+'safari model-get' lists the models the deployment offers.
 
 The message is sent on the CLI channel (reply-only delivery): the agent answers
 through its reply tool and the answers are read with 'safari watch'. If the
@@ -219,7 +219,7 @@ API: POST /safari/session/message, POST /safari/session/get, POST /safari/attach
 	cmd.Flags().StringVar(&envKind, "env-kind", "", "Execution environment kind: cloud or byoc")
 	registerEnumFlag(cmd, "env-kind", "cloud", "byoc")
 	cmd.Flags().StringVar(&envID, "env-id", "", "Specific environment of --env-kind")
-	cmd.Flags().StringVar(&model, "model", "", "Model tier for the session: lite, pro or max (the account default when omitted)")
+	cmd.Flags().StringVar(&model, "model", "", "Model for the session: lite, pro or max (the account default when omitted)")
 	return cmd
 }
 
