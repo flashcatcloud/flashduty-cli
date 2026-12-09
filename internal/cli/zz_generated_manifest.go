@@ -219,6 +219,7 @@ var generatedOpIDs = []string{
 	"memberRevokeRole",
 	"memberUpdateRole",
 	"model-read-get",
+	"model-write-update",
 	"monit-dashboard-panel-read-preview",
 	"monit-dashboard-panel-read-run",
 	"monit-dashboard-query-read-resolve",

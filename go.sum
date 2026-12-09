@@ -5,6 +5,8 @@ github.com/flashcatcloud/go-flashduty v0.24.0 h1:3n/Ewlh7Fg6Jeg5kyhj/zeATb6+INXo
 github.com/flashcatcloud/go-flashduty v0.24.0/go.mod h1:YpHiTYXR5NXBI/rGRZfUy537XMkhdCkwA8NW1QoRHwk=
 github.com/flashcatcloud/go-flashduty v0.24.1-0.20261209094120-cb52a876c29a h1:B4e5Y/jM9BUZFELvEE3PsR43GB5j1ZoQSpQmbnbeClk=
 github.com/flashcatcloud/go-flashduty v0.24.1-0.20261209094120-cb52a876c29a/go.mod h1:YpHiTYXR5NXBI/rGRZfUy537XMkhdCkwA8NW1QoRHwk=
+github.com/flashcatcloud/go-flashduty v0.24.1-0.20261209102246-6a9980e42afb h1:Q5+ivar7JLDfIHEufkAXiZeSIGdSmeSITejeOZd4aXw=
+github.com/flashcatcloud/go-flashduty v0.24.1-0.20261209102246-6a9980e42afb/go.mod h1:YpHiTYXR5NXBI/rGRZfUy537XMkhdCkwA8NW1QoRHwk=
 github.com/inconshreveable/mousetrap v1.1.0 h1:wN+x4NVGpMsO7ErUn/mUI3vEoE6Jt13X2s0bqwp9tc8=
 github.com/inconshreveable/mousetrap v1.1.0/go.mod h1:vpF70FUmC8bwa3OWnCshd2FqLfsEA9PFc4w1p2J65bw=
 github.com/mattn/go-runewidth v0.0.31 h1:1oCV4ReTlosDBc6rYRw5cL8S/4y8iv5oRl4SJ5IBgwo=

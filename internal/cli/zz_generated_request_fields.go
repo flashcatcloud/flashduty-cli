@@ -2247,6 +2247,10 @@ var declaredRequestFieldsBySDKType = map[string][]fieldPath{
 		{propSeg("source_page_id")},
 		{propSeg("url_name")},
 	},
+	"ModelUpdateRequest": {
+		{propSeg("default_model")},
+		{propSeg("mate_model")},
+	},
 	"PermissionFactorListRequest": {
 		{propSeg("factor_types")},
 	},

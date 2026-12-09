@@ -24,6 +24,7 @@ Prereq: `SKILL.md` read. This is the **AI-SRE platform self-management** group: 
 | enable / disable / delete an A2A agent | `a2a-agent-enable` / `a2a-agent-disable` / `a2a-agent-delete` |
 | list / get / export / delete a session | `session-list` / `session-get` / `session-export` / `session-delete` |
 | which model tiers (lite / pro / max) are offered, and the account default | `model-get` |
+| change the account default / Mate tier (owner/admin; sends both, an omitted one resets to the default) | `model-update --default-model <tier> --mate-model <tier>` |
 | send a message on a given model tier (new session, or switch an existing one from the next turn) | `send --model <tier>` |
 | run an Automation rule immediately, outside its schedule | `automation-rule-run <rule-id>` |
 | manage Automation rules directly (create/update/delete/list/runs/…) | `automation-rule-*` / `automation-run-list` / `automation-template-list` — see **`reference/automation.md`** for the primary router |
@@ -452,6 +453,12 @@ Update MCP server
 ### model-get
 Get model tiers
 - response: single object (`data` unwrapped to the top level) — fields: can_edit (boolean); default_model (string); mate (boolean); mate_model (string); models (array<string>)
+
+### model-update
+Update model tiers
+- `--default-model` string — Tier new AI SRE sessions use: 'lite', 'pro' or 'max'. Omitted or empty resets it to the deployment default. · enum: lite | pro | max
+- `--mate-model` string — Tier Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omitted or empty resets it to the deployment default. · enum: lite | pro | max
+- response: same shape as `model-get` above
 
 ### send [message]
 Send a message to an AI SRE session

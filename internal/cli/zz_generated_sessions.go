@@ -48,6 +48,63 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	return cmd
 }
 
+func genSessionsModelWriteUpdateCmd() *cobra.Command {
+	var dataJSON string
+	var fDefaultModel string
+	var fMateModel string
+	cmd := &cobra.Command{
+		Use:   "model-update",
+		Short: "Update model tiers",
+		Long: `Update model tiers.
+
+Set the account's default and Mate tiers and return the updated tier settings.
+
+API: POST /safari/model/update (model-write-update)
+
+Request fields:
+  --default-model string — Tier new AI SRE sessions use: 'lite', 'pro' or 'max'. Omitted or empty resets it to the deployment default. [lite, pro, max]
+  --mate-model string — Tier Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omitted or empty resets it to the deployment default. [lite, pro, max]
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - can_edit (boolean) (required) — True when the caller is an account owner or admin.
+  - default_model (string) (required) — Tier new AI SRE sessions use ('lite', 'pro' or 'max'). [lite, pro, max]
+  - mate (boolean) (required) — Whether the account runs Mate.
+  - mate_model (string) (required) — Tier Mate (the IM chat assistant) uses ('lite', 'pro' or 'max'). [lite, pro, max]
+  - models (array<string>) (required) — Model tiers this deployment offers, a subset of 'lite', 'pro' and 'max'. Fewer than two means there is no choice. [lite, pro, max]
+`,
+		Example: `  flashduty safari model-update --data '{"default_model":"pro","mate_model":"lite"}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("default-model") {
+						body["default_model"] = fDefaultModel
+					}
+					if cmd.Flags().Changed("mate-model") {
+						body["mate_model"] = fMateModel
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				req := new(flashduty.ModelUpdateRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.Sessions.ModelWriteUpdate(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Sessions", "ModelWriteUpdate"))
+			})
+		},
+	}
+	cmd.Flags().StringVar(&fDefaultModel, "default-model", "", "Tier new AI SRE sessions use: 'lite', 'pro' or 'max'. Omitted or empty resets it to the deployment default. [lite, pro, max]")
+	cmd.Flags().StringVar(&fMateModel, "mate-model", "", "Tier Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omitted or empty resets it to the deployment default. [lite, pro, max]")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
 func genSessionsReadInfoCmd() *cobra.Command {
 	var dataJSON string
 	var fIncludeCreditsUsage bool
@@ -456,6 +513,7 @@ Request fields:
 func registerGeneratedSessions(root *cobra.Command) {
 	gSafari := genGroup(root, "safari", "AI SRE API")
 	genAddLeaf(gSafari, genSessionsModelReadGetCmd())
+	genAddLeaf(gSafari, genSessionsModelWriteUpdateCmd())
 	genAddLeaf(gSafari, genSessionsReadInfoCmd())
 	genAddLeaf(gSafari, genSessionsReadListCmd())
 	genAddLeaf(gSafari, genSessionsWriteDeleteCmd())
