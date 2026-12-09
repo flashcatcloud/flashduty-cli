@@ -62,8 +62,8 @@ Set the account's default and Mate models and return the updated model settings.
 API: POST /safari/model/update (model-write-update)
 
 Request fields:
-  --default-model string — Model new AI SRE sessions use: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '""' to restore the deployment default. [lite, pro, max]
-  --mate-model string — Model Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '""' to restore the deployment default. [lite, pro, max]
+  --default-model string — Model new AI SRE sessions use: 'lite', 'pro' or 'max'. Omit to keep the current value; pass an empty string to restore the deployment default. [lite, pro, max]
+  --mate-model string — Model Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omit to keep the current value; pass an empty string to restore the deployment default. [lite, pro, max]
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - can_edit (boolean) (required) — True when the caller is an account owner or admin.
@@ -99,8 +99,8 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 			})
 		},
 	}
-	cmd.Flags().StringVar(&fDefaultModel, "default-model", "", "Model new AI SRE sessions use: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '\"\"' to restore the deployment default. [lite, pro, max]")
-	cmd.Flags().StringVar(&fMateModel, "mate-model", "", "Model Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '\"\"' to restore the deployment default. [lite, pro, max]")
+	cmd.Flags().StringVar(&fDefaultModel, "default-model", "", "Model new AI SRE sessions use: 'lite', 'pro' or 'max'. Omit to keep the current value; pass an empty string to restore the deployment default. [lite, pro, max]")
+	cmd.Flags().StringVar(&fMateModel, "mate-model", "", "Model Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omit to keep the current value; pass an empty string to restore the deployment default. [lite, pro, max]")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
