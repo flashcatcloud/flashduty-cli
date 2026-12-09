@@ -23,6 +23,8 @@ Prereq: `SKILL.md` read. This is the **AI-SRE platform self-management** group: 
 | list / create / update an A2A agent | `a2a-agent-list` / `a2a-agent-create` / `a2a-agent-update` |
 | enable / disable / delete an A2A agent | `a2a-agent-enable` / `a2a-agent-disable` / `a2a-agent-delete` |
 | list / get / export / delete a session | `session-list` / `session-get` / `session-export` / `session-delete` |
+| which model tiers (lite / pro / max) are offered, and the account default | `model-get` |
+| send a message on a given model tier (new session, or switch an existing one from the next turn) | `send --model <tier>` |
 | run an Automation rule immediately, outside its schedule | `automation-rule-run <rule-id>` |
 | manage Automation rules directly (create/update/delete/list/runs/…) | `automation-rule-*` / `automation-run-list` / `automation-template-list` — see **`reference/automation.md`** for the primary router |
 
@@ -447,12 +449,17 @@ Update MCP server
 - body-only (`--data`): env (object); headers (object)
 - response: same shape as `mcp-server-create` above
 
+### model-get
+Get model tiers
+- response: single object (`data` unwrapped to the top level) — fields: can_edit (boolean); default_model (string); mate (boolean); mate_model (string); models (array<string>)
+
 ### send [message]
 Send a message to an AI SRE session
 - `--env-id` string
 - `--env-kind` string
 - `--file` stringArray
 - `--message-file` string
+- `--model` string
 - `--session-id` string
 - `--team-id` int64
 

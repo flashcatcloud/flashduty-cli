@@ -77,7 +77,7 @@ func TestSafariSendNewSessionAck(t *testing.T) {
 	saveAndResetGlobals(t)
 	s := newSendServer(t, "reply_only")
 
-	out, err := execCommand("safari", "send", "why is latency up?", "--team-id", "42", "--env-kind", "byoc", "--env-id", "env-9")
+	out, err := execCommand("safari", "send", "why is latency up?", "--team-id", "42", "--env-kind", "byoc", "--env-id", "env-9", "--model", "pro")
 	if err != nil {
 		t.Fatalf("send: %v", err)
 	}
@@ -94,7 +94,7 @@ func TestSafariSendNewSessionAck(t *testing.T) {
 	m := s.message
 	if m["query"] != "why is latency up?" || m["surface"] != "cli" || m["delivery_mode"] != "reply_only" ||
 		m["app_name"] != "ai-sre" || m["entry_kind"] != "api" || m["team_id"] != float64(42) ||
-		m["environment_kind"] != "byoc" || m["environment_id"] != "env-9" {
+		m["environment_kind"] != "byoc" || m["environment_id"] != "env-9" || m["model"] != "pro" {
 		t.Errorf("message body = %v", m)
 	}
 	if _, ok := m["session_id"]; ok {
@@ -111,6 +111,9 @@ func TestSafariSendExistingSessionOmitsNewSessionFields(t *testing.T) {
 	m := s.message
 	if m["session_id"] != "sess-7" {
 		t.Errorf("session_id = %v", m["session_id"])
+	}
+	if _, ok := m["model"]; ok {
+		t.Errorf("model must be omitted when --model is not given: %v", m)
 	}
 	if _, ok := m["app_name"]; ok {
 		t.Errorf("app_name must be omitted for an existing session: %v", m)
@@ -148,22 +151,22 @@ func TestSafariSendFilesCreateSessionThenUploadThenMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := execCommand("safari", "send", "--file", path, "--team-id", "5", "see attached")
+	out, err := execCommand("safari", "send", "--file", path, "--team-id", "5", "--model", "max", "see attached")
 	if err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	if strings.Join(s.paths, ",") != "/safari/session/create,/safari/attachment/upload,/safari/session/message" {
 		t.Errorf("call order = %v", s.paths)
 	}
-	if s.createCalled["app_name"] != "ai-sre" || s.createCalled["entry_kind"] != "api" || s.createCalled["team_id"] != float64(5) {
+	if s.createCalled["app_name"] != "ai-sre" || s.createCalled["entry_kind"] != "api" || s.createCalled["team_id"] != float64(5) || s.createCalled["model"] != "max" {
 		t.Errorf("create body = %v", s.createCalled)
 	}
 	if s.uploadSess != "sess-new" || s.uploadName != "trace.txt" || s.uploadBody != "stack trace" {
 		t.Errorf("upload = %q %q %q", s.uploadSess, s.uploadName, s.uploadBody)
 	}
 	m := s.message
-	if m["session_id"] != "sess-new" {
-		t.Errorf("message session_id = %v", m["session_id"])
+	if m["session_id"] != "sess-new" || m["model"] != "max" {
+		t.Errorf("message body = %v", m)
 	}
 	if _, ok := m["app_name"]; ok {
 		t.Errorf("app_name must be omitted once the session exists: %v", m)
