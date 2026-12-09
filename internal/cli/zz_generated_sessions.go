@@ -62,8 +62,8 @@ Set the account's default and Mate tiers and return the updated tier settings.
 API: POST /safari/model/update (model-write-update)
 
 Request fields:
-  --default-model string — Tier new AI SRE sessions use: 'lite', 'pro' or 'max'. Omitted or empty resets it to the deployment default. [lite, pro, max]
-  --mate-model string — Tier Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omitted or empty resets it to the deployment default. [lite, pro, max]
+  --default-model string — Tier new AI SRE sessions use: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '""' to restore the deployment default. [lite, pro, max]
+  --mate-model string — Tier Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '""' to restore the deployment default. [lite, pro, max]
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - can_edit (boolean) (required) — True when the caller is an account owner or admin.
@@ -72,7 +72,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - mate_model (string) (required) — Tier Mate (the IM chat assistant) uses ('lite', 'pro' or 'max'). [lite, pro, max]
   - models (array<string>) (required) — Model tiers this deployment offers, a subset of 'lite', 'pro' and 'max'. Fewer than two means there is no choice. [lite, pro, max]
 `,
-		Example: `  flashduty safari model-update --data '{"default_model":"pro","mate_model":"lite"}'`,
+		Example: `  flashduty safari model-update --data '{"default_model":"pro"}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -99,8 +99,8 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 			})
 		},
 	}
-	cmd.Flags().StringVar(&fDefaultModel, "default-model", "", "Tier new AI SRE sessions use: 'lite', 'pro' or 'max'. Omitted or empty resets it to the deployment default. [lite, pro, max]")
-	cmd.Flags().StringVar(&fMateModel, "mate-model", "", "Tier Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omitted or empty resets it to the deployment default. [lite, pro, max]")
+	cmd.Flags().StringVar(&fDefaultModel, "default-model", "", "Tier new AI SRE sessions use: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '\"\"' to restore the deployment default. [lite, pro, max]")
+	cmd.Flags().StringVar(&fMateModel, "mate-model", "", "Tier Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '\"\"' to restore the deployment default. [lite, pro, max]")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
