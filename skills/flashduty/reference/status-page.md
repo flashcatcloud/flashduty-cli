@@ -156,7 +156,7 @@ Create status page
 - `--type` string (required) — Visibility type: 'public' accessible to anyone, 'internal' restricted to logged-in members of this account. · enum: public | internal
 - `--url-name` string (required) — URL-safe slug; normalized to lowercase with non-alphanumeric characters replaced by hyphens, and must be unique among the account's pages of the same type. (≤255 chars)
 - body-only (`--data`): custom_links (array<object>); i18n (object); subscription (object)
-- response: single object (`data` unwrapped to the top level) — fields: page_id (integer); page_name (string); page_url_name (string)
+- response: single object (`data` unwrapped to the top level) — fields: page_id (integer); page_name (string); page_url_name (string); urls (object)
 
 ### delete <page-id>
 Delete status page
@@ -176,11 +176,11 @@ Get status page draft
 ### info <page-id>
 Get status page detail
 - `<page-id>` (positional, required) int64 — Status page ID.
-- response: single object (`data` unwrapped to the top level) — fields: ai_translate_enabled (boolean); components (array<object>); contact_info (string); custom_domain (string); custom_links (array<object>); dark_logo (string); date_view (string); display_uptime_mode (string); enabled_locales (array<string>); favicon (string); i18n (object); logo (string); logo_url (string); managed_domain_feature_enabled (boolean); name (string); page_footer (string); page_header (string); page_id (integer); sections (array<object>); subscription (object); template_preference (string); type (string); url_name (string)
+- response: single object (`data` unwrapped to the top level) — fields: ai_translate_enabled (boolean); components (array<object>); contact_info (string); custom_domain (string); custom_links (array<object>); dark_logo (string); date_view (string); display_uptime_mode (string); enabled_locales (array<string>); favicon (string); i18n (object); logo (string); logo_url (string); managed_domain_feature_enabled (boolean); name (string); page_footer (string); page_header (string); page_id (integer); sections (array<object>); subscription (object); template_preference (string); type (string); url_name (string); urls (object)
 
 ### list
 List status pages
-- response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: components (array<object>); contact_info (string); custom_domain (string); custom_links (array<object>); dark_logo (string); date_view (string); display_uptime_mode (string); enabled_locales (array<string>); favicon (string); i18n (object); logo (string); logo_url (string); name (string); page_footer (string); page_header (string); page_id (integer); sections (array<object>); subscription (object); template_preference (string); type (string); url_name (string)
+- response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: components (array<object>); contact_info (string); custom_domain (string); custom_links (array<object>); dark_logo (string); date_view (string); display_uptime_mode (string); enabled_locales (array<string>); favicon (string); i18n (object); logo (string); logo_url (string); name (string); page_footer (string); page_header (string); page_id (integer); sections (array<object>); subscription (object); template_preference (string); type (string); url_name (string); urls (object)
 
 ### migrate-email-subscribers
 Migrate email subscribers
