@@ -3,7 +3,6 @@ name: flashduty
 version: "3.1"
 description: "USE FIRST for Flashduty tasks — status pages, incidents, alerts, integrations, on-call, monitors, automations, RUM, sourcemaps, members. `flashduty` CLI = the whole API. ALWAYS load this skill + read the domain's reference card for exact verbs & flags BEFORE running flashduty. Don't guess or --help-dance."
 allowed-tools: bash, read
-hidden: true  # internal-only: withheld from skills.sh public discovery (Safari embeds this skill directly).
 ---
 
 # Flashduty CLI
