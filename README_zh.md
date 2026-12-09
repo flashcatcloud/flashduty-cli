@@ -150,6 +150,8 @@ flashduty config set base_url URL  # 修改 API 地址
 | `FLASHDUTY_NO_UPDATE_CHECK=1` | 关闭每天一次的后台更新检查 |
 | `FLASHDUTY_UPDATE_BASE_URL` | `flashduty update` 和更新检查使用的镜像地址 |
 
+CLI 由 AI 编码工具（如 Claude Code、Codex、Cursor、Gemini CLI、Qwen Code）调用时，API 请求的 User-Agent 会带上该工具的名字，例如 `flashduty-cli/1.6.2 Coding-Agent/claude-code`。只上报名字，不包含提示词、文件、路径或其他内容，用于区分 AI 工具发起的请求和人直接输入的命令，便于统计用量和排查问题。任何工具都可以通过设置 `AI_AGENT` 报上自己的名字；没有识别到工具时不附加任何内容。
+
 ## 全局 flag
 
 | Flag | 说明 |

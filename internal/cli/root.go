@@ -288,7 +288,7 @@ func defaultNewClient() (*flashduty.Client, error) {
 // clientOptions are the options every CLI client is built with.
 func clientOptions(baseURL string) []flashduty.Option {
 	opts := []flashduty.Option{
-		flashduty.WithUserAgent("flashduty-cli/" + versionStr),
+		flashduty.WithUserAgent(cliUserAgent()),
 		flashduty.WithLogger(&silentLogger{}),
 	}
 	if baseURL != "" && baseURL != config.DefaultBaseURL {
