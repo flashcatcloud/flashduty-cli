@@ -18,55 +18,72 @@ English | [中文](README_zh.md)
 - **Built for scripts and agents.** Output as `table`, `json`, or `toon` (compact, fewer tokens). Structured output carries every row and field the API returned. `--fields` projects rows to the fields you need.
 - **One binary.** macOS, Linux, and Windows on amd64 and arm64. `flashduty update` upgrades in place.
 
-## Installation
+## Setup
 
-### macOS / Linux
+| | |
+|---|---|
+| Install script | macOS, Linux: `https://static.flashcat.cloud/flashduty-cli/install.sh`. Windows (PowerShell): `https://static.flashcat.cloud/flashduty-cli/install.ps1` |
+| Install location | The directory of the `flashduty` already on `PATH`, else `/usr/local/bin`; when that needs a sudo password the script can't ask for, `~/.local/bin`. Windows: `~\.flashduty\bin`. See [Installer options](#installer-options) |
+| Manual download | [GitHub Releases](https://github.com/flashcatcloud/flashduty-cli/releases): extract the archive and put `flashduty` on `PATH` |
+| Sign in | `flashduty login --browser`: OAuth in a browser on the same machine (the sign-in returns to `127.0.0.1`); waits up to 5 minutes. `flashduty login --app-key`: type an APP key (console: My → APP Key) at a hidden prompt; use it on a server or over SSH. Plain `flashduty login` asks which, and needs a terminal |
+| Scripts and CI | Set `FLASHDUTY_APP_KEY` instead of logging in. Which credential wins: [Authentication and configuration](#authentication-and-configuration) |
+| Private deployment | `--base-url`, `FLASHDUTY_BASE_URL`, or `flashduty config set base_url <url>` (default `https://api.flashcat.cloud`); log in after setting it |
+
+### Install and sign in
 
 ```bash
-curl -sSL https://static.flashcat.cloud/flashduty-cli/install.sh | sh
+curl -sSL https://static.flashcat.cloud/flashduty-cli/install.sh | sh   # Windows: irm https://static.flashcat.cloud/flashduty-cli/install.ps1 | iex
+flashduty login
+flashduty whoami
 ```
 
-### Windows (PowerShell)
+To let an AI coding agent (Claude Code, Codex, Cursor, Gemini CLI, …) use the CLI, also install its `flashduty` skill for the agents detected on this machine (needs Node.js):
 
-```powershell
-irm https://static.flashcat.cloud/flashduty-cli/install.ps1 | iex
+```bash
+npx skills add flashcatcloud/flashduty-cli -y -g
 ```
 
-### Manual download
+### Ask your agent to set it up
 
-Download the archive for your platform from [GitHub Releases](https://github.com/flashcatcloud/flashduty-cli/releases), extract it, and put the binary on your `PATH`.
+Paste this into an agent that can run shell commands, such as Claude Code, Codex, or Cursor in agent mode:
 
-### Installer options
+```text
+Install the Flashduty CLI and its agent skill on this machine, then sign me in.
+1. Install the CLI. macOS/Linux: curl -sSL https://static.flashcat.cloud/flashduty-cli/install.sh | sh
+   Windows PowerShell: irm https://static.flashcat.cloud/flashduty-cli/install.ps1 | iex
+   If the installer says its directory is not on PATH, call flashduty by the full path it printed.
+2. Install the skill: npx skills add flashcatcloud/flashduty-cli -y -g
+3. Run flashduty login --browser. It opens my browser and waits up to 5 minutes while I sign in. Show me the URL it prints in case no browser opens. If your shell would time the command out sooner, run it in the background.
+4. Run flashduty whoami and tell me the account and member it shows.
+Never ask me to paste an APP key into this chat. If browser sign-in can't work here (no browser on this machine), ask me to run flashduty login --app-key in my own terminal and type the key there.
+```
+
+## Installer options
 
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `FLASHDUTY_VERSION` | Install a specific version (e.g. `v1.5.12`) | latest |
-| `FLASHDUTY_INSTALL_DIR` | Install directory | shell: the directory of the `flashduty` already on `PATH`, else `/usr/local/bin`; PowerShell: `~\.flashduty\bin` |
+| `FLASHDUTY_INSTALL_DIR` | Install directory | see [Setup](#setup) |
+| `INSTALLED_NAME` | Command name to install as, such as `fduty` | `flashduty` |
 | `MIRROR_URL` | Release asset mirror (must be `https://`) | `https://static.flashcat.cloud/flashduty-cli` |
 
 ## Quick start
 
 ```bash
-# 1. Sign in: choose a browser sign-in or an APP key
-flashduty login
-flashduty whoami
-
-# 2. Work with incidents
+# Work with incidents
 flashduty incident list --since 24h --severity Critical
 flashduty incident info <incident_id>
 flashduty incident ack <incident_id>
 flashduty incident merge <target_id> --source <id1>,<id2>   # sources are closed and kept
 flashduty incident close <incident_id>
 
-# 3. Who is on call, and what changed?
+# Who is on call, and what changed?
 flashduty oncall who
 flashduty change list --since 2h
 
-# 4. Explore any area
+# Explore any area
 flashduty status-page --help
 ```
-
-On a server or over SSH, choose the APP key; how to create one is described in the [API reference](https://docs.flashduty.com/en/openapi/introduction).
 
 ## Command groups
 
@@ -104,12 +121,7 @@ flashduty status-page change-create <page_id> --type incident \
 
 ## Authentication and configuration
 
-`flashduty login` asks how to sign in:
-
-1. **Browser sign-in** (default): your browser signs in with your Flashduty account (OAuth 2.1 authorization code with PKCE; the browser returns to a one-time listener on `127.0.0.1`, so the browser must run on the same machine). The CLI saves the tokens and refreshes the access token automatically; when the refresh token can no longer be used, commands ask you to run `flashduty login` again.
-2. **APP key**: type an APP key (console: My → APP Key). Use this on a server or over SSH.
-
-`flashduty login --browser` or `flashduty login --app-key` picks the method without asking. Without a terminal, `flashduty login` requires one of the two flags; automation can set `FLASHDUTY_APP_KEY` instead. Each login replaces the credential saved before; `flashduty logout` removes it.
+Each `flashduty login` replaces the credential saved before; `flashduty logout` removes it. A browser sign-in refreshes its access token automatically; when the refresh token can no longer be used, commands ask you to run `flashduty login` again.
 
 Credentials are resolved in this order:
 
