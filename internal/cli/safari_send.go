@@ -77,8 +77,8 @@ func readAllStdin(flag string) (string, error) {
 func newSafariSendCmd() *cobra.Command {
 	var (
 		sessionID, messageFile, envKind, envID, model, subagentModel string
-		files                                         []string
-		teamID                                        int64
+		files                                                        []string
+		teamID                                                       int64
 	)
 
 	cmd := &cobra.Command{
