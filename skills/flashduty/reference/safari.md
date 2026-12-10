@@ -456,8 +456,8 @@ Get models
 
 ### model-update
 Update models
-- `--default-model` string — Model new AI SRE sessions use: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '""' to restore the deployment default. · enum: lite | pro | max
-- `--mate-model` string — Model Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omit to keep the current value; pass '""' to restore the deployment default. · enum: lite | pro | max
+- `--default-model` string — Model new AI SRE sessions use: 'lite', 'pro' or 'max'. Omit to keep the current value; pass an empty string to restore the deployment default. · enum: lite | pro | max
+- `--mate-model` string — Model Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omit to keep the current value; pass an empty string to restore the deployment default. · enum: lite | pro | max
 - response: same shape as `model-get` above
 
 ### send [message]
@@ -468,6 +468,7 @@ Send a message to an AI SRE session
 - `--message-file` string
 - `--model` string
 - `--session-id` string
+- `--subagent-model` string
 - `--team-id` int64
 
 ### session-delete <session-id>
