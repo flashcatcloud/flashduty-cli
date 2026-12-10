@@ -21,6 +21,8 @@ Prereq: `SKILL.md` read. Read verbs are free. **Mutating verbs notify responders
 | paginated event history | `feed <id>` |
 | past similar incidents | `similar <id>` |
 | historical incidents related to this one | `past-list <incident-id>` |
+| recall recurring theme & full past diagnosis conclusions (Pro + feature flag) | `recall <incident_id> [--limit 5]` |
+| recurring incident themes in a channel (Pro + feature flag) | `theme list --channel-id <id>` / `theme info --channel-id <id> --theme-id <id>` |
 | create a manual incident | `create` |
 | edit title/description/severity | `update <id>` |
 | edit title/description/severity/impact/root-cause/resolution | `reset <incident-id>` |
@@ -294,6 +296,11 @@ List past incidents
 Reassign an incident to new responders
 - `--person` string
 
+### recall <incident_id>
+Recall recurring theme and past investigation conclusions for an incident
+- `--limit` int
+- response: single object (`data` unwrapped to the top level) — fields: matched (boolean); track (string); match_score (number); theme (object); precedents (array<object>)
+
 ### remove <id> [<id2> ...]
 Permanently remove incidents
 - `--force` bool
@@ -361,6 +368,24 @@ Get incident summary
 - `--incident-id` string — Incident ID (MongoDB ObjectID).
 - `--num` string — Short incident ID (the 6-character uppercased id shown in the UI). Not unique — resolves to the most recent match. Supply either incident_id or num.
 - response: single object (`data` unwrapped to the top level) — fields: alert_cnt (integer); assignees (array<object>); channel_id (integer); channel_name (string); incident_id (string); incident_severity (string); num (string); progress (string); start_time (string); title (string)
+
+### info
+View a recurring incident theme and its member incidents
+- `--channel-id` int64
+- `--member-limit` int
+- `--theme-id` string
+- response: single object (`data` unwrapped to the top level) — fields: theme (object); members (array<object>)
+
+### list
+List recurring incident themes for a channel
+- `--asc` bool
+- `--channel-id` int64
+- `--governance-flag` string
+- `--limit` int
+- `--orderby` string
+- `--page` int
+- `--status` string
+- response: `{items: [...], total, last_run}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: theme_id (string); account_id (integer); channel_id (integer); status (string); title (string); title_source (string); experience_summary (object); dominant_rule (string); incident_count (integer); substantive_count (integer); diagnosed_count (integer); first_seen_at (integer); last_seen_at (integer); time_span_sec (integer); short_unacked_10m_share (number); governance_flags (array<string>); top_breakdowns (array<object>); scope_badges (array<object>); adaptive_threshold (number); tau_multi (number)
 
 ### timeline <id>
 View incident timeline
