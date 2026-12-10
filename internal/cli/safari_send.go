@@ -76,7 +76,7 @@ func readAllStdin(flag string) (string, error) {
 
 func newSafariSendCmd() *cobra.Command {
 	var (
-		sessionID, messageFile, envKind, envID, model string
+		sessionID, messageFile, envKind, envID, model, subagentModel string
 		files                                         []string
 		teamID                                        int64
 	)
@@ -96,6 +96,9 @@ uploaded as an attachment to the session and attached to the message.
 --model picks the session's model (lite, pro or max); on an existing
 session it switches the model from the next turn on. Without it a new session
 uses the account default and an existing one keeps its model.
+--subagent-model names the provider key every subagent of a new session runs
+on, at any depth; on an existing session it must repeat the key set at
+creation. Accounts not enabled for it are rejected.
 'safari model-get' lists the models the deployment offers.
 
 The message is sent on the CLI channel (reply-only delivery): the agent answers
@@ -142,6 +145,7 @@ API: POST /safari/session/message, POST /safari/session/get, POST /safari/attach
 					EnvironmentKind: envKind,
 					EnvironmentID:   envID,
 					Model:           model,
+					SubagentModel:   subagentModel,
 				}
 
 				for _, path := range files {
@@ -163,7 +167,7 @@ API: POST /safari/session/message, POST /safari/session/get, POST /safari/attach
 					// conversation is created before its files go up.
 					if req.SessionID == "" {
 						created, _, err := ctx.Client.Sessions.WriteCreate(cctx, &flashduty.SessionCreateRequest{
-							AppName: safariAppName, EntryKind: safariEntryKind, TeamID: teamID, Model: model,
+							AppName: safariAppName, EntryKind: safariEntryKind, TeamID: teamID, Model: model, SubagentModel: subagentModel,
 						})
 						if err != nil {
 							return err
@@ -220,6 +224,7 @@ API: POST /safari/session/message, POST /safari/session/get, POST /safari/attach
 	registerEnumFlag(cmd, "env-kind", "cloud", "byoc")
 	cmd.Flags().StringVar(&envID, "env-id", "", "Specific environment of --env-kind")
 	cmd.Flags().StringVar(&model, "model", "", "Model for the session: lite, pro or max (the account default when omitted)")
+	cmd.Flags().StringVar(&subagentModel, "subagent-model", "", "Provider key every subagent of a new session runs on (accounts enabled for it only)")
 	return cmd
 }
 

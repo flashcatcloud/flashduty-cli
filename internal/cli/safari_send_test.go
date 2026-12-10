@@ -263,3 +263,37 @@ func TestSafariSendValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestSafariSendSubagentModel(t *testing.T) {
+	saveAndResetGlobals(t)
+	s := newSendServer(t, "reply_only")
+	if _, err := execCommand("safari", "send", "--model", "pro", "--subagent-model", "key-b", "compare"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if s.message["subagent_model"] != "key-b" || s.message["model"] != "pro" {
+		t.Errorf("message body = %v", s.message)
+	}
+
+	saveAndResetGlobals(t)
+	s = newSendServer(t, "reply_only")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.txt")
+	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execCommand("safari", "send", "--file", path, "--subagent-model", "key-b", "see attached"); err != nil {
+		t.Fatalf("send with file: %v", err)
+	}
+	if s.createCalled["subagent_model"] != "key-b" {
+		t.Errorf("create body = %v", s.createCalled)
+	}
+
+	saveAndResetGlobals(t)
+	s = newSendServer(t, "reply_only")
+	if _, err := execCommand("safari", "send", "plain"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if _, ok := s.message["subagent_model"]; ok {
+		t.Errorf("subagent_model must be omitted when the flag is not given: %v", s.message)
+	}
+}
