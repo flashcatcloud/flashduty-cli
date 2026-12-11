@@ -621,3 +621,68 @@ func TestAutomationWarRoomFiltersRejectsInvalidJSON(t *testing.T) {
 		t.Fatalf("[automation-war-room-filters-invalid] err = %v", err)
 	}
 }
+
+func TestAutomationCreateModel(t *testing.T) {
+	saveAndResetGlobals(t)
+	stub := newGFStub(t)
+
+	_, err := execCommand(
+		"automation", "create",
+		"--name", "Daily SRE brief",
+		"--prompt", "Summarize yesterday's incidents",
+		"--model", "pro",
+		"--json",
+	)
+	if err != nil {
+		t.Fatalf("[automation-create-model] unexpected error: %v", err)
+	}
+	assertBody(t, stub.lastBody, "model", "pro")
+}
+
+func TestAutomationCreateOmitsModel(t *testing.T) {
+	saveAndResetGlobals(t)
+	stub := newGFStub(t)
+
+	_, err := execCommand(
+		"automation", "create",
+		"--name", "Daily SRE brief",
+		"--prompt", "Summarize yesterday's incidents",
+		"--json",
+	)
+	if err != nil {
+		t.Fatalf("[automation-create-omit-model] unexpected error: %v", err)
+	}
+	if _, ok := stub.lastBody["model"]; ok {
+		t.Fatalf("[automation-create-omit-model] model must be omitted, body=%#v", stub.lastBody)
+	}
+}
+
+func TestAutomationUpdateModel(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+		sent bool
+	}{
+		{"set", []string{"--model", "max"}, "max", true},
+		{"restore-default", []string{"--model", ""}, "", true},
+		{"keep", []string{"--name", "Daily brief v2"}, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			saveAndResetGlobals(t)
+			stub := newGFStub(t)
+
+			args := append([]string{"automation", "update", "auto_123"}, tc.args...)
+			if _, err := execCommand(append(args, "--json")...); err != nil {
+				t.Fatalf("[automation-update-model] unexpected error: %v", err)
+			}
+			if !tc.sent {
+				if _, ok := stub.lastBody["model"]; ok {
+					t.Fatalf("[automation-update-model] model must stay omitted, body=%#v", stub.lastBody)
+				}
+				return
+			}
+			assertBody(t, stub.lastBody, "model", tc.want)
+		})
+	}
+}

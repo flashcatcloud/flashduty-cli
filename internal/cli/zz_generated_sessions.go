@@ -8,6 +8,111 @@ import (
 	flashduty "github.com/flashcatcloud/go-flashduty"
 )
 
+func genSessionsModelReadGetCmd() *cobra.Command {
+	var dataJSON string
+	cmd := &cobra.Command{
+		Use:   "model-get",
+		Short: "Get models",
+		Long: `Get models.
+
+Return the models this deployment offers, the caller's own model and the account's Mate models.
+
+API: POST /safari/model/get (model-read-get)
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - can_edit (boolean) (required) — True when the caller is an account owner or admin, who alone can change 'mate_model' and 'mate_task_model'.
+  - mate (boolean) (required) — Whether the account runs Mate.
+  - mate_model (string) (required) — Model Mate (the IM chat assistant) replies on ('lite', 'pro' or 'max'): the account's Mate setting while it is offered, else the deployment default. [lite, pro, max]
+  - mate_task_model (string) (required) — Model of the tasks Mate dispatches without naming one ('lite', 'pro' or 'max'): the account's setting while it is offered, else the deployment default. [lite, pro, max]
+  - models (array<string>) (required) — Models this deployment offers, a subset of 'lite', 'pro' and 'max'. Fewer than two means there is no choice. [lite, pro, max]
+  - my_model (string) (required) — Model the caller's new AI SRE sessions start on when they are created without 'model' ('lite', 'pro' or 'max'): the caller's last choice while it is offered, else the deployment default. [lite, pro, max]
+`,
+		Example: `  flashduty safari model-get --data '{}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				_ = body
+				out, _, err := ctx.Client.Sessions.ModelReadGet(cmdContext(ctx.Cmd))
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Sessions", "ModelReadGet"))
+			})
+		},
+	}
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
+func genSessionsModelWriteUpdateCmd() *cobra.Command {
+	var dataJSON string
+	var fMateModel string
+	var fMateTaskModel string
+	var fMyModel string
+	cmd := &cobra.Command{
+		Use:   "model-update",
+		Short: "Update models",
+		Long: `Update models.
+
+Change the caller's own model or the account's Mate models and return the updated model settings.
+
+API: POST /safari/model/update (model-write-update)
+
+Request fields:
+  --mate-model string — Model Mate (the IM chat assistant) replies on: 'lite', 'pro' or 'max'. Account owner or admin only. Omit to keep the current value; pass '""' to restore the deployment default. [lite, pro, max]
+  --mate-task-model string — Model of the tasks Mate dispatches without naming one: 'lite', 'pro' or 'max'. Account owner or admin only. Omit to keep the current value; pass '""' to restore the deployment default. [lite, pro, max]
+  --my-model string — The caller's own model, used by AI SRE sessions the caller creates without 'model': 'lite', 'pro' or 'max'. Any member can set it. Omit to keep the current value. [lite, pro, max]
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - can_edit (boolean) (required) — True when the caller is an account owner or admin, who alone can change 'mate_model' and 'mate_task_model'.
+  - mate (boolean) (required) — Whether the account runs Mate.
+  - mate_model (string) (required) — Model Mate (the IM chat assistant) replies on ('lite', 'pro' or 'max'): the account's Mate setting while it is offered, else the deployment default. [lite, pro, max]
+  - mate_task_model (string) (required) — Model of the tasks Mate dispatches without naming one ('lite', 'pro' or 'max'): the account's setting while it is offered, else the deployment default. [lite, pro, max]
+  - models (array<string>) (required) — Models this deployment offers, a subset of 'lite', 'pro' and 'max'. Fewer than two means there is no choice. [lite, pro, max]
+  - my_model (string) (required) — Model the caller's new AI SRE sessions start on when they are created without 'model' ('lite', 'pro' or 'max'): the caller's last choice while it is offered, else the deployment default. [lite, pro, max]
+`,
+		Example: `  flashduty safari model-update --data '{"my_model":"pro"}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("mate-model") {
+						body["mate_model"] = fMateModel
+					}
+					if cmd.Flags().Changed("mate-task-model") {
+						body["mate_task_model"] = fMateTaskModel
+					}
+					if cmd.Flags().Changed("my-model") {
+						body["my_model"] = fMyModel
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				req := new(flashduty.ModelUpdateRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.Sessions.ModelWriteUpdate(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Sessions", "ModelWriteUpdate"))
+			})
+		},
+	}
+	cmd.Flags().StringVar(&fMateModel, "mate-model", "", "Model Mate (the IM chat assistant) replies on: 'lite', 'pro' or 'max'. Account owner or admin only. Omit to keep the current value; pass '\"\"' to restore the deployment default. [lite, pro, max]")
+	cmd.Flags().StringVar(&fMateTaskModel, "mate-task-model", "", "Model of the tasks Mate dispatches without naming one: 'lite', 'pro' or 'max'. Account owner or admin only. Omit to keep the current value; pass '\"\"' to restore the deployment default. [lite, pro, max]")
+	cmd.Flags().StringVar(&fMyModel, "my-model", "", "The caller's own model, used by AI SRE sessions the caller creates without 'model': 'lite', 'pro' or 'max'. Any member can set it. Omit to keep the current value. [lite, pro, max]")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
 func genSessionsReadInfoCmd() *cobra.Command {
 	var dataJSON string
 	var fIncludeCreditsUsage bool
@@ -103,6 +208,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - is_mine (boolean) (required) — True when the caller created this session.
     - is_running (boolean) (required) — True when an agent turn is currently in flight for this session.
     - last_event_at (string) — Unix timestamp in milliseconds of the latest assistant-side event; user messages alone do not advance it. Omitted when 0. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - model (string) — Model the session uses: 'lite', 'pro' or 'max'. Bound when the session's first turn starts; omitted before that. [lite, pro, max]
     - parent_session_id (string) — Parent session id for subagent (child) sessions; empty otherwise.
     - person_id (string) (required) — Creator person id.
     - pinned_at (string) (required) — When the caller pinned this session, as a Unix timestamp in milliseconds; 0 when not pinned. Pins are per user. Filled by 'POST /safari/session/list' only; always 0 in 'POST /safari/session/get'. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
@@ -261,6 +367,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - is_mine (boolean) (required) — True when the caller created this session.
     - is_running (boolean) (required) — True when an agent turn is currently in flight for this session.
     - last_event_at (string) — Unix timestamp in milliseconds of the latest assistant-side event; user messages alone do not advance it. Omitted when 0. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - model (string) — Model the session uses: 'lite', 'pro' or 'max'. Bound when the session's first turn starts; omitted before that. [lite, pro, max]
     - parent_session_id (string) — Parent session id for subagent (child) sessions; empty otherwise.
     - person_id (string) (required) — Creator person id.
     - pinned_at (string) (required) — When the caller pinned this session, as a Unix timestamp in milliseconds; 0 when not pinned. Pins are per user. Filled by 'POST /safari/session/list' only; always 0 in 'POST /safari/session/get'. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
@@ -413,6 +520,8 @@ Request fields:
 
 func registerGeneratedSessions(root *cobra.Command) {
 	gSafari := genGroup(root, "safari", "AI SRE API")
+	genAddLeaf(gSafari, genSessionsModelReadGetCmd())
+	genAddLeaf(gSafari, genSessionsModelWriteUpdateCmd())
 	genAddLeaf(gSafari, genSessionsReadInfoCmd())
 	genAddLeaf(gSafari, genSessionsReadListCmd())
 	genAddLeaf(gSafari, genSessionsWriteDeleteCmd())

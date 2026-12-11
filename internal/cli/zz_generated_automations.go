@@ -176,6 +176,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - run_id (string) (required) — Run ID, as in List Automation runs.
     - started_at (string) (required) — Start time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - status (string) (required) — Run status, same meanings as 'status' in List Automation runs: 'queued', 'running', 'retrying' (in progress); 'succeeded', 'partial', 'failed', 'skipped' (did not execute or merged into another run), 'abandoned' (never completed), 'blocked' (ended waiting on a connector authorization). [queued, running, retrying, succeeded, partial, failed, skipped, abandoned, blocked]
+  - model (string) — Model every run uses: 'lite', 'pro' or 'max'; '""' means the deployment default. [lite, pro, max]
   - name (string) (required) — Display name of the rule.
   - oncall_incident_channel_ids (array<integer>) — Channel IDs the On-call incident trigger watches. Omitted when the rule has no such trigger.
   - oncall_incident_filters (array<array<object>>) — Incident conditions of the On-call incident trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no such trigger.
@@ -335,6 +336,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - run_id (string) (required) — Run ID, as in List Automation runs.
       - started_at (string) (required) — Start time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - status (string) (required) — Run status, same meanings as 'status' in List Automation runs: 'queued', 'running', 'retrying' (in progress); 'succeeded', 'partial', 'failed', 'skipped' (did not execute or merged into another run), 'abandoned' (never completed), 'blocked' (ended waiting on a connector authorization). [queued, running, retrying, succeeded, partial, failed, skipped, abandoned, blocked]
+    - model (string) — Model every run uses: 'lite', 'pro' or 'max'; '""' means the deployment default. [lite, pro, max]
     - name (string) (required) — Display name of the rule.
     - oncall_incident_channel_ids (array<integer>) — Channel IDs the On-call incident trigger watches. Omitted when the rule has no such trigger.
     - oncall_incident_filters (array<array<object>>) — Incident conditions of the On-call incident trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no such trigger.
@@ -431,6 +433,7 @@ func genAutomationsRuleWriteCreateCmd() *cobra.Command {
 	var fEnvironmentID string
 	var fEnvironmentKind string
 	var fHTTPPostTriggerEnabled bool
+	var fModel string
 	var fName string
 	var fOncallIncidentChannelIDs []int
 	var fOncallIncidentMergeSimilar bool
@@ -460,6 +463,7 @@ Request fields:
   --environment-id string — BYOC runner ID. Required when 'environment_kind=byoc' and rejected for other kinds. A personal rule can use account-scope runners or its owner's own personal runners; a team rule can use account-scope runners or runners of its own team, never a personal runner.
   --environment-kind string — Runtime environment kind. Omit or send an empty value for automatic selection. One of: 'cloud' (platform-hosted cloud sandbox), 'byoc' (a self-hosted BYOC runner in the account, used with 'environment_id'); automatic selection prefers an online BYOC runner and falls back to the cloud sandbox. [cloud, byoc]
   --http-post-trigger-enabled bool — Whether to create an enabled HTTP POST trigger. When 'true', the response carries 'http_post_trigger_url' and the one-time 'http_post_token'.
+  --model string — Model every run of the rule uses: 'lite', 'pro' or 'max', one of the 'models' returned by 'POST /safari/model/get'. Omit to use the deployment default; a rule created by AI SRE inside a session takes that session's model. [lite, pro, max]
   --name string (required) — Display name of the rule, 1–255 characters; leading and trailing spaces are trimmed. (1-255 chars)
   --oncall-incident-channel-ids []int — Channel IDs to watch; incidents in these channels can start a run. Each ID must be positive.
   --oncall-incident-merge-similar bool — Whether to merge similar incidents into one analysis. When 'true' (default), an incident that closely resembles one already being analyzed by this rule (a run in progress or finished within the last 10 minutes) joins that run's session instead of starting a new one; its own run is recorded as 'skipped' with 'joined_session_id' set. When 'false', every matching incident starts its own run.
@@ -578,6 +582,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - run_id (string) (required) — Run ID, as in List Automation runs.
     - started_at (string) (required) — Start time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - status (string) (required) — Run status, same meanings as 'status' in List Automation runs: 'queued', 'running', 'retrying' (in progress); 'succeeded', 'partial', 'failed', 'skipped' (did not execute or merged into another run), 'abandoned' (never completed), 'blocked' (ended waiting on a connector authorization). [queued, running, retrying, succeeded, partial, failed, skipped, abandoned, blocked]
+  - model (string) — Model every run uses: 'lite', 'pro' or 'max'; '""' means the deployment default. [lite, pro, max]
   - name (string) (required) — Display name of the rule.
   - oncall_incident_channel_ids (array<integer>) — Channel IDs the On-call incident trigger watches. Omitted when the rule has no such trigger.
   - oncall_incident_filters (array<array<object>>) — Incident conditions of the On-call incident trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no such trigger.
@@ -609,7 +614,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - war_room_trigger_enabled (boolean) (required) — Whether the war room trigger is enabled.
   - war_room_trigger_id (string) — War room trigger ID. Omitted when the rule has no war room trigger.
 `,
-		Example: `  flashduty safari automation-rule-create --data '{"cron_expr":"0 9 * * 1","enabled":true,"gitee_triggers":[{"events":["pull_request"],"filters":{"pull_request":[{"field":"author","operator":"eq","value":"acme-ci-bot"}]},"pull_request_actions":["open","merge"],"repository_url":"https://gitee.com/acme-platform/checkout-api"}],"github_triggers":[{"actions":{"pull_request":["opened","merged"]},"connection_id":"app_inst_8842193","events":["pull_request"],"repository_id":641223907,"repository_path":"acme/api-server","repository_url":"https://github.com/acme/api-server"}],"http_post_trigger_enabled":true,"name":"Weekly on-call review","oncall_incident_channel_ids":[456],"oncall_incident_filters":[[{"key":"severity","oper":"IN","vals":["Critical","Warning"]}]],"oncall_incident_trigger_enabled":true,"prompt":"Summarize last week'\''s alert noise and escalation load.","schedule_trigger_enabled":true,"team_id":123,"timezone":"Asia/Shanghai"}'`,
+		Example: `  flashduty safari automation-rule-create --data '{"cron_expr":"0 9 * * 1","enabled":true,"gitee_triggers":[{"events":["pull_request"],"filters":{"pull_request":[{"field":"author","operator":"eq","value":"acme-ci-bot"}]},"pull_request_actions":["open","merge"],"repository_url":"https://gitee.com/acme-platform/checkout-api"}],"github_triggers":[{"actions":{"pull_request":["opened","merged"]},"connection_id":"app_inst_8842193","events":["pull_request"],"repository_id":641223907,"repository_path":"acme/api-server","repository_url":"https://github.com/acme/api-server"}],"http_post_trigger_enabled":true,"model":"pro","name":"Weekly on-call review","oncall_incident_channel_ids":[456],"oncall_incident_filters":[[{"key":"severity","oper":"IN","vals":["Critical","Warning"]}]],"oncall_incident_trigger_enabled":true,"prompt":"Summarize last week'\''s alert noise and escalation load.","schedule_trigger_enabled":true,"team_id":123,"timezone":"Asia/Shanghai"}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -627,6 +632,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					}
 					if cmd.Flags().Changed("http-post-trigger-enabled") {
 						body["http_post_trigger_enabled"] = fHTTPPostTriggerEnabled
+					}
+					if cmd.Flags().Changed("model") {
+						body["model"] = fModel
 					}
 					if cmd.Flags().Changed("name") {
 						body["name"] = fName
@@ -692,6 +700,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fEnvironmentID, "environment-id", "", "BYOC runner ID. Required when 'environment_kind=byoc' and rejected for other kinds. A personal rule can use account-scope runners or its owner's own personal runners; a team rule can use account-scope runners or runners of its own team, never a personal runner.")
 	cmd.Flags().StringVar(&fEnvironmentKind, "environment-kind", "", "Runtime environment kind. Omit or send an empty value for automatic selection. One of: 'cloud' (platform-hosted cloud sandbox), 'byoc' (a self-hosted BYOC runner in the account, used with 'environment_id'); automatic selection prefers an online BYOC runner and falls back to the cloud sandbox. [cloud, byoc]")
 	cmd.Flags().BoolVar(&fHTTPPostTriggerEnabled, "http-post-trigger-enabled", false, "Whether to create an enabled HTTP POST trigger. When 'true', the response carries 'http_post_trigger_url' and the one-time 'http_post_token'.")
+	cmd.Flags().StringVar(&fModel, "model", "", "Model every run of the rule uses: 'lite', 'pro' or 'max', one of the 'models' returned by 'POST /safari/model/get'. Omit to use the deployment default; a rule created by AI SRE inside a session takes that session's model. [lite, pro, max]")
 	cmd.Flags().StringVar(&fName, "name", "", "Display name of the rule, 1–255 characters; leading and trailing spaces are trimmed. (required) (1-255 chars)")
 	cmd.Flags().IntSliceVar(&fOncallIncidentChannelIDs, "oncall-incident-channel-ids", nil, "Channel IDs to watch; incidents in these channels can start a run. Each ID must be positive.")
 	cmd.Flags().BoolVar(&fOncallIncidentMergeSimilar, "oncall-incident-merge-similar", false, "Whether to merge similar incidents into one analysis. When 'true' (default), an incident that closely resembles one already being analyzed by this rule (a run in progress or finished within the last 10 minutes) joins that run's session instead of starting a new one; its own run is recorded as 'skipped' with 'joined_session_id' set. When 'false', every matching incident starts its own run.")
@@ -830,6 +839,7 @@ func genAutomationsRuleWriteUpdateCmd() *cobra.Command {
 	var fTimezone string
 	var fScheduleTriggerEnabled bool
 	var fPrompt string
+	var fModel string
 	var fEnvironmentKind string
 	var fEnvironmentID string
 	var fHTTPPostTriggerEnabled bool
@@ -855,6 +865,7 @@ Request fields:
   --timezone string — New IANA time zone for 'cron_expr'. An empty string stores 'UTC'. Omit or send 'null' to keep the current time zone.
   --schedule-trigger-enabled bool — Whether the schedule trigger is enabled. Omit to keep the current value.
   --prompt string — New task instruction for the agent. Omit to keep the current one.
+  --model string — New model for every run: 'lite', 'pro' or 'max', one of the 'models' returned by 'POST /safari/model/get'; '""' restores the deployment default. Omit to keep the current model. [lite, pro, max]
   --environment-kind string — New runtime environment: '""' automatic selection (prefers an online BYOC runner, falls back to the cloud sandbox), 'cloud' platform-hosted cloud sandbox, 'byoc' the runner in 'environment_id'. Sending this without 'environment_id' clears the stored 'environment_id'. [cloud, byoc]
   --environment-id string — BYOC runner ID; required when the resulting 'environment_kind' is 'byoc', rejected otherwise.
   --http-post-trigger-enabled bool — Enable or disable the HTTP POST trigger. 'true' on a rule without one creates it and returns its token in this response.
@@ -937,6 +948,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - run_id (string) (required) — Run ID, as in List Automation runs.
     - started_at (string) (required) — Start time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - status (string) (required) — Run status, same meanings as 'status' in List Automation runs: 'queued', 'running', 'retrying' (in progress); 'succeeded', 'partial', 'failed', 'skipped' (did not execute or merged into another run), 'abandoned' (never completed), 'blocked' (ended waiting on a connector authorization). [queued, running, retrying, succeeded, partial, failed, skipped, abandoned, blocked]
+  - model (string) — Model every run uses: 'lite', 'pro' or 'max'; '""' means the deployment default. [lite, pro, max]
   - name (string) (required) — Display name of the rule.
   - oncall_incident_channel_ids (array<integer>) — Channel IDs the On-call incident trigger watches. Omitted when the rule has no such trigger.
   - oncall_incident_filters (array<array<object>>) — Incident conditions of the On-call incident trigger: a run starts when any group matches, and every condition in a group must match. Omitted when the trigger matches every incident in its channels, or the rule has no such trigger.
@@ -997,6 +1009,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("prompt") {
 						body["prompt"] = fPrompt
 					}
+					if cmd.Flags().Changed("model") {
+						body["model"] = fModel
+					}
 					if cmd.Flags().Changed("environment-kind") {
 						body["environment_kind"] = fEnvironmentKind
 					}
@@ -1045,6 +1060,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "New IANA time zone for 'cron_expr'. An empty string stores 'UTC'. Omit or send 'null' to keep the current time zone.")
 	cmd.Flags().BoolVar(&fScheduleTriggerEnabled, "schedule-trigger-enabled", false, "Whether the schedule trigger is enabled. Omit to keep the current value.")
 	cmd.Flags().StringVar(&fPrompt, "prompt", "", "New task instruction for the agent. Omit to keep the current one.")
+	cmd.Flags().StringVar(&fModel, "model", "", "New model for every run: 'lite', 'pro' or 'max', one of the 'models' returned by 'POST /safari/model/get'; '\"\"' restores the deployment default. Omit to keep the current model. [lite, pro, max]")
 	cmd.Flags().StringVar(&fEnvironmentKind, "environment-kind", "", "New runtime environment: '\"\"' automatic selection (prefers an online BYOC runner, falls back to the cloud sandbox), 'cloud' platform-hosted cloud sandbox, 'byoc' the runner in 'environment_id'. Sending this without 'environment_id' clears the stored 'environment_id'. [cloud, byoc]")
 	cmd.Flags().StringVar(&fEnvironmentID, "environment-id", "", "BYOC runner ID; required when the resulting 'environment_kind' is 'byoc', rejected otherwise.")
 	cmd.Flags().BoolVar(&fHTTPPostTriggerEnabled, "http-post-trigger-enabled", false, "Enable or disable the HTTP POST trigger. 'true' on a rule without one creates it and returns its token in this response.")

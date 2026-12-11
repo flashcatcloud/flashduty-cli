@@ -553,7 +553,7 @@ Export issues as CSV
 - `--application-ids` stringSlice — Filter by application IDs. Get IDs via 'POST /rum/application/list'.
 - `--asc` bool — Sort ascending when 'true'; descending by default.
 - `--by-intersection` bool — When 'true', match by time-range overlap: export issues still active within the window ('last_seen_timestamp' >= 'start_time') even if created before it. Default 'false' exports only issues created inside the window.
-- `--console-origin` string — Console origin used to build the 'issue_url' column, e.g. 'https://console.flashcat.cloud'; a trailing '/' is trimmed. The service cannot infer it. When omitted, 'issue_url' holds only the path '/rum/error-tracking/issue/<issue_id>'.
+- `--console-origin` string — Console origin used to build the 'issue_url' column, e.g. 'https://console.flashduty.com'; a trailing '/' is trimmed. The service cannot infer it. When omitted, 'issue_url' holds only the path '/rum/error-tracking/issue/<issue_id>'.
 - `--dql` string — DQL query for advanced filtering. Field names must be fields of the 'issue' scope (see 'POST /rum/field/list' with 'scopes: ["issue"]'); a bare full-text term searches the error message. Cannot be used with 'sql'. A value list in a filter ('field:(a OR b ...)') may hold at most 100 values.
 - `--end-time` int64 (required) — End of the time range, Unix epoch milliseconds. Must be greater than 'start_time'; maximum range: 183 days.
 - `--error-required` bool — If 'true', only export issues with at least one associated error event.
