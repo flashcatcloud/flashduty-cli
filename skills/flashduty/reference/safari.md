@@ -472,7 +472,6 @@ Send a message to an AI SRE session
 - `--message-file` string
 - `--model` string
 - `--session-id` string
-- `--subagent-model` string
 - `--team-id` int64
 
 ### session-delete <session-id>
