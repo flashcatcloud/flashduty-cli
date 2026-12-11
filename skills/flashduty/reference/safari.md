@@ -23,8 +23,9 @@ Prereq: `SKILL.md` read. This is the **AI-SRE platform self-management** group: 
 | list / create / update an A2A agent | `a2a-agent-list` / `a2a-agent-create` / `a2a-agent-update` |
 | enable / disable / delete an A2A agent | `a2a-agent-enable` / `a2a-agent-disable` / `a2a-agent-delete` |
 | list / get / export / delete a session | `session-list` / `session-get` / `session-export` / `session-delete` |
-| which models (lite / pro / max) are offered, and the account default | `model-get` |
-| change the account default / Mate model (owner/admin; an omitted flag keeps its model, `""` restores the default) | `model-update --default-model <model>` / `--mate-model <model>` |
+| which models (lite / pro / max) are offered, your own model, and Mate's models | `model-get` |
+| change your own model (new sessions without `--model` start on it; any member) | `model-update --my-model <model>` |
+| change Mate's reply / dispatched-task model (owner/admin; an omitted flag keeps its model, `""` restores the default) | `model-update --mate-model <model>` / `--mate-task-model <model>` |
 | send a message on a given model (new session, or switch an existing one from the next turn) | `send --model <model>` |
 | run an Automation rule immediately, outside its schedule | `automation-rule-run <rule-id>` |
 | manage Automation rules directly (create/update/delete/list/runs/…) | `automation-rule-*` / `automation-run-list` / `automation-template-list` — see **`reference/automation.md`** for the primary router |
@@ -187,6 +188,7 @@ Create Automation rule
 - `--environment-id` string — BYOC runner ID. Required when 'environment_kind=byoc' and rejected for other kinds. A personal rule can use account-scope runners or its owner's own personal runners; a team rule can use account-scope runners or runners of its own team, never a personal runner.
 - `--environment-kind` string — Runtime environment kind. Omit or send an empty value for automatic selection. One of: 'cloud' (platform-hosted cloud sandbox), 'byoc' (a self-hosted BYOC runner in the account, used with 'environment_id'); automatic selection prefers an online BYOC runner and falls back to the cloud sandbox. · enum: cloud | byoc
 - `--http-post-trigger-enabled` bool — Whether to create an enabled HTTP POST trigger. When 'true', the response carries 'http_post_trigger_url' and the one-time 'http_post_token'.
+- `--model` string — Model every run of the rule uses: 'lite', 'pro' or 'max', one of the 'models' returned by 'POST /safari/model/get'. Omit to use the deployment default; a rule created by AI SRE inside a session takes that session's model. · enum: lite | pro | max
 - `--name` string (required) — Display name of the rule, 1–255 characters; leading and trailing spaces are trimmed. (1-255 chars)
 - `--oncall-incident-channel-ids` intSlice — Channel IDs to watch; incidents in these channels can start a run. Each ID must be positive.
 - `--oncall-incident-merge-similar` bool — Whether to merge similar incidents into one analysis. When 'true' (default), an incident that closely resembles one already being analyzed by this rule (a run in progress or finished within the last 10 minutes) joins that run's session instead of starting a new one; its own run is recorded as 'skipped' with 'joined_session_id' set. When 'false', every matching incident starts its own run.
@@ -202,7 +204,7 @@ Create Automation rule
 - `--war-room-channel-ids` intSlice — Channel IDs whose war rooms start a run. Each ID must be positive.
 - `--war-room-trigger-enabled` bool — Whether the war room trigger is enabled. It fires when a war room (IM group chat) is created for an incident in one of 'war_room_channel_ids' that matches 'war_room_filters'; the agent then runs inside that group chat. The trigger is created when this is 'true' or 'war_room_channel_ids' is sent; 'war_room_channel_ids' must then be non-empty.
 - body-only (`--data`): gitee_triggers (array<object>); github_triggers (array<object>); gitlab_triggers (array<object>); oncall_incident_filters (array<array<object>>); war_room_filters (array<array<object>>)
-- response: single object (`data` unwrapped to the top level) — fields: account_id (integer); can_edit (boolean); created_at (string); cron_expr (string); enabled (boolean); environment_id (string); environment_kind (string); execution_location (object); execution_place (string); gitee_triggers (array<object>); github_triggers (array<object>); gitlab_triggers (array<object>); http_post_token (string); http_post_trigger_enabled (boolean); http_post_trigger_id (string); http_post_trigger_url (string); last_run (object); name (string); oncall_incident_channel_ids (array<integer>); oncall_incident_filters (array<array<object>>); oncall_incident_merge_similar (boolean); oncall_incident_trigger_enabled (boolean); oncall_incident_trigger_id (string); owner_id (integer); prompt (string); rule_id (string); rum_issue_application_ids (array<string>); rum_issue_severities (array<string>); rum_issue_trigger_enabled (boolean); rum_issue_trigger_id (string); run_scope (string); schedule_next_fire_at_ms (string); schedule_trigger_enabled (boolean); schedule_trigger_id (string); team_id (integer); timezone (string); updated_at (string); war_room_channel_ids (array<integer>); war_room_filters (array<array<object>>); war_room_trigger_enabled (boolean); war_room_trigger_id (string)
+- response: single object (`data` unwrapped to the top level) — fields: account_id (integer); can_edit (boolean); created_at (string); cron_expr (string); enabled (boolean); environment_id (string); environment_kind (string); execution_location (object); execution_place (string); gitee_triggers (array<object>); github_triggers (array<object>); gitlab_triggers (array<object>); http_post_token (string); http_post_trigger_enabled (boolean); http_post_trigger_id (string); http_post_trigger_url (string); last_run (object); model (string); name (string); oncall_incident_channel_ids (array<integer>); oncall_incident_filters (array<array<object>>); oncall_incident_merge_similar (boolean); oncall_incident_trigger_enabled (boolean); oncall_incident_trigger_id (string); owner_id (integer); prompt (string); rule_id (string); rum_issue_application_ids (array<string>); rum_issue_severities (array<string>); rum_issue_trigger_enabled (boolean); rum_issue_trigger_id (string); run_scope (string); schedule_next_fire_at_ms (string); schedule_trigger_enabled (boolean); schedule_trigger_id (string); team_id (integer); timezone (string); updated_at (string); war_room_channel_ids (array<integer>); war_room_filters (array<array<object>>); war_room_trigger_enabled (boolean); war_room_trigger_id (string)
 
 ### automation-rule-delete <rule-id>
 Delete Automation rule
@@ -237,6 +239,7 @@ Update Automation rule
 - `--environment-id` string — BYOC runner ID; required when the resulting 'environment_kind' is 'byoc', rejected otherwise.
 - `--environment-kind` string — New runtime environment: '""' automatic selection (prefers an online BYOC runner, falls back to the cloud sandbox), 'cloud' platform-hosted cloud sandbox, 'byoc' the runner in 'environment_id'. Sending this without 'environment_id' clears the stored 'environment_id'. · enum: cloud | byoc
 - `--http-post-trigger-enabled` bool — Enable or disable the HTTP POST trigger. 'true' on a rule without one creates it and returns its token in this response.
+- `--model` string — New model for every run: 'lite', 'pro' or 'max', one of the 'models' returned by 'POST /safari/model/get'; '""' restores the deployment default. Omit to keep the current model. · enum: lite | pro | max
 - `--name` string — New display name, at most 255 characters. An empty string after trimming is rejected. (≤255 chars)
 - `--oncall-incident-channel-ids` intSlice — Replaces the watched channel IDs when non-empty; an empty or omitted list keeps the stored IDs.
 - `--oncall-incident-trigger-enabled` bool — Enable or disable the On-call incident trigger. Creating it on a rule that has none also needs 'oncall_incident_channel_ids'.
@@ -452,12 +455,13 @@ Update MCP server
 
 ### model-get
 Get models
-- response: single object (`data` unwrapped to the top level) — fields: can_edit (boolean); default_model (string); mate (boolean); mate_model (string); models (array<string>)
+- response: single object (`data` unwrapped to the top level) — fields: can_edit (boolean); mate (boolean); mate_model (string); mate_task_model (string); models (array<string>); my_model (string)
 
 ### model-update
 Update models
-- `--default-model` string — Model new AI SRE sessions use: 'lite', 'pro' or 'max'. Omit to keep the current value; pass an empty string to restore the deployment default. · enum: lite | pro | max
-- `--mate-model` string — Model Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omit to keep the current value; pass an empty string to restore the deployment default. · enum: lite | pro | max
+- `--mate-model` string — Model Mate (the IM chat assistant) replies on: 'lite', 'pro' or 'max'. Account owner or admin only. Omit to keep the current value; pass '""' to restore the deployment default. · enum: lite | pro | max
+- `--mate-task-model` string — Model of the tasks Mate dispatches without naming one: 'lite', 'pro' or 'max'. Account owner or admin only. Omit to keep the current value; pass '""' to restore the deployment default. · enum: lite | pro | max
+- `--my-model` string — The caller's own model, used by AI SRE sessions the caller creates without 'model': 'lite', 'pro' or 'max'. Any member can set it. Omit to keep the current value. · enum: lite | pro | max
 - response: same shape as `model-get` above
 
 ### send [message]

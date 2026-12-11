@@ -411,6 +411,7 @@ var declaredRequestFieldsBySDKType = map[string][]fieldPath{
 		{propSeg("gitlab_triggers"), elemSeg(), propSeg("repository_url")},
 		{propSeg("gitlab_triggers"), elemSeg(), propSeg("trigger_id")},
 		{propSeg("http_post_trigger_enabled")},
+		{propSeg("model")},
 		{propSeg("name")},
 		{propSeg("oncall_incident_channel_ids")},
 		{propSeg("oncall_incident_filters")},
@@ -494,6 +495,7 @@ var declaredRequestFieldsBySDKType = map[string][]fieldPath{
 		{propSeg("gitlab_triggers"), elemSeg(), propSeg("repository_url")},
 		{propSeg("gitlab_triggers"), elemSeg(), propSeg("trigger_id")},
 		{propSeg("http_post_trigger_enabled")},
+		{propSeg("model")},
 		{propSeg("name")},
 		{propSeg("oncall_incident_channel_ids")},
 		{propSeg("oncall_incident_filters")},
@@ -2248,8 +2250,9 @@ var declaredRequestFieldsBySDKType = map[string][]fieldPath{
 		{propSeg("url_name")},
 	},
 	"ModelUpdateRequest": {
-		{propSeg("default_model")},
 		{propSeg("mate_model")},
+		{propSeg("mate_task_model")},
+		{propSeg("my_model")},
 	},
 	"PermissionFactorListRequest": {
 		{propSeg("factor_types")},

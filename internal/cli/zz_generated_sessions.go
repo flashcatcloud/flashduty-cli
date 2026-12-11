@@ -15,16 +15,17 @@ func genSessionsModelReadGetCmd() *cobra.Command {
 		Short: "Get models",
 		Long: `Get models.
 
-Return the models this deployment offers and the account's default and Mate models.
+Return the models this deployment offers, the caller's own model and the account's Mate models.
 
 API: POST /safari/model/get (model-read-get)
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
-  - can_edit (boolean) (required) — True when the caller is an account owner or admin.
-  - default_model (string) (required) — Model new AI SRE sessions use ('lite', 'pro' or 'max'). [lite, pro, max]
+  - can_edit (boolean) (required) — True when the caller is an account owner or admin, who alone can change 'mate_model' and 'mate_task_model'.
   - mate (boolean) (required) — Whether the account runs Mate.
-  - mate_model (string) (required) — Model Mate (the IM chat assistant) uses ('lite', 'pro' or 'max'). [lite, pro, max]
+  - mate_model (string) (required) — Model Mate (the IM chat assistant) replies on ('lite', 'pro' or 'max'): the account's Mate setting while it is offered, else the deployment default. [lite, pro, max]
+  - mate_task_model (string) (required) — Model of the tasks Mate dispatches without naming one ('lite', 'pro' or 'max'): the account's setting while it is offered, else the deployment default. [lite, pro, max]
   - models (array<string>) (required) — Models this deployment offers, a subset of 'lite', 'pro' and 'max'. Fewer than two means there is no choice. [lite, pro, max]
+  - my_model (string) (required) — Model the caller's new AI SRE sessions start on when they are created without 'model' ('lite', 'pro' or 'max'): the caller's last choice while it is offered, else the deployment default. [lite, pro, max]
 `,
 		Example: `  flashduty safari model-get --data '{}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -50,37 +51,43 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 
 func genSessionsModelWriteUpdateCmd() *cobra.Command {
 	var dataJSON string
-	var fDefaultModel string
 	var fMateModel string
+	var fMateTaskModel string
+	var fMyModel string
 	cmd := &cobra.Command{
 		Use:   "model-update",
 		Short: "Update models",
 		Long: `Update models.
 
-Set the account's default and Mate models and return the updated model settings.
+Change the caller's own model or the account's Mate models and return the updated model settings.
 
 API: POST /safari/model/update (model-write-update)
 
 Request fields:
-  --default-model string — Model new AI SRE sessions use: 'lite', 'pro' or 'max'. Omit to keep the current value; pass an empty string to restore the deployment default. [lite, pro, max]
-  --mate-model string — Model Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omit to keep the current value; pass an empty string to restore the deployment default. [lite, pro, max]
+  --mate-model string — Model Mate (the IM chat assistant) replies on: 'lite', 'pro' or 'max'. Account owner or admin only. Omit to keep the current value; pass '""' to restore the deployment default. [lite, pro, max]
+  --mate-task-model string — Model of the tasks Mate dispatches without naming one: 'lite', 'pro' or 'max'. Account owner or admin only. Omit to keep the current value; pass '""' to restore the deployment default. [lite, pro, max]
+  --my-model string — The caller's own model, used by AI SRE sessions the caller creates without 'model': 'lite', 'pro' or 'max'. Any member can set it. Omit to keep the current value. [lite, pro, max]
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
-  - can_edit (boolean) (required) — True when the caller is an account owner or admin.
-  - default_model (string) (required) — Model new AI SRE sessions use ('lite', 'pro' or 'max'). [lite, pro, max]
+  - can_edit (boolean) (required) — True when the caller is an account owner or admin, who alone can change 'mate_model' and 'mate_task_model'.
   - mate (boolean) (required) — Whether the account runs Mate.
-  - mate_model (string) (required) — Model Mate (the IM chat assistant) uses ('lite', 'pro' or 'max'). [lite, pro, max]
+  - mate_model (string) (required) — Model Mate (the IM chat assistant) replies on ('lite', 'pro' or 'max'): the account's Mate setting while it is offered, else the deployment default. [lite, pro, max]
+  - mate_task_model (string) (required) — Model of the tasks Mate dispatches without naming one ('lite', 'pro' or 'max'): the account's setting while it is offered, else the deployment default. [lite, pro, max]
   - models (array<string>) (required) — Models this deployment offers, a subset of 'lite', 'pro' and 'max'. Fewer than two means there is no choice. [lite, pro, max]
+  - my_model (string) (required) — Model the caller's new AI SRE sessions start on when they are created without 'model' ('lite', 'pro' or 'max'): the caller's last choice while it is offered, else the deployment default. [lite, pro, max]
 `,
-		Example: `  flashduty safari model-update --data '{"default_model":"pro"}'`,
+		Example: `  flashduty safari model-update --data '{"my_model":"pro"}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
-					if cmd.Flags().Changed("default-model") {
-						body["default_model"] = fDefaultModel
-					}
 					if cmd.Flags().Changed("mate-model") {
 						body["mate_model"] = fMateModel
+					}
+					if cmd.Flags().Changed("mate-task-model") {
+						body["mate_task_model"] = fMateTaskModel
+					}
+					if cmd.Flags().Changed("my-model") {
+						body["my_model"] = fMyModel
 					}
 					return nil
 				})
@@ -99,8 +106,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 			})
 		},
 	}
-	cmd.Flags().StringVar(&fDefaultModel, "default-model", "", "Model new AI SRE sessions use: 'lite', 'pro' or 'max'. Omit to keep the current value; pass an empty string to restore the deployment default. [lite, pro, max]")
-	cmd.Flags().StringVar(&fMateModel, "mate-model", "", "Model Mate (the IM chat assistant) uses: 'lite', 'pro' or 'max'. Omit to keep the current value; pass an empty string to restore the deployment default. [lite, pro, max]")
+	cmd.Flags().StringVar(&fMateModel, "mate-model", "", "Model Mate (the IM chat assistant) replies on: 'lite', 'pro' or 'max'. Account owner or admin only. Omit to keep the current value; pass '\"\"' to restore the deployment default. [lite, pro, max]")
+	cmd.Flags().StringVar(&fMateTaskModel, "mate-task-model", "", "Model of the tasks Mate dispatches without naming one: 'lite', 'pro' or 'max'. Account owner or admin only. Omit to keep the current value; pass '\"\"' to restore the deployment default. [lite, pro, max]")
+	cmd.Flags().StringVar(&fMyModel, "my-model", "", "The caller's own model, used by AI SRE sessions the caller creates without 'model': 'lite', 'pro' or 'max'. Any member can set it. Omit to keep the current value. [lite, pro, max]")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }

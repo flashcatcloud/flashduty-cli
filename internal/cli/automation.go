@@ -52,6 +52,7 @@ func newAutomationCreateCmd() *cobra.Command {
 		promptFile      string
 		environmentKind string
 		environmentID   string
+		model           string
 		runIn           string
 		timezone        string
 		warRoomTrigger  bool
@@ -140,6 +141,7 @@ or session identifiers: the server resolves and authorizes the current chat.
 					ScheduleTriggerEnabled: flashduty.Bool(effectiveScheduleEnabled),
 					HTTPPostTriggerEnabled: httpPostTrigger,
 					Prompt:                 taskPrompt,
+					Model:                  strings.TrimSpace(model),
 					EnvironmentKind:        strings.TrimSpace(environmentKind),
 					EnvironmentID:          strings.TrimSpace(environmentID),
 					WarRoomTriggerEnabled:  warRoomTrigger,
@@ -188,9 +190,11 @@ or session identifiers: the server resolves and authorizes the current chat.
 	cmd.Flags().StringVar(&warRoomFilters, "war-room-filters", "", automationIncidentFiltersUsage+" Omit to match every incident in --war-room-channel-ids.")
 	cmd.Flags().StringVar(&prompt, "prompt", "", "Self-contained task prompt for the fresh AI SRE execution; include needed chat context and do not refer to earlier messages or 'above'")
 	cmd.Flags().StringVar(&promptFile, "prompt-file", "", "Read task prompt from a file, or - for stdin")
+	cmd.Flags().StringVar(&model, "model", "", "Model every run uses: lite, pro or max, one the account is offered (see safari model-get); omit for the deployment default")
 	cmd.Flags().StringVar(&environmentKind, "environment-kind", "", "Runtime environment kind: cloud or byoc; empty means automatic")
 	cmd.Flags().StringVar(&environmentID, "environment-id", "", "BYOC Runner ID when --environment-kind=byoc")
 	registerEnumFlag(cmd, "schedule", "hourly", "daily", "weekly", "cron")
+	registerEnumFlag(cmd, "model", "lite", "pro", "max")
 	registerEnumFlag(cmd, "environment-kind", "cloud", "byoc")
 	registerEnumFlag(cmd, "run-in", "current-chat", "web")
 	return cmd
@@ -277,6 +281,7 @@ func newAutomationUpdateCmd() *cobra.Command {
 		promptFile             string
 		environmentKind        string
 		environmentID          string
+		model                  string
 		enableHTTPPostTrigger  bool
 		disableHTTPPostTrigger bool
 		rotateHTTPPostToken    bool
@@ -373,6 +378,10 @@ func newAutomationUpdateCmd() *cobra.Command {
 					req.ScheduleTriggerEnabled = flashduty.Bool(false)
 					changed = true
 				}
+				if cmd.Flags().Changed("model") {
+					req.Model = flashduty.String(strings.TrimSpace(model))
+					changed = true
+				}
 				if cmd.Flags().Changed("environment-kind") {
 					req.EnvironmentKind = flashduty.String(strings.TrimSpace(environmentKind))
 					changed = true
@@ -438,6 +447,7 @@ func newAutomationUpdateCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&disableSchedule, "disable-schedule", false, "Disable the schedule trigger")
 	cmd.Flags().StringVar(&prompt, "prompt", "", "New task prompt")
 	cmd.Flags().StringVar(&promptFile, "prompt-file", "", "Read new task prompt from a file, or - for stdin")
+	cmd.Flags().StringVar(&model, "model", "", "New model for every run: lite, pro or max, one the account is offered (see safari model-get); --model \"\" restores the deployment default")
 	cmd.Flags().StringVar(&environmentKind, "environment-kind", "", "Runtime environment kind: cloud or byoc; empty means automatic")
 	cmd.Flags().StringVar(&environmentID, "environment-id", "", "BYOC Runner ID when --environment-kind=byoc")
 	cmd.Flags().BoolVar(&enableHTTPPostTrigger, "enable-http-post-trigger", false, "Enable or create the HTTP POST trigger")
@@ -448,6 +458,7 @@ func newAutomationUpdateCmd() *cobra.Command {
 	cmd.Flags().Int64SliceVar(&warRoomChannels, "war-room-channel-ids", nil, "Replace the war room trigger's channel (collaboration space) IDs; at least one")
 	cmd.Flags().StringVar(&warRoomFilters, "war-room-filters", "", "Replace the war room trigger's incident conditions. "+automationIncidentFiltersUsage+" Pass [] to match every incident in its channels.")
 	registerEnumFlag(cmd, "schedule", "hourly", "daily", "weekly", "cron")
+	registerEnumFlag(cmd, "model", "lite", "pro", "max")
 	registerEnumFlag(cmd, "environment-kind", "cloud", "byoc")
 	return cmd
 }

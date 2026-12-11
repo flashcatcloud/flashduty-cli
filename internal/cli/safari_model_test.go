@@ -11,15 +11,15 @@ import (
 )
 
 // The model-update body carries only the flags the user set: an omitted flag
-// keeps the account's current model, and an empty value restores the default.
+// keeps the current model, and an empty Mate model restores the default.
 func TestSafariModelUpdateSendsOnlySetFlags(t *testing.T) {
 	for name, tc := range map[string]struct {
 		args []string
 		want map[string]any
 	}{
-		"one model":     {[]string{"--mate-model", "pro"}, map[string]any{"mate_model": "pro"}},
-		"restore empty": {[]string{"--default-model", ""}, map[string]any{"default_model": ""}},
-		"both":          {[]string{"--default-model", "max", "--mate-model", "lite"}, map[string]any{"default_model": "max", "mate_model": "lite"}},
+		"my model":      {[]string{"--my-model", "pro"}, map[string]any{"my_model": "pro"}},
+		"restore empty": {[]string{"--mate-task-model", ""}, map[string]any{"mate_task_model": ""}},
+		"all three":     {[]string{"--my-model", "max", "--mate-model", "lite", "--mate-task-model", "pro"}, map[string]any{"my_model": "max", "mate_model": "lite", "mate_task_model": "pro"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			saveAndResetGlobals(t)
@@ -30,7 +30,7 @@ func TestSafariModelUpdateSendsOnlySetFlags(t *testing.T) {
 				}
 				_ = json.NewDecoder(r.Body).Decode(&got)
 				_ = json.NewEncoder(w).Encode(map[string]any{"request_id": "r", "data": map[string]any{
-					"models": []string{"lite", "pro", "max"}, "default_model": "lite", "mate_model": "pro", "mate": true, "can_edit": true,
+					"models": []string{"lite", "pro", "max"}, "my_model": "lite", "mate_model": "pro", "mate_task_model": "lite", "mate": true, "can_edit": true,
 				}})
 			}))
 			t.Cleanup(srv.Close)

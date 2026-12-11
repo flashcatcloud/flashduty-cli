@@ -1,12 +1,8 @@
 github.com/clipperhouse/uax29/v2 v2.2.0 h1:ChwIKnQN3kcZteTXMgb1wztSgaU+ZemkgWdohwgs8tY=
 github.com/clipperhouse/uax29/v2 v2.2.0/go.mod h1:EFJ2TJMRUaplDxHKj1qAEhCtQPW2tJSwu5BF98AuoVM=
 github.com/cpuguy83/go-md2man/v2 v2.0.6/go.mod h1:oOW0eioCTA6cOiMLiUPZOpcVxMig6NIQQ7OS05n1F4g=
-github.com/flashcatcloud/go-flashduty v0.24.1-0.20261209134231-7d3da1836f53 h1:/JaMX0+btjXVurZsVELWRxuJhgMTFsYi5uywaAKtlgc=
-github.com/flashcatcloud/go-flashduty v0.24.1-0.20261209134231-7d3da1836f53/go.mod h1:YpHiTYXR5NXBI/rGRZfUy537XMkhdCkwA8NW1QoRHwk=
-github.com/flashcatcloud/go-flashduty v0.24.1-0.20261209153207-c65fa0080189 h1:GUGXRL6uksEZE0wFtny1578EBy5uNS/cnCmk4/YD+Qs=
-github.com/flashcatcloud/go-flashduty v0.24.1-0.20261209153207-c65fa0080189/go.mod h1:YpHiTYXR5NXBI/rGRZfUy537XMkhdCkwA8NW1QoRHwk=
-github.com/flashcatcloud/go-flashduty v0.24.1-0.20261210031259-6069a5ea45de h1:iOHc2F1IyhKqpzVqov7hDhsGLCSftBBbqLMNCMmtItg=
-github.com/flashcatcloud/go-flashduty v0.24.1-0.20261210031259-6069a5ea45de/go.mod h1:YpHiTYXR5NXBI/rGRZfUy537XMkhdCkwA8NW1QoRHwk=
+github.com/flashcatcloud/go-flashduty v0.24.1-0.20261211022830-77bfcb3cb31b h1:7i9Y+AdooYchGhs2d+LwKnNoC4TUexrREQS+ufVu/QA=
+github.com/flashcatcloud/go-flashduty v0.24.1-0.20261211022830-77bfcb3cb31b/go.mod h1:YpHiTYXR5NXBI/rGRZfUy537XMkhdCkwA8NW1QoRHwk=
 github.com/inconshreveable/mousetrap v1.1.0 h1:wN+x4NVGpMsO7ErUn/mUI3vEoE6Jt13X2s0bqwp9tc8=
 github.com/inconshreveable/mousetrap v1.1.0/go.mod h1:vpF70FUmC8bwa3OWnCshd2FqLfsEA9PFc4w1p2J65bw=
 github.com/mattn/go-runewidth v0.0.31 h1:1oCV4ReTlosDBc6rYRw5cL8S/4y8iv5oRl4SJ5IBgwo=
