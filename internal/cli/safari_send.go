@@ -21,6 +21,9 @@ const (
 	safariEntryKind     = "api"
 	safariSurface       = "cli"
 	safariReplyOnlyMode = "reply_only"
+	// sessionModeMate opens a session as a Mate: it answers from what it can
+	// read and runs investigations as tasks, each a session of its own.
+	sessionModeMate = "mate"
 	// maxMessageRunes is the server limit on a message's text.
 	maxMessageRunes = 32000
 	// maxAttachmentBytes is the server limit on one attachment. File types are
@@ -76,9 +79,9 @@ func readAllStdin(flag string) (string, error) {
 
 func newSafariSendCmd() *cobra.Command {
 	var (
-		sessionID, messageFile, envKind, envID, model string
-		files                                         []string
-		teamID                                        int64
+		sessionID, messageFile, envKind, envID, model, mode string
+		files                                               []string
+		teamID                                              int64
 	)
 
 	cmd := &cobra.Command{
@@ -97,6 +100,11 @@ uploaded as an attachment to the session and attached to the message.
 session it switches the model from the next turn on. Without it a new session
 starts on your own model (my_model in 'safari model-get') and an existing one
 keeps its model.
+
+--mode mate opens the new session as a Mate: it answers from what it can read
+and runs investigations as tasks, each a session of its own, which
+'safari watch' follows too. The mode is fixed at creation; on an existing
+session --mode must match it.
 'safari model-get' lists the models the deployment offers.
 
 The message is sent on the CLI channel (reply-only delivery): the agent answers
@@ -143,6 +151,7 @@ API: POST /safari/session/message, POST /safari/session/get, POST /safari/attach
 					EnvironmentKind: envKind,
 					EnvironmentID:   envID,
 					Model:           model,
+					Mode:            mode,
 				}
 
 				for _, path := range files {
@@ -164,7 +173,7 @@ API: POST /safari/session/message, POST /safari/session/get, POST /safari/attach
 					// conversation is created before its files go up.
 					if req.SessionID == "" {
 						created, _, err := ctx.Client.Sessions.WriteCreate(cctx, &flashduty.SessionCreateRequest{
-							AppName: safariAppName, EntryKind: safariEntryKind, TeamID: teamID, Model: model,
+							AppName: safariAppName, EntryKind: safariEntryKind, TeamID: teamID, Model: model, Mode: mode,
 						})
 						if err != nil {
 							return err
@@ -220,6 +229,8 @@ API: POST /safari/session/message, POST /safari/session/get, POST /safari/attach
 	cmd.Flags().StringVar(&envKind, "env-kind", "", "Execution environment kind: cloud or byoc")
 	registerEnumFlag(cmd, "env-kind", "cloud", "byoc")
 	cmd.Flags().StringVar(&envID, "env-id", "", "Specific environment of --env-kind")
+	cmd.Flags().StringVar(&mode, "mode", "", "Open the new session as classic (default) or mate")
+	registerEnumFlag(cmd, "mode", "classic", sessionModeMate)
 	cmd.Flags().StringVar(&model, "model", "", "Model for the session: lite, pro or max (your own model when omitted)")
 	return cmd
 }

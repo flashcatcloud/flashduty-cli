@@ -263,3 +263,37 @@ func TestSafariSendValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestSafariSendMode(t *testing.T) {
+	saveAndResetGlobals(t)
+	s := newSendServer(t, "reply_only")
+	if _, err := execCommand("safari", "send", "--mode", "mate", "why is checkout slow"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if s.message["mode"] != "mate" {
+		t.Errorf("message body = %v", s.message)
+	}
+
+	saveAndResetGlobals(t)
+	s = newSendServer(t, "reply_only")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.txt")
+	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execCommand("safari", "send", "--file", path, "--mode", "mate", "see attached"); err != nil {
+		t.Fatalf("send with file: %v", err)
+	}
+	if s.createCalled["mode"] != "mate" {
+		t.Errorf("create body = %v", s.createCalled)
+	}
+
+	saveAndResetGlobals(t)
+	s = newSendServer(t, "reply_only")
+	if _, err := execCommand("safari", "send", "plain"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if _, ok := s.message["mode"]; ok {
+		t.Errorf("mode must be omitted when the flag is not given: %v", s.message)
+	}
+}
