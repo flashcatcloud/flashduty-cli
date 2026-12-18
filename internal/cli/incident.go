@@ -73,7 +73,7 @@ func pastIncidentColumns() []output.Column {
 
 func newIncidentListCmd() *cobra.Command {
 	var progress, severity, query, since, until, nums, fields, integrationType string
-	var incidentIDs, ackerIDs, closerIDs, creatorIDs, responderIDs, teamIDs string
+	var incidentIDs, ackerIDs, closerIDs, creatorIDs, responderIDs, teamIDs, integrationIDs string
 	var asc, everMuted, hasUnfinishedWorkItem, isMyChannel, isMyTeam, isRare, isSnoozed bool
 	var channelIDs []int64
 	var limit, page int
@@ -121,6 +121,7 @@ func newIncidentListCmd() *cobra.Command {
 					{"creator-ids", creatorIDs, &req.CreatorIDs},
 					{"responder-ids", responderIDs, &req.ResponderIDs},
 					{"team-ids", teamIDs, &req.TeamIDs},
+					{"integration-ids", integrationIDs, &req.IntegrationIDs},
 				} {
 					ids, err := parseIntSlice(f.raw)
 					if err != nil {
@@ -169,6 +170,7 @@ func newIncidentListCmd() *cobra.Command {
 	cmd.Flags().StringVar(&creatorIDs, "creator-ids", "", "Comma-separated creator member IDs to filter by (0 = created automatically)")
 	cmd.Flags().StringVar(&responderIDs, "responder-ids", "", "Comma-separated responder member IDs to filter by")
 	cmd.Flags().StringVar(&teamIDs, "team-ids", "", "Comma-separated team IDs; resolved to the channels those teams own")
+	cmd.Flags().StringVar(&integrationIDs, "integration-ids", "", "Comma-separated integration IDs: only incidents holding an alert from one of them (at most 100)")
 	cmd.Flags().StringVar(&integrationType, "integration-type", "", "Comma-separated integration types (plugin keys, e.g. prometheus,aliyun.cm): only incidents holding an alert from one of them")
 	cmd.Flags().BoolVar(&asc, "asc", false, "Sort ascending (oldest first)")
 	cmd.Flags().BoolVar(&everMuted, "ever-muted", false, "Only incidents that were ever silenced")

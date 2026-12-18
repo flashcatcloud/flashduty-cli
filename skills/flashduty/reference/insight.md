@@ -68,6 +68,7 @@ Get account-level insight
 - `--export-fields` stringSlice — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
 - `--incident-ids` stringSlice — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
 - `--include-ever-muted` bool — Include incidents that have ever been muted. By default, they are excluded.
+- `--integration-ids` intSlice — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
 - `--is-my-team` bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
 - `--orderby` string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. · enum: created_at
 - `--query` string — Substring match on the incident title (SQL 'LIKE %query%').
@@ -96,6 +97,7 @@ Get top-K alerts grouped by check or resource
 - `--export-fields` stringSlice — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
 - `--incident-ids` stringSlice — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
 - `--include-ever-muted` bool — Include incidents that have ever been muted. By default, they are excluded.
+- `--integration-ids` intSlice — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
 - `--is-my-team` bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
 - `--k` int64 — Number of label values to return, between 1 and 100 (default 20). With 'split_hours', applied per hour bucket. (1-100)
 - `--label` string (required) — Aggregation dimension. 'check' aggregates by the event's 'labels.check' label (monitoring check); 'resource' aggregates by the 'labels.resource' label (monitored resource identifier). · enum: check | resource
@@ -116,6 +118,37 @@ Get top-K alerts grouped by check or resource
 - body-only (`--data`): fields (object); labels (object)
 - response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: hours (string); label (string); total_alert_cnt (integer); total_alert_event_cnt (integer)
 
+### breakdown
+Get incident breakdown
+- `--ack-sla-seconds` int64 — Acknowledgement SLA in seconds, used by 'ack_bucket'; 0 or omitted means 300 (5 minutes). (min 0)
+- `--asc` bool — Sort ascending when 'true', descending (default) otherwise. Used by the incident list and export; '/insight/alert/topk-by-label' has its own 'asc'.
+- `--channel-ids` intSlice — Filter by channel IDs. At most 100 entries.
+- `--close-sla-seconds` int64 — Close SLA in seconds, used by 'close_bucket'; 0 or omitted means 3600 (1 hour). (min 0)
+- `--compare-mode` string — Comparison window; the default 'none' returns only the requested range. - 'none': no comparison. - 'prev_period': the equally long window immediately before 'start_time'. - 'prev_week': the same range shifted back 7 days. - 'prev_month': the same range shifted back one calendar month. - 'prev_year': the same range shifted back one calendar year. · enum: none | prev_period | prev_week | prev_month | prev_year
+- `--description-html-to-text` bool — Strip HTML markup from the description column when exporting.
+- `--end-time` string (required) — End time, Unix seconds. Must be greater than 'start_time'. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
+- `--export-fields` stringSlice — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
+- `--group-bys` stringSlice — Buckets to return, at most 10; an empty or omitted list returns every bucket except 'dow_hour'. - 'progress': triggered / processing / closed. - 'severity': critical / warning / info, with 'Other' for the rest. - 'closed_by': auto / manually / timeout / unclosed. - 'hours': work / off / sleep, with 'Other' for the rest. - 'ack_bucket': acknowledgement-SLA duration buckets. - 'close_bucket': close-SLA duration buckets. - 'dow_hour': incident counts per day of week and hour. · enum: progress | severity | closed_by | hours | ack_bucket | close_bucket | dow_hour
+- `--incident-ids` stringSlice — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
+- `--include-ever-muted` bool — Include incidents that have ever been muted. By default, they are excluded.
+- `--integration-ids` intSlice — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
+- `--is-my-team` bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
+- `--orderby` string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. · enum: created_at
+- `--query` string — Substring match on the incident title (SQL 'LIKE %query%').
+- `--responder-ids` intSlice — Filter by responder member IDs. Used by '/insight/responder' (which responders to return) and the incident list/export (incidents any of them responded to); ignored by the account/team/channel and top-K endpoints. At most 100 entries.
+- `--seconds-to-ack-from` int64 — Lower bound (inclusive) on time-to-acknowledge, in seconds. (min 0)
+- `--seconds-to-ack-to` int64 — Upper bound (exclusive) on time-to-acknowledge, in seconds. Must be greater than 'seconds_to_ack_from' when both are set: the incident list and export reject such a range with 'InvalidParameter', and other endpoints return an empty result. (min 0)
+- `--seconds-to-close-from` int64 — Lower bound (inclusive) on time-to-close, in seconds. (min 0)
+- `--seconds-to-close-to` int64 — Upper bound (exclusive) on time-to-close, in seconds. Must be greater than 'seconds_to_close_from' when both are set: the incident list and export reject such a range with 'InvalidParameter', and other endpoints return an empty result. (min 0)
+- `--severities` stringSlice — Filter by severity: 'Critical', 'Warning', 'Info', or 'Ok'. At most 3 entries. · enum: Critical | Warning | Info | Ok
+- `--since` string — Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+- `--start-time` string (required) — Start time, Unix seconds. Must be greater than 0. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
+- `--team-ids` intSlice — Filter by team IDs. At most 100 entries.
+- `--time-zone` string — IANA time zone (for example 'Asia/Shanghai' or 'UTC') used to cut 'aggregate_unit' buckets; abbreviations such as 'EST' and 'Etc/GMT±N' are rejected. Defaults to UTC. '/insight/incident/export' uses it to render times, falling back to the account time zone and then 'Asia/Shanghai'.
+- `--until` string — Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.
+- body-only (`--data`): fields (object); labels (object)
+- response: single object (`data` unwrapped to the top level) — fields: ack_stats (object); close_stats (object); closed_by (array<object>); compare_mode (string); compare_range (object); heatmap (array<object>); hours (array<object>); progress (array<object>); severity (array<object>); summary (object)
+
 ### channel
 Get channel insight
 - `--aggregate-unit` string — Split the range into time buckets; omit for a single bucket covering the whole range. Requires a range of at least 24 hours, and 'day' allows at most 31 days. - 'day': calendar days in 'time_zone' (the first bucket runs from 'start_time' to the next midnight). - 'week': consecutive 7-day buckets starting at 'start_time' (not aligned to Monday). - 'month': calendar months in 'time_zone' (the first bucket runs from 'start_time' to the 1st of the next month). · enum: day | week | month
@@ -126,6 +159,7 @@ Get channel insight
 - `--export-fields` stringSlice — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
 - `--incident-ids` stringSlice — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
 - `--include-ever-muted` bool — Include incidents that have ever been muted. By default, they are excluded.
+- `--integration-ids` intSlice — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
 - `--is-my-team` bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
 - `--orderby` string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. · enum: created_at
 - `--query` string — Substring match on the incident title (SQL 'LIKE %query%').
@@ -154,6 +188,7 @@ Export channel insight
 - `--export-fields` stringSlice — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
 - `--incident-ids` stringSlice — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
 - `--include-ever-muted` bool — Include incidents that have ever been muted. By default, they are excluded.
+- `--integration-ids` intSlice — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
 - `--is-my-team` bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
 - `--orderby` string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. · enum: created_at
 - `--query` string — Substring match on the incident title (SQL 'LIKE %query%').
@@ -180,6 +215,7 @@ Export insight incidents
 - `--export-fields` stringSlice
 - `--incident-ids` stringSlice
 - `--include-ever-muted` bool
+- `--integration-ids` intSlice — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
 - `--is-my-team` bool
 - `--orderby` string
 - `--query` string
@@ -205,6 +241,7 @@ List insight incidents
 - `--export-fields` stringSlice — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
 - `--incident-ids` stringSlice — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
 - `--include-ever-muted` bool — Include incidents that have ever been muted. By default, they are excluded.
+- `--integration-ids` intSlice — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
 - `--is-my-team` bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
 - `--limit` int64 — Page size, max 100, default 20. (0-100)
 - `--orderby` string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. · enum: created_at
@@ -244,6 +281,7 @@ Get responder insight
 - `--export-fields` stringSlice — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
 - `--incident-ids` stringSlice — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
 - `--include-ever-muted` bool — Include incidents that have ever been muted. By default, they are excluded.
+- `--integration-ids` intSlice — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
 - `--is-my-team` bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
 - `--orderby` string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. · enum: created_at
 - `--query` string — Substring match on the incident title (SQL 'LIKE %query%').
@@ -272,6 +310,7 @@ Export responder insight
 - `--export-fields` stringSlice — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
 - `--incident-ids` stringSlice — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
 - `--include-ever-muted` bool — Include incidents that have ever been muted. By default, they are excluded.
+- `--integration-ids` intSlice — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
 - `--is-my-team` bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
 - `--orderby` string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. · enum: created_at
 - `--query` string — Substring match on the incident title (SQL 'LIKE %query%').
@@ -299,6 +338,7 @@ Get team insight
 - `--export-fields` stringSlice — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
 - `--incident-ids` stringSlice — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
 - `--include-ever-muted` bool — Include incidents that have ever been muted. By default, they are excluded.
+- `--integration-ids` intSlice — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
 - `--is-my-team` bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
 - `--orderby` string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. · enum: created_at
 - `--query` string — Substring match on the incident title (SQL 'LIKE %query%').
@@ -327,6 +367,7 @@ Export team insight
 - `--export-fields` stringSlice — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
 - `--incident-ids` stringSlice — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
 - `--include-ever-muted` bool — Include incidents that have ever been muted. By default, they are excluded.
+- `--integration-ids` intSlice — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
 - `--is-my-team` bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
 - `--orderby` string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. · enum: created_at
 - `--query` string — Substring match on the incident title (SQL 'LIKE %query%').

@@ -19,6 +19,7 @@ func TestCommandIncidentListFilterFlagsReachWire(t *testing.T) {
 		{"creator-ids", []string{"--creator-ids", "3"}, "creator_ids", []any{float64(3)}},
 		{"responder-ids", []string{"--responder-ids", "4,5"}, "responder_ids", []any{float64(4), float64(5)}},
 		{"team-ids", []string{"--team-ids", "6"}, "team_ids", []any{float64(6)}},
+		{"integration-ids", []string{"--integration-ids", "7,8"}, "integration_ids", []any{float64(7), float64(8)}},
 		{"asc", []string{"--asc"}, "asc", true},
 		{"ever-muted", []string{"--ever-muted"}, "ever_muted", true},
 		{"is-my-channel", []string{"--is-my-channel"}, "is_my_channel", true},

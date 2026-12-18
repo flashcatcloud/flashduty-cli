@@ -186,6 +186,7 @@ func newInsightIncidentExportCmd() *cobra.Command {
 	var fExportFields []string
 	var fIncidentIDs []string
 	var fIncludeEverMuted bool
+	var fIntegrationIDs []int
 	var fIsMyTeam bool
 	var fOrderby string
 	var fQuery string
@@ -218,6 +219,7 @@ Request fields:
   --export-fields []string
   --incident-ids []string
   --include-ever-muted bool
+  --integration-ids []int — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
   --is-my-team bool
   --orderby string
   --query string
@@ -267,6 +269,9 @@ Request fields:
 					}
 					if cmd.Flags().Changed("include-ever-muted") {
 						body["include_ever_muted"] = fIncludeEverMuted
+					}
+					if cmd.Flags().Changed("integration-ids") {
+						body["integration_ids"] = fIntegrationIDs
 					}
 					if cmd.Flags().Changed("is-my-team") {
 						body["is_my_team"] = fIsMyTeam
@@ -349,6 +354,7 @@ Request fields:
 	cmd.Flags().StringSliceVar(&fExportFields, "export-fields", nil, "Request field ")
 	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Request field ")
 	cmd.Flags().BoolVar(&fIncludeEverMuted, "include-ever-muted", false, "Request field ")
+	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "Request field ")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Request field ")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Request field ")

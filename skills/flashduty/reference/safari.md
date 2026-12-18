@@ -492,7 +492,7 @@ Get session detail
 - `--search-after-ctx` string — Opaque keyset cursor from a previous response; pass it back to fetch the next older page. (≤4096 chars)
 - `<session-id>` (positional, required) string — Target session ID, from the list returned by 'POST /safari/session/list'. (≥1 chars)
 - `--share-token` string — Share token for accessing a session through its share link. Omit it for normal account-authorized access. (≤512 chars)
-- response: single object (`data` unwrapped to the top level) — fields: events (array<object>); has_more_older (boolean); pending_messages (array<object>); search_after_ctx (string); session (object)
+- response: single object (`data` unwrapped to the top level) — fields: events (array<object>); has_more_older (boolean); mode (string); pending_messages (array<object>); search_after_ctx (string); session (object); workers (array<object>)
 
 ### session-list
 List sessions
@@ -507,6 +507,7 @@ List sessions
 - `--person-ids` intSlice — Filter by who started the session: returns only sessions started by these members (a session is kept when 'person_id' matches any of them). Intersects with 'scope' and 'team_ids', so it never widens what the caller is allowed to see.
 - `--scope` string — Visibility scope: - 'all' (default): sessions the caller created plus sessions bound to teams the caller belongs to - 'personal': the caller's own sessions with no team ('team_id' = 0) - 'team': sessions bound to teams the caller belongs to; empty when the caller is in no team · enum: all | personal | team
 - `--search-after-ctx` string
+- `--since-ms` int64 — Keep only sessions updated at or after this Unix timestamp in milliseconds. '0' or omitted means no lower bound. (min 0)
 - `--status` string — Archive filter: - 'active' (default): sessions that are not archived - 'archived': archived sessions only - 'all': both · enum: active | archived | all
 - `--team-ids` intSlice — Optional explicit team filter; intersects with 'scope' and never expands access.
 - response: single object (`data` unwrapped to the top level) — fields: sessions (array<object>); total (integer)
