@@ -150,6 +150,8 @@ flashduty config set base_url URL  # Override the API endpoint
 | `FLASHDUTY_NO_UPDATE_CHECK=1` | Disable the daily background update check |
 | `FLASHDUTY_UPDATE_BASE_URL` | Mirror used by `flashduty update` and the update check |
 
+When an AI coding tool such as Claude Code, Codex, Cursor, Gemini CLI or Qwen Code runs the CLI, API requests add the tool's name to the User-Agent, for example `flashduty-cli/1.6.2 Coding-Agent/claude-code`. Only the name is sent, never prompts, files, paths or other content. It tells requests from AI tools apart from commands people type, which helps measure usage and troubleshoot. Any tool can name itself by setting `AI_AGENT`; nothing is added when no tool is detected.
+
 ## Global flags
 
 | Flag | Description |
