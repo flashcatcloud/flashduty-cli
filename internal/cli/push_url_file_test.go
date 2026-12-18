@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -31,7 +32,8 @@ func TestGenWritePushURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
+	// Windows has no POSIX mode bits; config_test.go skips the same check there.
+	if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm != 0o600 {
 		t.Fatalf("mode = %o, want 600", perm)
 	}
 	if out.IntegrationKey != maskedSecret || strings.Contains(out.PushURL, testPushKey) {
@@ -55,7 +57,7 @@ func TestGenWritePushURLNarrowsExistingFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(path)
-	if info.Mode().Perm() != 0o600 || string(got) != testPushURL {
+	if (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) || string(got) != testPushURL {
 		t.Fatalf("mode = %o, content = %q", info.Mode().Perm(), got)
 	}
 }
