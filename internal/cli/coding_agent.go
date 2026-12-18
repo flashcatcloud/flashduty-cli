@@ -25,8 +25,9 @@ var codingAgentRules = []struct {
 const maxCodingAgentLen = 64
 
 // agentVersionSuffix matches a trailing version on a self-reported name, such
-// as "-1.2.3", "-v2" or "-2-1-335".
-var agentVersionSuffix = regexp.MustCompile(`[-.]v?[0-9]+([.-][0-9]+)*$`)
+// as "-1.2.3", "-v2" or "_2-1-335", optionally followed by "_agent" as in
+// Claude Code's "claude-code_2-1-335_agent".
+var agentVersionSuffix = regexp.MustCompile(`[-._]v?[0-9]+([.-][0-9]+)*(_agent)?$`)
 
 // codingAgent names the coding agent running the CLI, or "" when none is
 // detected. It reads only the variables above and returns a product token
@@ -46,7 +47,8 @@ func codingAgent(getenv func(string) string) string {
 
 // agentName reduces a self-reported AI_AGENT value to the agent's name, so one
 // agent reports one name across its versions: "claude-code_2-1-335_agent"
-// becomes "claude-code". The name is lowercased, keeps only letters, digits,
+// becomes "claude-code", while underscores inside a name ("claude_code",
+// "my_agent") are kept. The name is lowercased, keeps only letters, digits,
 // '.', '_' and '-', and is at most maxCodingAgentLen long.
 func agentName(s string) string {
 	var b strings.Builder
@@ -55,8 +57,7 @@ func agentName(s string) string {
 			b.WriteRune(c)
 		}
 	}
-	name, _, _ := strings.Cut(b.String(), "_")
-	name = strings.Trim(agentVersionSuffix.ReplaceAllString(name, ""), ".-")
+	name := strings.Trim(agentVersionSuffix.ReplaceAllString(b.String(), ""), "._-")
 	if len(name) > maxCodingAgentLen {
 		name = name[:maxCodingAgentLen]
 	}

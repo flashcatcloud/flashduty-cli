@@ -28,7 +28,10 @@ func TestCodingAgent(t *testing.T) {
 		{"AI_AGENT keeps digits in name", map[string]string{"AI_AGENT": "v0"}, "v0"},
 		{"AI_AGENT sanitized", map[string]string{"AI_AGENT": " a/b (c);d\r\nX-Evil: 1"}, "abcdx-evil1"},
 		{"AI_AGENT only junk falls through", map[string]string{"AI_AGENT": "/ ()", "CODEX_CI": "1"}, "codex"},
-		{"AI_AGENT only suffix falls through", map[string]string{"AI_AGENT": "_agent", "CODEX_CI": "1"}, "codex"},
+		{"AI_AGENT underscore in name", map[string]string{"AI_AGENT": "claude_code"}, "claude_code"},
+		{"AI_AGENT name ending in _agent", map[string]string{"AI_AGENT": "my_agent"}, "my_agent"},
+		{"AI_AGENT underscore name with version", map[string]string{"AI_AGENT": "my_agent_1.2"}, "my_agent"},
+		{"AI_AGENT only version falls through", map[string]string{"AI_AGENT": "_1-2_agent", "CODEX_CI": "1"}, "codex"},
 		{"AI_AGENT truncated", map[string]string{"AI_AGENT": strings.Repeat("a", 100)}, strings.Repeat("a", maxCodingAgentLen)},
 	}
 	for _, tt := range tests {
