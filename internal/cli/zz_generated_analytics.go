@@ -8,6 +8,273 @@ import (
 	flashduty "github.com/flashcatcloud/go-flashduty"
 )
 
+func genAnalyticsBreakdownCmd() *cobra.Command {
+	var dataJSON string
+	var fAckSLASeconds int64
+	var fAsc bool
+	var fChannelIDs []int
+	var fCloseSLASeconds int64
+	var fCompareMode string
+	var fDescriptionHTMLToText bool
+	var fEndTime string
+	var fExportFields []string
+	var fGroupBys []string
+	var fIncidentIDs []string
+	var fIncludeEverMuted bool
+	var fIntegrationIDs []int
+	var fIsMyTeam bool
+	var fOrderby string
+	var fQuery string
+	var fResponderIDs []int
+	var fSecondsToAckFrom int64
+	var fSecondsToAckTo int64
+	var fSecondsToCloseFrom int64
+	var fSecondsToCloseTo int64
+	var fSeverities []string
+	var fStartTime string
+	var fTeamIDs []int
+	var fTimeZone string
+	var fSince, fUntil string
+	cmd := &cobra.Command{
+		Use:   "breakdown",
+		Short: "Get incident breakdown",
+		Long: `Get incident breakdown.
+
+Aggregate incidents into progress, severity, closed-by, hours, SLA and hour-of-week buckets.
+
+API: POST /insight/breakdown (insightBreakdown)
+
+Request fields:
+  --ack-sla-seconds int — Acknowledgement SLA in seconds, used by 'ack_bucket'; 0 or omitted means 300 (5 minutes). (min 0)
+  --asc bool — Sort ascending when 'true', descending (default) otherwise. Used by the incident list and export; '/insight/alert/topk-by-label' has its own 'asc'.
+  --channel-ids []int — Filter by channel IDs. At most 100 entries.
+  --close-sla-seconds int — Close SLA in seconds, used by 'close_bucket'; 0 or omitted means 3600 (1 hour). (min 0)
+  --compare-mode string — Comparison window; the default 'none' returns only the requested range. - 'none': no comparison. - 'prev_period': the equally long window immediately before 'start_time'. - 'prev_week': the same range shifted back 7 days. - 'prev_month': the same range shifted back one calendar month. - 'prev_year': the same range shifted back one calendar year. [none, prev_period, prev_week, prev_month, prev_year]
+  --description-html-to-text bool — Strip HTML markup from the description column when exporting.
+  --end-time string (required) — End time, Unix seconds. Must be greater than 'start_time'. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
+  --export-fields []string — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
+  --group-bys []string — Buckets to return, at most 10; an empty or omitted list returns every bucket except 'dow_hour'. - 'progress': triggered / processing / closed. - 'severity': critical / warning / info, with 'Other' for the rest. - 'closed_by': auto / manually / timeout / unclosed. - 'hours': work / off / sleep, with 'Other' for the rest. - 'ack_bucket': acknowledgement-SLA duration buckets. - 'close_bucket': close-SLA duration buckets. - 'dow_hour': incident counts per day of week and hour. [progress, severity, closed_by, hours, ack_bucket, close_bucket, dow_hour]
+  --incident-ids []string — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
+  --include-ever-muted bool — Include incidents that have ever been muted. By default, they are excluded.
+  --integration-ids []int — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
+  --is-my-team bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
+  --orderby string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]
+  --query string — Substring match on the incident title (SQL 'LIKE %query%').
+  --responder-ids []int — Filter by responder member IDs. Used by '/insight/responder' (which responders to return) and the incident list/export (incidents any of them responded to); ignored by the account/team/channel and top-K endpoints. At most 100 entries.
+  --seconds-to-ack-from int — Lower bound (inclusive) on time-to-acknowledge, in seconds. (min 0)
+  --seconds-to-ack-to int — Upper bound (exclusive) on time-to-acknowledge, in seconds. Must be greater than 'seconds_to_ack_from' when both are set: the incident list and export reject such a range with 'InvalidParameter', and other endpoints return an empty result. (min 0)
+  --seconds-to-close-from int — Lower bound (inclusive) on time-to-close, in seconds. (min 0)
+  --seconds-to-close-to int — Upper bound (exclusive) on time-to-close, in seconds. Must be greater than 'seconds_to_close_from' when both are set: the incident list and export reject such a range with 'InvalidParameter', and other endpoints return an empty result. (min 0)
+  --severities []string — Filter by severity: 'Critical', 'Warning', 'Info', or 'Ok'. At most 3 entries. [Critical, Warning, Info, Ok]
+  --start-time string (required) — Start time, Unix seconds. Must be greater than 0. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
+  --team-ids []int — Filter by team IDs. At most 100 entries.
+  --time-zone string — IANA time zone (for example 'Asia/Shanghai' or 'UTC') used to cut 'aggregate_unit' buckets; abbreviations such as 'EST' and 'Etc/GMT±N' are rejected. Defaults to UTC. '/insight/incident/export' uses it to render times, falling back to the account time zone and then 'Asia/Shanghai'.
+  --since string — Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+  --until string — Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.
+  fields (object, via --data) — Custom-field filters (exact match).
+  labels (object, via --data) — Label filters (exact match).
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - ack_stats (object) — Acknowledgement durations against the ack SLA; returned when 'ack_bucket' was requested.
+    - buckets (array<object>) (required) — Fixed duration buckets, from '0-30s' to '>72h', always all 14 entries.
+      - count (integer) (required) — Incidents that fell in this bucket.
+      - key (string) (required) — Bucket label, one of '0-30s', '30-60s', '1-2m', '2-5m', '5-10m', '10-15m', '15-30m', '30-60m', '1-2h', '2-4h', '4-8h', '8-24h', '24-72h', '>72h'.
+      - max_sec (integer) (required) — Upper bound of the bucket in seconds, inclusive; 0 on '>72h', which is open-ended.
+      - min_sec (integer) (required) — Lower bound of the bucket in seconds, exclusive; the first bucket '0-30s' starts at 0 inclusive.
+      - prev_count (integer) — Incidents in this bucket in the comparison window; present only when a comparison was requested.
+    - mean_seconds (number) (required) — Mean duration in seconds, rounded to two decimals; 0 when 'total_count' is 0.
+    - p50_seconds (number) (required) — Median duration in seconds, interpolated between bucket bounds; 0 when 'total_count' is 0.
+    - p90_seconds (number) (required) — 90th percentile duration in seconds, interpolated between bucket bounds; 0 when 'total_count' is 0.
+    - p95_seconds (number) (required) — 95th percentile duration in seconds, interpolated between bucket bounds; 0 when 'total_count' is 0.
+    - sla_met_count (integer) (required) — Incidents whose duration was within 'sla_seconds'.
+    - sla_pct (number) (required) — Share of incidents within the SLA in percent, rounded to two decimals; 0 when 'total_count' is 0.
+    - sla_seconds (integer) (required) — SLA threshold applied, in seconds: 'ack_sla_seconds' or 'close_sla_seconds' after defaults.
+    - total_count (integer) (required) — Incidents the duration could be measured on.
+  - close_stats (object) — Close durations against the close SLA; returned when 'close_bucket' was requested.
+    - buckets (array<object>) (required) — Fixed duration buckets, from '0-30s' to '>72h', always all 14 entries.
+      - count (integer) (required) — Incidents that fell in this bucket.
+      - key (string) (required) — Bucket label, one of '0-30s', '30-60s', '1-2m', '2-5m', '5-10m', '10-15m', '15-30m', '30-60m', '1-2h', '2-4h', '4-8h', '8-24h', '24-72h', '>72h'.
+      - max_sec (integer) (required) — Upper bound of the bucket in seconds, inclusive; 0 on '>72h', which is open-ended.
+      - min_sec (integer) (required) — Lower bound of the bucket in seconds, exclusive; the first bucket '0-30s' starts at 0 inclusive.
+      - prev_count (integer) — Incidents in this bucket in the comparison window; present only when a comparison was requested.
+    - mean_seconds (number) (required) — Mean duration in seconds, rounded to two decimals; 0 when 'total_count' is 0.
+    - p50_seconds (number) (required) — Median duration in seconds, interpolated between bucket bounds; 0 when 'total_count' is 0.
+    - p90_seconds (number) (required) — 90th percentile duration in seconds, interpolated between bucket bounds; 0 when 'total_count' is 0.
+    - p95_seconds (number) (required) — 95th percentile duration in seconds, interpolated between bucket bounds; 0 when 'total_count' is 0.
+    - sla_met_count (integer) (required) — Incidents whose duration was within 'sla_seconds'.
+    - sla_pct (number) (required) — Share of incidents within the SLA in percent, rounded to two decimals; 0 when 'total_count' is 0.
+    - sla_seconds (integer) (required) — SLA threshold applied, in seconds: 'ack_sla_seconds' or 'close_sla_seconds' after defaults.
+    - total_count (integer) (required) — Incidents the duration could be measured on.
+  - closed_by (array<object>) — Incidents by close reason, including 'unclosed'; returned when 'closed_by' was requested.
+    - count (integer) (required) — Incidents in this bucket.
+    - key (string) (required) — Bucket key, for example 'closed' for progress or 'critical' for severity.
+    - prev (integer) — Incidents in the same bucket in the comparison window; present only when a comparison was requested.
+    - share_pct (number) (required) — This bucket's share of 'total_incident_cnt' in percent, rounded to two decimals.
+  - compare_mode (string) — Comparison window actually applied; absent when no comparison was requested.
+  - compare_range (object) — A half-open time range used for spans and comparisons.
+    - end_time (string) (required) — Range end, Unix timestamp in seconds; exclusive. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - start_time (string) (required) — Range start, Unix timestamp in seconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - heatmap (array<object>) — Incident counts per day of week and hour; returned when 'dow_hour' was requested.
+    - count (integer) (required) — Incidents created in this slot.
+    - dow (integer) (required) — Day of week in 'time_zone': 0 is Monday and 6 is Sunday.
+    - hour (integer) (required) — Hour of day, 0–23.
+  - hours (array<object>) — Incidents by on-call hour class; returned when 'hours' was requested.
+    - count (integer) (required) — Incidents in this bucket.
+    - key (string) (required) — Bucket key, for example 'closed' for progress or 'critical' for severity.
+    - prev (integer) — Incidents in the same bucket in the comparison window; present only when a comparison was requested.
+    - share_pct (number) (required) — This bucket's share of 'total_incident_cnt' in percent, rounded to two decimals.
+  - progress (array<object>) — Incidents by lifecycle progress; returned when 'progress' was requested.
+    - count (integer) (required) — Incidents in this bucket.
+    - key (string) (required) — Bucket key, for example 'closed' for progress or 'critical' for severity.
+    - prev (integer) — Incidents in the same bucket in the comparison window; present only when a comparison was requested.
+    - share_pct (number) (required) — This bucket's share of 'total_incident_cnt' in percent, rounded to two decimals.
+  - severity (array<object>) — Incidents by severity; returned when 'severity' was requested.
+    - count (integer) (required) — Incidents in this bucket.
+    - key (string) (required) — Bucket key, for example 'closed' for progress or 'critical' for severity.
+    - prev (integer) — Incidents in the same bucket in the comparison window; present only when a comparison was requested.
+    - share_pct (number) (required) — This bucket's share of 'total_incident_cnt' in percent, rounded to two decimals.
+  - summary (object) — Totals for the whole requested range, returned with every non-heatmap group.
+    - prev_incident_cnt (integer) — Incidents in the comparison window; present only when a comparison was requested.
+    - prev_sleep_interruptions (integer) — Sleep interruptions in the comparison window; present only when a comparison was requested.
+    - sleep_interruption_pct (number) (required) — Sleep interruptions as a percentage of 'total_interruptions', rounded to two decimals; 0 when there are none.
+    - sleep_interruptions (integer) (required) — Interruptions that landed in the responder's sleep hours.
+    - total_incident_cnt (integer) (required) — Incidents created in the range after the filters.
+    - total_interruptions (integer) (required) — Notifications that interrupted an assigned responder.
+`,
+		Example: `  flashduty insight breakdown --data '{"ack_sla_seconds":300,"compare_mode":"prev_period","end_time":1744070400,"group_bys":["progress","severity","ack_bucket"],"start_time":1743465600,"team_ids":[4295771902131]}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				vEndTime, okEndTime, err := genParseTimeFlag(cmd, "end-time", fEndTime)
+				if err != nil {
+					return err
+				}
+				vStartTime, okStartTime, err := genParseTimeFlag(cmd, "start-time", fStartTime)
+				if err != nil {
+					return err
+				}
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("ack-sla-seconds") {
+						body["ack_sla_seconds"] = fAckSLASeconds
+					}
+					if cmd.Flags().Changed("asc") {
+						body["asc"] = fAsc
+					}
+					if cmd.Flags().Changed("channel-ids") {
+						body["channel_ids"] = fChannelIDs
+					}
+					if cmd.Flags().Changed("close-sla-seconds") {
+						body["close_sla_seconds"] = fCloseSLASeconds
+					}
+					if cmd.Flags().Changed("compare-mode") {
+						body["compare_mode"] = fCompareMode
+					}
+					if cmd.Flags().Changed("description-html-to-text") {
+						body["description_html_to_text"] = fDescriptionHTMLToText
+					}
+					if okEndTime {
+						body["end_time"] = vEndTime
+					}
+					if cmd.Flags().Changed("export-fields") {
+						body["export_fields"] = fExportFields
+					}
+					if cmd.Flags().Changed("group-bys") {
+						body["group_bys"] = fGroupBys
+					}
+					if cmd.Flags().Changed("incident-ids") {
+						body["incident_ids"] = fIncidentIDs
+					}
+					if cmd.Flags().Changed("include-ever-muted") {
+						body["include_ever_muted"] = fIncludeEverMuted
+					}
+					if cmd.Flags().Changed("integration-ids") {
+						body["integration_ids"] = fIntegrationIDs
+					}
+					if cmd.Flags().Changed("is-my-team") {
+						body["is_my_team"] = fIsMyTeam
+					}
+					if cmd.Flags().Changed("orderby") {
+						body["orderby"] = fOrderby
+					}
+					if cmd.Flags().Changed("query") {
+						body["query"] = fQuery
+					}
+					if cmd.Flags().Changed("responder-ids") {
+						body["responder_ids"] = fResponderIDs
+					}
+					if cmd.Flags().Changed("seconds-to-ack-from") {
+						body["seconds_to_ack_from"] = fSecondsToAckFrom
+					}
+					if cmd.Flags().Changed("seconds-to-ack-to") {
+						body["seconds_to_ack_to"] = fSecondsToAckTo
+					}
+					if cmd.Flags().Changed("seconds-to-close-from") {
+						body["seconds_to_close_from"] = fSecondsToCloseFrom
+					}
+					if cmd.Flags().Changed("seconds-to-close-to") {
+						body["seconds_to_close_to"] = fSecondsToCloseTo
+					}
+					if cmd.Flags().Changed("severities") {
+						body["severities"] = fSeverities
+					}
+					if okStartTime {
+						body["start_time"] = vStartTime
+					}
+					if cmd.Flags().Changed("team-ids") {
+						body["team_ids"] = fTeamIDs
+					}
+					if cmd.Flags().Changed("time-zone") {
+						body["time_zone"] = fTimeZone
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start_time", End: "end_time", Millis: false, Where: "--data or --start-time/--end-time"}, fSince, fUntil); err != nil {
+					return err
+				}
+				req := new(flashduty.InsightBreakdownRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.Analytics.Breakdown(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Analytics", "Breakdown"))
+			})
+		},
+	}
+	cmd.Flags().Int64Var(&fAckSLASeconds, "ack-sla-seconds", 0, "Acknowledgement SLA in seconds, used by 'ack_bucket'; 0 or omitted means 300 (5 minutes). (min 0)")
+	cmd.Flags().BoolVar(&fAsc, "asc", false, "Sort ascending when 'true', descending (default) otherwise. Used by the incident list and export; '/insight/alert/topk-by-label' has its own 'asc'.")
+	cmd.Flags().IntSliceVar(&fChannelIDs, "channel-ids", nil, "Filter by channel IDs. At most 100 entries.")
+	cmd.Flags().Int64Var(&fCloseSLASeconds, "close-sla-seconds", 0, "Close SLA in seconds, used by 'close_bucket'; 0 or omitted means 3600 (1 hour). (min 0)")
+	cmd.Flags().StringVar(&fCompareMode, "compare-mode", "", "Comparison window; the default 'none' returns only the requested range. - 'none': no comparison. - 'prev_period': the equally long window immediately before 'start_time'. - 'prev_week': the same range shifted back 7 days. - 'prev_month': the same range shifted back one calendar month. - 'prev_year': the same range shifted back one calendar year. [none, prev_period, prev_week, prev_month, prev_year]")
+	cmd.Flags().BoolVar(&fDescriptionHTMLToText, "description-html-to-text", false, "Strip HTML markup from the description column when exporting.")
+	cmd.Flags().StringVar(&fEndTime, "end-time", "", "End time, Unix seconds. Must be greater than 'start_time'. (required) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
+	cmd.Flags().StringSliceVar(&fExportFields, "export-fields", nil, "CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.")
+	cmd.Flags().StringSliceVar(&fGroupBys, "group-bys", nil, "Buckets to return, at most 10; an empty or omitted list returns every bucket except 'dow_hour'. - 'progress': triggered / processing / closed. - 'severity': critical / warning / info, with 'Other' for the rest. - 'closed_by': auto / manually / timeout / unclosed. - 'hours': work / off / sleep, with 'Other' for the rest. - 'ack_bucket': acknowledgement-SLA duration buckets. - 'close_bucket': close-SLA duration buckets. - 'dow_hour': incident counts per day of week and hour. [progress, severity, closed_by, hours, ack_bucket, close_bucket, dow_hour]")
+	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.")
+	cmd.Flags().BoolVar(&fIncludeEverMuted, "include-ever-muted", false, "Include incidents that have ever been muted. By default, they are excluded.")
+	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.")
+	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.")
+	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]")
+	cmd.Flags().StringVar(&fQuery, "query", "", "Substring match on the incident title (SQL 'LIKE %query%').")
+	cmd.Flags().IntSliceVar(&fResponderIDs, "responder-ids", nil, "Filter by responder member IDs. Used by '/insight/responder' (which responders to return) and the incident list/export (incidents any of them responded to); ignored by the account/team/channel and top-K endpoints. At most 100 entries.")
+	cmd.Flags().Int64Var(&fSecondsToAckFrom, "seconds-to-ack-from", 0, "Lower bound (inclusive) on time-to-acknowledge, in seconds. (min 0)")
+	cmd.Flags().Int64Var(&fSecondsToAckTo, "seconds-to-ack-to", 0, "Upper bound (exclusive) on time-to-acknowledge, in seconds. Must be greater than 'seconds_to_ack_from' when both are set: the incident list and export reject such a range with 'InvalidParameter', and other endpoints return an empty result. (min 0)")
+	cmd.Flags().Int64Var(&fSecondsToCloseFrom, "seconds-to-close-from", 0, "Lower bound (inclusive) on time-to-close, in seconds. (min 0)")
+	cmd.Flags().Int64Var(&fSecondsToCloseTo, "seconds-to-close-to", 0, "Upper bound (exclusive) on time-to-close, in seconds. Must be greater than 'seconds_to_close_from' when both are set: the incident list and export reject such a range with 'InvalidParameter', and other endpoints return an empty result. (min 0)")
+	cmd.Flags().StringSliceVar(&fSeverities, "severities", nil, "Filter by severity: 'Critical', 'Warning', 'Info', or 'Ok'. At most 3 entries. [Critical, Warning, Info, Ok]")
+	cmd.Flags().StringVar(&fStartTime, "start-time", "", "Start time, Unix seconds. Must be greater than 0. (required) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
+	cmd.Flags().IntSliceVar(&fTeamIDs, "team-ids", nil, "Filter by team IDs. At most 100 entries.")
+	cmd.Flags().StringVar(&fTimeZone, "time-zone", "", "IANA time zone (for example 'Asia/Shanghai' or 'UTC') used to cut 'aggregate_unit' buckets; abbreviations such as 'EST' and 'Etc/GMT±N' are rejected. Defaults to UTC. '/insight/incident/export' uses it to render times, falling back to the account time zone and then 'Asia/Shanghai'.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
 func genAnalyticsByAccountCmd() *cobra.Command {
 	var dataJSON string
 	var fAggregateUnit string
@@ -18,6 +285,7 @@ func genAnalyticsByAccountCmd() *cobra.Command {
 	var fExportFields []string
 	var fIncidentIDs []string
 	var fIncludeEverMuted bool
+	var fIntegrationIDs []int
 	var fIsMyTeam bool
 	var fOrderby string
 	var fQuery string
@@ -50,6 +318,7 @@ Request fields:
   --export-fields []string — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
   --incident-ids []string — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
   --include-ever-muted bool — Include incidents that have ever been muted. By default, they are excluded.
+  --integration-ids []int — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
   --is-my-team bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
   --orderby string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]
   --query string — Substring match on the incident title (SQL 'LIKE %query%').
@@ -136,6 +405,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("include-ever-muted") {
 						body["include_ever_muted"] = fIncludeEverMuted
 					}
+					if cmd.Flags().Changed("integration-ids") {
+						body["integration_ids"] = fIntegrationIDs
+					}
 					if cmd.Flags().Changed("is-my-team") {
 						body["is_my_team"] = fIsMyTeam
 					}
@@ -203,6 +475,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().StringSliceVar(&fExportFields, "export-fields", nil, "CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.")
 	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.")
 	cmd.Flags().BoolVar(&fIncludeEverMuted, "include-ever-muted", false, "Include incidents that have ever been muted. By default, they are excluded.")
+	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Substring match on the incident title (SQL 'LIKE %query%').")
@@ -232,6 +505,7 @@ func genAnalyticsByChannelCmd() *cobra.Command {
 	var fExportFields []string
 	var fIncidentIDs []string
 	var fIncludeEverMuted bool
+	var fIntegrationIDs []int
 	var fIsMyTeam bool
 	var fOrderby string
 	var fQuery string
@@ -264,6 +538,7 @@ Request fields:
   --export-fields []string — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
   --incident-ids []string — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
   --include-ever-muted bool — Include incidents that have ever been muted. By default, they are excluded.
+  --integration-ids []int — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
   --is-my-team bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
   --orderby string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]
   --query string — Substring match on the incident title (SQL 'LIKE %query%').
@@ -350,6 +625,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("include-ever-muted") {
 						body["include_ever_muted"] = fIncludeEverMuted
 					}
+					if cmd.Flags().Changed("integration-ids") {
+						body["integration_ids"] = fIntegrationIDs
+					}
 					if cmd.Flags().Changed("is-my-team") {
 						body["is_my_team"] = fIsMyTeam
 					}
@@ -417,6 +695,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().StringSliceVar(&fExportFields, "export-fields", nil, "CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.")
 	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.")
 	cmd.Flags().BoolVar(&fIncludeEverMuted, "include-ever-muted", false, "Include incidents that have ever been muted. By default, they are excluded.")
+	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Substring match on the incident title (SQL 'LIKE %query%').")
@@ -446,6 +725,7 @@ func genAnalyticsByResponderCmd() *cobra.Command {
 	var fExportFields []string
 	var fIncidentIDs []string
 	var fIncludeEverMuted bool
+	var fIntegrationIDs []int
 	var fIsMyTeam bool
 	var fOrderby string
 	var fQuery string
@@ -478,6 +758,7 @@ Request fields:
   --export-fields []string — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
   --incident-ids []string — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
   --include-ever-muted bool — Include incidents that have ever been muted. By default, they are excluded.
+  --integration-ids []int — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
   --is-my-team bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
   --orderby string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]
   --query string — Substring match on the incident title (SQL 'LIKE %query%').
@@ -555,6 +836,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("include-ever-muted") {
 						body["include_ever_muted"] = fIncludeEverMuted
 					}
+					if cmd.Flags().Changed("integration-ids") {
+						body["integration_ids"] = fIntegrationIDs
+					}
 					if cmd.Flags().Changed("is-my-team") {
 						body["is_my_team"] = fIsMyTeam
 					}
@@ -622,6 +906,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().StringSliceVar(&fExportFields, "export-fields", nil, "CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.")
 	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.")
 	cmd.Flags().BoolVar(&fIncludeEverMuted, "include-ever-muted", false, "Include incidents that have ever been muted. By default, they are excluded.")
+	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Substring match on the incident title (SQL 'LIKE %query%').")
@@ -651,6 +936,7 @@ func genAnalyticsByTeamCmd() *cobra.Command {
 	var fExportFields []string
 	var fIncidentIDs []string
 	var fIncludeEverMuted bool
+	var fIntegrationIDs []int
 	var fIsMyTeam bool
 	var fOrderby string
 	var fQuery string
@@ -683,6 +969,7 @@ Request fields:
   --export-fields []string — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
   --incident-ids []string — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
   --include-ever-muted bool — Include incidents that have ever been muted. By default, they are excluded.
+  --integration-ids []int — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
   --is-my-team bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
   --orderby string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]
   --query string — Substring match on the incident title (SQL 'LIKE %query%').
@@ -769,6 +1056,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("include-ever-muted") {
 						body["include_ever_muted"] = fIncludeEverMuted
 					}
+					if cmd.Flags().Changed("integration-ids") {
+						body["integration_ids"] = fIntegrationIDs
+					}
 					if cmd.Flags().Changed("is-my-team") {
 						body["is_my_team"] = fIsMyTeam
 					}
@@ -836,6 +1126,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().StringSliceVar(&fExportFields, "export-fields", nil, "CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.")
 	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.")
 	cmd.Flags().BoolVar(&fIncludeEverMuted, "include-ever-muted", false, "Include incidents that have ever been muted. By default, they are excluded.")
+	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Substring match on the incident title (SQL 'LIKE %query%').")
@@ -865,6 +1156,7 @@ func genAnalyticsChannelExportCmd() *cobra.Command {
 	var fExportFields []string
 	var fIncidentIDs []string
 	var fIncludeEverMuted bool
+	var fIntegrationIDs []int
 	var fIsMyTeam bool
 	var fOrderby string
 	var fQuery string
@@ -897,6 +1189,7 @@ Request fields:
   --export-fields []string — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
   --incident-ids []string — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
   --include-ever-muted bool — Include incidents that have ever been muted. By default, they are excluded.
+  --integration-ids []int — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
   --is-my-team bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
   --orderby string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]
   --query string — Substring match on the incident title (SQL 'LIKE %query%').
@@ -950,6 +1243,9 @@ Request fields:
 					}
 					if cmd.Flags().Changed("include-ever-muted") {
 						body["include_ever_muted"] = fIncludeEverMuted
+					}
+					if cmd.Flags().Changed("integration-ids") {
+						body["integration_ids"] = fIntegrationIDs
 					}
 					if cmd.Flags().Changed("is-my-team") {
 						body["is_my_team"] = fIsMyTeam
@@ -1018,6 +1314,7 @@ Request fields:
 	cmd.Flags().StringSliceVar(&fExportFields, "export-fields", nil, "CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.")
 	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.")
 	cmd.Flags().BoolVar(&fIncludeEverMuted, "include-ever-muted", false, "Include incidents that have ever been muted. By default, they are excluded.")
+	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Substring match on the incident title (SQL 'LIKE %query%').")
@@ -1046,6 +1343,7 @@ func genAnalyticsIncidentExportCmd() *cobra.Command {
 	var fExportFields []string
 	var fIncidentIDs []string
 	var fIncludeEverMuted bool
+	var fIntegrationIDs []int
 	var fIsMyTeam bool
 	var fOrderby string
 	var fQuery string
@@ -1076,6 +1374,7 @@ Request fields:
   --export-fields []string
   --incident-ids []string
   --include-ever-muted bool
+  --integration-ids []int
   --is-my-team bool
   --orderby string
   --query string
@@ -1117,6 +1416,9 @@ Request fields:
 					}
 					if cmd.Flags().Changed("include-ever-muted") {
 						body["include_ever_muted"] = fIncludeEverMuted
+					}
+					if cmd.Flags().Changed("integration-ids") {
+						body["integration_ids"] = fIntegrationIDs
 					}
 					if cmd.Flags().Changed("is-my-team") {
 						body["is_my_team"] = fIsMyTeam
@@ -1181,6 +1483,7 @@ Request fields:
 	cmd.Flags().StringSliceVar(&fExportFields, "export-fields", nil, "Request field ")
 	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Request field ")
 	cmd.Flags().BoolVar(&fIncludeEverMuted, "include-ever-muted", false, "Request field ")
+	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Request field ")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "Request field ")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Request field ")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Request field ")
@@ -1211,6 +1514,7 @@ func genAnalyticsIncidentListCmd() *cobra.Command {
 	var fExportFields []string
 	var fIncidentIDs []string
 	var fIncludeEverMuted bool
+	var fIntegrationIDs []int
 	var fIsMyTeam bool
 	var fOrderby string
 	var fQuery string
@@ -1244,6 +1548,7 @@ Request fields:
   --export-fields []string — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
   --incident-ids []string — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
   --include-ever-muted bool — Include incidents that have ever been muted. By default, they are excluded.
+  --integration-ids []int — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
   --is-my-team bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
   --orderby string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]
   --query string — Substring match on the incident title (SQL 'LIKE %query%').
@@ -1362,6 +1667,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("include-ever-muted") {
 						body["include_ever_muted"] = fIncludeEverMuted
 					}
+					if cmd.Flags().Changed("integration-ids") {
+						body["integration_ids"] = fIntegrationIDs
+					}
 					if cmd.Flags().Changed("is-my-team") {
 						body["is_my_team"] = fIsMyTeam
 					}
@@ -1428,6 +1736,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().StringSliceVar(&fExportFields, "export-fields", nil, "CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.")
 	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.")
 	cmd.Flags().BoolVar(&fIncludeEverMuted, "include-ever-muted", false, "Include incidents that have ever been muted. By default, they are excluded.")
+	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Substring match on the incident title (SQL 'LIKE %query%').")
@@ -1456,6 +1765,7 @@ func genAnalyticsResponderExportCmd() *cobra.Command {
 	var fExportFields []string
 	var fIncidentIDs []string
 	var fIncludeEverMuted bool
+	var fIntegrationIDs []int
 	var fIsMyTeam bool
 	var fOrderby string
 	var fQuery string
@@ -1488,6 +1798,7 @@ Request fields:
   --export-fields []string — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
   --incident-ids []string — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
   --include-ever-muted bool — Include incidents that have ever been muted. By default, they are excluded.
+  --integration-ids []int — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
   --is-my-team bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
   --orderby string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]
   --query string — Substring match on the incident title (SQL 'LIKE %query%').
@@ -1541,6 +1852,9 @@ Request fields:
 					}
 					if cmd.Flags().Changed("include-ever-muted") {
 						body["include_ever_muted"] = fIncludeEverMuted
+					}
+					if cmd.Flags().Changed("integration-ids") {
+						body["integration_ids"] = fIntegrationIDs
 					}
 					if cmd.Flags().Changed("is-my-team") {
 						body["is_my_team"] = fIsMyTeam
@@ -1609,6 +1923,7 @@ Request fields:
 	cmd.Flags().StringSliceVar(&fExportFields, "export-fields", nil, "CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.")
 	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.")
 	cmd.Flags().BoolVar(&fIncludeEverMuted, "include-ever-muted", false, "Include incidents that have ever been muted. By default, they are excluded.")
+	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Substring match on the incident title (SQL 'LIKE %query%').")
@@ -1638,6 +1953,7 @@ func genAnalyticsTeamExportCmd() *cobra.Command {
 	var fExportFields []string
 	var fIncidentIDs []string
 	var fIncludeEverMuted bool
+	var fIntegrationIDs []int
 	var fIsMyTeam bool
 	var fOrderby string
 	var fQuery string
@@ -1670,6 +1986,7 @@ Request fields:
   --export-fields []string — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
   --incident-ids []string — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
   --include-ever-muted bool — Include incidents that have ever been muted. By default, they are excluded.
+  --integration-ids []int — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
   --is-my-team bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
   --orderby string — Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]
   --query string — Substring match on the incident title (SQL 'LIKE %query%').
@@ -1723,6 +2040,9 @@ Request fields:
 					}
 					if cmd.Flags().Changed("include-ever-muted") {
 						body["include_ever_muted"] = fIncludeEverMuted
+					}
+					if cmd.Flags().Changed("integration-ids") {
+						body["integration_ids"] = fIntegrationIDs
 					}
 					if cmd.Flags().Changed("is-my-team") {
 						body["is_my_team"] = fIsMyTeam
@@ -1791,6 +2111,7 @@ Request fields:
 	cmd.Flags().StringSliceVar(&fExportFields, "export-fields", nil, "CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.")
 	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.")
 	cmd.Flags().BoolVar(&fIncludeEverMuted, "include-ever-muted", false, "Include incidents that have ever been muted. By default, they are excluded.")
+	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field of the incident list; only 'created_at' (incident creation time, the default). Used by '/insight/incident/list' and '/insight/incident/export'. [created_at]")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Substring match on the incident title (SQL 'LIKE %query%').")
@@ -1820,6 +2141,7 @@ func genAnalyticsTopkAlertsByLabelCmd() *cobra.Command {
 	var fExportFields []string
 	var fIncidentIDs []string
 	var fIncludeEverMuted bool
+	var fIntegrationIDs []int
 	var fIsMyTeam bool
 	var fK int64
 	var fLabel string
@@ -1854,6 +2176,7 @@ Request fields:
   --export-fields []string — CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.
   --incident-ids []string — Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.
   --include-ever-muted bool — Include incidents that have ever been muted. By default, they are excluded.
+  --integration-ids []int — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.
   --is-my-team bool — Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.
   --k int — Number of label values to return, between 1 and 100 (default 20). With 'split_hours', applied per hour bucket. (1-100)
   --label string (required) — Aggregation dimension. 'check' aggregates by the event's 'labels.check' label (monitoring check); 'resource' aggregates by the 'labels.resource' label (monitored resource identifier). [check, resource]
@@ -1916,6 +2239,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					}
 					if cmd.Flags().Changed("include-ever-muted") {
 						body["include_ever_muted"] = fIncludeEverMuted
+					}
+					if cmd.Flags().Changed("integration-ids") {
+						body["integration_ids"] = fIntegrationIDs
 					}
 					if cmd.Flags().Changed("is-my-team") {
 						body["is_my_team"] = fIsMyTeam
@@ -1990,6 +2316,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().StringSliceVar(&fExportFields, "export-fields", nil, "CSV column keys to include in the export, in the given order; unknown or duplicate keys are rejected. The valid key set differs per export endpoint — see each export operation's description. Only used by the export endpoints; at most 50 entries.")
 	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Filter by incident IDs (24-character hex). Used only by the incident list and export. At most 100 entries.")
 	cmd.Flags().BoolVar(&fIncludeEverMuted, "include-ever-muted", false, "Include incidents that have ever been muted. By default, they are excluded.")
+	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive. The deprecated 'data_source_ids' is folded into this list.")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "Restrict results to the caller's teams (intersected with 'team_ids' when both are set). When that intersection is empty, or the caller belongs to no team, the result is empty.")
 	cmd.Flags().Int64Var(&fK, "k", 0, "Number of label values to return, between 1 and 100 (default 20). With 'split_hours', applied per hour bucket. (1-100)")
 	cmd.Flags().StringVar(&fLabel, "label", "", "Aggregation dimension. 'check' aggregates by the event's 'labels.check' label (monitoring check); 'resource' aggregates by the 'labels.resource' label (monitored resource identifier). (required) [check, resource]")
@@ -2013,6 +2340,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 
 func registerGeneratedAnalytics(root *cobra.Command) {
 	gInsight := genGroup(root, "insight", "On-call/Analytics API")
+	genAddLeaf(gInsight, genAnalyticsBreakdownCmd())
 	genAddLeaf(gInsight, genAnalyticsByAccountCmd())
 	genAddLeaf(gInsight, genAnalyticsByChannelCmd())
 	genAddLeaf(gInsight, genAnalyticsByResponderCmd())

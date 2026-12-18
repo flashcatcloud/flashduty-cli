@@ -260,7 +260,7 @@ Request fields:
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - content_type (string) (required) — MIME type, derived from the file-name extension when the file was produced: 'text/html' (.html/.htm), 'text/markdown' (.md), 'text/plain' (.txt/.log), 'text/csv', 'text/yaml' (.yaml/.yml), 'text/x-python', 'text/x-go', 'text/x-sh', 'application/json', 'application/xml', 'application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/svg+xml', 'image/webp', 'application/zip', 'application/gzip' (.tar/.gz/.tgz); any other extension is 'application/octet-stream'.
-  - download_url (string) (required) — Relative URL ('/safari/artifact/stream?...') that serves the file as an attachment. Prepend the API base 'https://api.flashcat.cloud' before use; expires with 'expires_in'.
+  - download_url (string) (required) — Relative URL ('/safari/artifact/stream?...') that serves the file as an attachment. Prepend the API base 'https://api.flashduty.com' before use; expires with 'expires_in'.
   - expires_in (integer) (required) — Validity of both URLs in seconds. Always '300'.
   - frame_base (string) — Frame URL directory of this artifact version, ending with '/'; append a file's relative path to load any file of a multi-file version. Empty, and therefore omitted, for single-object rows, whose frame route resolves only the file's own name.
   - frame_expires_in (integer) (required) — Validity of 'frame_url' and 'frame_base' in seconds. Always '43200' (12 hours).

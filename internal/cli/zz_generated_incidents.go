@@ -1704,6 +1704,7 @@ func genIncidentsListCmd() *cobra.Command {
 	var fHasUnfinishedWorkItem bool
 	var fIncidentIDs []string
 	var fIncidentSeverity string
+	var fIntegrationIDs []int
 	var fIntegrationTypes []string
 	var fIsMyChannel bool
 	var fIsMyTeam bool
@@ -1739,6 +1740,7 @@ Request fields:
   --has-unfinished-work-item bool — When true, include only incidents that still have an action item or follow-up that is neither 'done' nor 'cancelled'. 'false' applies no filter.
   --incident-ids []string — Restrict to the given incident IDs. At most 100 items per request; split larger sets into several calls.
   --incident-severity string — Comma-separated severities to match, for example 'Critical,Warning'. Values: 'Critical' most severe, 'Warning', 'Info' least severe.
+  --integration-ids []int — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive.
   --integration-types []string — Keep only incidents holding an alert from any of these integration types (plugin keys, e.g. 'prometheus', 'aliyun.cm'); any listed value matches. Omit to skip this filter.
   --is-my-channel bool — When true, restrict to incidents in channels the user personally owns.
   --is-my-team bool — When true, restrict to incidents in channels owned by the user's teams.
@@ -1970,6 +1972,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("incident-severity") {
 						body["incident_severity"] = fIncidentSeverity
 					}
+					if cmd.Flags().Changed("integration-ids") {
+						body["integration_ids"] = fIntegrationIDs
+					}
 					if cmd.Flags().Changed("integration-types") {
 						body["integration_types"] = fIntegrationTypes
 					}
@@ -2039,6 +2044,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().BoolVar(&fHasUnfinishedWorkItem, "has-unfinished-work-item", false, "When true, include only incidents that still have an action item or follow-up that is neither 'done' nor 'cancelled'. 'false' applies no filter.")
 	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Restrict to the given incident IDs. At most 100 items per request; split larger sets into several calls.")
 	cmd.Flags().StringVar(&fIncidentSeverity, "incident-severity", "", "Comma-separated severities to match, for example 'Critical,Warning'. Values: 'Critical' most severe, 'Warning', 'Info' least severe.")
+	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive.")
 	cmd.Flags().StringSliceVar(&fIntegrationTypes, "integration-types", nil, "Keep only incidents holding an alert from any of these integration types (plugin keys, e.g. 'prometheus', 'aliyun.cm'); any listed value matches. Omit to skip this filter.")
 	cmd.Flags().BoolVar(&fIsMyChannel, "is-my-channel", false, "When true, restrict to incidents in channels the user personally owns.")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "When true, restrict to incidents in channels owned by the user's teams.")

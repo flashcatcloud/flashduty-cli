@@ -8,6 +8,173 @@ import (
 	flashduty "github.com/flashcatcloud/go-flashduty"
 )
 
+func genIssuesNoteReadListCmd() *cobra.Command {
+	var dataJSON string
+	var fIssueID string
+	cmd := &cobra.Command{
+		Use:   "issue-note-list <issue-id>",
+		Short: "List issue notes",
+		Long: `List issue notes.
+
+Return an issue's notes, newest first.
+
+API: POST /rum/issue/note/list (rum-issue-note-read-list)
+
+Request fields:
+  --issue-id string (required) — Issue whose notes to return. Get issue IDs via 'POST /rum/issue/list'.
+
+Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
+  - items (array<object>) — Notes of the issue, newest first. At most the 200 newest notes are returned.
+    - content (string) (required) — Note text as stored, without leading or trailing whitespace. 1–2,000 characters.
+    - created_at (string) (required) — When the note was written, Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - created_by (integer) (required) — Person ID of the member who wrote the note; the only member who can delete it.
+    - issue_id (string) (required) — Issue the note belongs to.
+    - note_id (integer) (required) — Note ID, unique within the account. Use it to delete the note.
+`,
+		Args:    requireBodyFieldOrExactArg("issue_id", "issue-id"),
+		Example: `  flashduty rum issue-note-list --data '{"issue_id":"NHEacQHi2DhXqobr9qPQz9"}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if err := genFoldPositional(args, body, "issue_id", "string"); err != nil {
+						return err
+					}
+					if cmd.Flags().Changed("issue-id") {
+						body["issue_id"] = fIssueID
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				req := new(flashduty.RUMIssueNoteListRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.Issues.NoteReadList(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Issues", "NoteReadList"))
+			})
+		},
+	}
+	cmd.Flags().StringVar(&fIssueID, "issue-id", "", "Issue whose notes to return. Get issue IDs via 'POST /rum/issue/list'. (required)")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
+func genIssuesNoteWriteCreateCmd() *cobra.Command {
+	var dataJSON string
+	var fContent string
+	var fIssueID string
+	cmd := &cobra.Command{
+		Use:   "issue-note-create <issue-id>",
+		Short: "Create issue note",
+		Long: `Create issue note.
+
+Add a note recording how an issue is being handled.
+
+API: POST /rum/issue/note/create (rum-issue-note-write-create)
+
+Request fields:
+  --content string — Note text. Trimmed before it is stored; must then be 1–2,000 characters.
+  --issue-id string (required) — Issue to note. Get issue IDs via 'POST /rum/issue/list'.
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - content (string) (required) — Note text as stored, without leading or trailing whitespace. 1–2,000 characters.
+  - created_at (string) (required) — When the note was written, Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - created_by (integer) (required) — Person ID of the member who wrote the note; the only member who can delete it.
+  - issue_id (string) (required) — Issue the note belongs to.
+  - note_id (integer) (required) — Note ID, unique within the account. Use it to delete the note.
+`,
+		Args:    requireBodyFieldOrExactArg("issue_id", "issue-id"),
+		Example: `  flashduty rum issue-note-create --data '{"content":"Reproduced on iOS 17.4: the crash comes from the checkout screen reading an undefined discount object.","issue_id":"NHEacQHi2DhXqobr9qPQz9"}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if err := genFoldPositional(args, body, "issue_id", "string"); err != nil {
+						return err
+					}
+					if cmd.Flags().Changed("content") {
+						body["content"] = fContent
+					}
+					if cmd.Flags().Changed("issue-id") {
+						body["issue_id"] = fIssueID
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				req := new(flashduty.RUMIssueNoteCreateRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.Issues.NoteWriteCreate(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Issues", "NoteWriteCreate"))
+			})
+		},
+	}
+	cmd.Flags().StringVar(&fContent, "content", "", "Note text. Trimmed before it is stored; must then be 1–2,000 characters.")
+	cmd.Flags().StringVar(&fIssueID, "issue-id", "", "Issue to note. Get issue IDs via 'POST /rum/issue/list'. (required)")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
+func genIssuesNoteWriteDeleteCmd() *cobra.Command {
+	var dataJSON string
+	var fIssueID string
+	var fNoteID int64
+	cmd := &cobra.Command{
+		Use:   "issue-note-delete",
+		Short: "Delete issue note",
+		Long: `Delete issue note.
+
+Delete a note written on an issue.
+
+API: POST /rum/issue/note/delete (rum-issue-note-write-delete)
+
+Request fields:
+  --issue-id string (required) — Issue the note belongs to. Get issue IDs via 'POST /rum/issue/list'.
+  --note-id int (required) — Note to delete. Get note IDs via 'POST /rum/issue/note/list'. (min 1)
+`,
+		Example: `  flashduty rum issue-note-delete --data '{"issue_id":"NHEacQHi2DhXqobr9qPQz9","note_id":8412}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("issue-id") {
+						body["issue_id"] = fIssueID
+					}
+					if cmd.Flags().Changed("note-id") {
+						body["note_id"] = fNoteID
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				req := new(flashduty.RUMIssueNoteDeleteRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				resp, err := ctx.Client.Issues.NoteWriteDelete(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printRawOrNoPayload(ctx, resp)
+			})
+		},
+	}
+	cmd.Flags().StringVar(&fIssueID, "issue-id", "", "Issue the note belongs to. Get issue IDs via 'POST /rum/issue/list'. (required)")
+	cmd.Flags().Int64Var(&fNoteID, "note-id", 0, "Note to delete. Get note IDs via 'POST /rum/issue/note/list'. (required) (min 1)")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
 func genIssuesReadExportCmd() *cobra.Command {
 	var dataJSON string
 	var fP int64
@@ -15,6 +182,7 @@ func genIssuesReadExportCmd() *cobra.Command {
 	var fSearchAfterCtx string
 	var fApplicationIDs []string
 	var fAsc bool
+	var fAssigneeIDs []int
 	var fByIntersection bool
 	var fConsoleOrigin string
 	var fDql string
@@ -44,6 +212,7 @@ Request fields:
   --search-after-ctx string
   --application-ids []string — Filter by application IDs. Get IDs via 'POST /rum/application/list'.
   --asc bool — Sort ascending when 'true'; descending by default.
+  --assignee-ids []int — Filter by assignee Person IDs. Include '0' to also match issues nobody handles.
   --by-intersection bool — When 'true', match by time-range overlap: export issues still active within the window ('last_seen_timestamp' >= 'start_time') even if created before it. Default 'false' exports only issues created inside the window.
   --console-origin string — Console origin used to build the 'issue_url' column, e.g. 'https://console.flashduty.com'; a trailing '/' is trimmed. The service cannot infer it. When omitted, 'issue_url' holds only the path '/rum/error-tracking/issue/<issue_id>'.
   --dql string — DQL query for advanced filtering. Field names must be fields of the 'issue' scope (see 'POST /rum/field/list' with 'scopes: ["issue"]'); a bare full-text term searches the error message. Cannot be used with 'sql'. A value list in a filter ('field:(a OR b ...)') may hold at most 100 values.
@@ -78,6 +247,9 @@ Request fields:
 					}
 					if cmd.Flags().Changed("asc") {
 						body["asc"] = fAsc
+					}
+					if cmd.Flags().Changed("assignee-ids") {
+						body["assignee_ids"] = fAssigneeIDs
 					}
 					if cmd.Flags().Changed("by-intersection") {
 						body["by_intersection"] = fByIntersection
@@ -143,6 +315,7 @@ Request fields:
 	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Request field ")
 	cmd.Flags().StringSliceVar(&fApplicationIDs, "application-ids", nil, "Filter by application IDs. Get IDs via 'POST /rum/application/list'.")
 	cmd.Flags().BoolVar(&fAsc, "asc", false, "Sort ascending when 'true'; descending by default.")
+	cmd.Flags().IntSliceVar(&fAssigneeIDs, "assignee-ids", nil, "Filter by assignee Person IDs. Include '0' to also match issues nobody handles.")
 	cmd.Flags().BoolVar(&fByIntersection, "by-intersection", false, "When 'true', match by time-range overlap: export issues still active within the window ('last_seen_timestamp' >= 'start_time') even if created before it. Default 'false' exports only issues created inside the window.")
 	cmd.Flags().StringVar(&fConsoleOrigin, "console-origin", "", "Console origin used to build the 'issue_url' column, e.g. 'https://console.flashduty.com'; a trailing '/' is trimmed. The service cannot infer it. When omitted, 'issue_url' holds only the path '/rum/error-tracking/issue/<issue_id>'.")
 	cmd.Flags().StringVar(&fDql, "dql", "", "DQL query for advanced filtering. Field names must be fields of the 'issue' scope (see 'POST /rum/field/list' with 'scopes: [\"issue\"]'); a bare full-text term searches the error message. Cannot be used with 'sql'. A value list in a filter ('field:(a OR b ...)') may hold at most 100 values.")
@@ -181,6 +354,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - age (integer) (required) — Time span between the first and most recent occurrence, in seconds.
   - application_id (string) (required) — ID of the RUM application this issue belongs to.
   - application_name (string) (required) — Name of the owning application, resolved by 'application_id' at query time (reflects the application's current name).
+  - assignee_id (integer) (required) — Person ID of the member handling the issue; '0' when nobody handles it.
   - created_at (string) (required) — Issue creation time (client time of the first error event), Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - error (object) (required) — Representative error of this issue, taken from the error event that created it.
     - message (string) — Normalized error message, truncated to at most 512 characters.
@@ -254,6 +428,7 @@ func genIssuesReadListCmd() *cobra.Command {
 	var fSearchAfterCtx string
 	var fApplicationIDs []string
 	var fAsc bool
+	var fAssigneeIDs []int
 	var fByIntersection bool
 	var fDql string
 	var fEndTime int64
@@ -280,6 +455,7 @@ Request fields:
   --search-after-ctx string
   --application-ids []string — Filter by application IDs. Get IDs via 'POST /rum/application/list'.
   --asc bool — Sort ascending when 'true'; descending by default.
+  --assignee-ids []int — Filter by assignee Person IDs. Include '0' to also match issues nobody handles.
   --by-intersection bool — When 'true', match by time-range overlap: return issues still active within the window ('last_seen_timestamp' >= 'start_time') even if created before it. Default 'false' returns only issues created inside the window.
   --dql string — DQL query for advanced filtering. Field names must be fields of the 'issue' scope (see 'POST /rum/field/list' with 'scopes: ["issue"]'); a bare full-text term searches the error message. Cannot be used with 'sql'. A value list in a filter ('field:(a OR b ...)') may hold at most 100 values.
   --end-time int (required) — End of the time range, Unix epoch milliseconds. Must be greater than 'start_time'; maximum range: 183 days.
@@ -299,6 +475,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - age (integer) (required) — Time span between the first and most recent occurrence, in seconds.
     - application_id (string) (required) — ID of the RUM application this issue belongs to.
     - application_name (string) (required) — Name of the owning application, resolved by 'application_id' at query time (reflects the application's current name).
+    - assignee_id (integer) (required) — Person ID of the member handling the issue; '0' when nobody handles it.
     - created_at (string) (required) — Issue creation time (client time of the first error event), Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - error (object) (required) — Representative error of this issue, taken from the error event that created it.
       - message (string) — Normalized error message, truncated to at most 512 characters.
@@ -351,6 +528,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					}
 					if cmd.Flags().Changed("asc") {
 						body["asc"] = fAsc
+					}
+					if cmd.Flags().Changed("assignee-ids") {
+						body["assignee_ids"] = fAssigneeIDs
 					}
 					if cmd.Flags().Changed("by-intersection") {
 						body["by_intersection"] = fByIntersection
@@ -407,6 +587,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Request field ")
 	cmd.Flags().StringSliceVar(&fApplicationIDs, "application-ids", nil, "Filter by application IDs. Get IDs via 'POST /rum/application/list'.")
 	cmd.Flags().BoolVar(&fAsc, "asc", false, "Sort ascending when 'true'; descending by default.")
+	cmd.Flags().IntSliceVar(&fAssigneeIDs, "assignee-ids", nil, "Filter by assignee Person IDs. Include '0' to also match issues nobody handles.")
 	cmd.Flags().BoolVar(&fByIntersection, "by-intersection", false, "When 'true', match by time-range overlap: return issues still active within the window ('last_seen_timestamp' >= 'start_time') even if created before it. Default 'false' returns only issues created inside the window.")
 	cmd.Flags().StringVar(&fDql, "dql", "", "DQL query for advanced filtering. Field names must be fields of the 'issue' scope (see 'POST /rum/field/list' with 'scopes: [\"issue\"]'); a bare full-text term searches the error message. Cannot be used with 'sql'. A value list in a filter ('field:(a OR b ...)') may hold at most 100 values.")
 	cmd.Flags().Int64Var(&fEndTime, "end-time", 0, "End of the time range, Unix epoch milliseconds. Must be greater than 'start_time'; maximum range: 183 days. (required)")
@@ -425,6 +606,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 
 func genIssuesWriteUpdateCmd() *cobra.Command {
 	var dataJSON string
+	var fAssigneeID int64
 	var fIssueID string
 	var fResolveMode string
 	var fStatus string
@@ -439,6 +621,7 @@ Update the status or suspected cause of an issue.
 API: POST /rum/issue/update (rum-issue-write-update)
 
 Request fields:
+  --assignee-id int — Assignee to set. Person ID of a member of the account; '0' clears the assignee. Omit to leave it unchanged. (min 0)
   --issue-id string (required) — Issue ID to update. Get issue IDs via 'POST /rum/issue/list'.
   --resolve-mode string — How the issue reacts when its error recurs after being resolved. Applied only together with 'status: resolved'; defaults to 'any' there when omitted, and is ignored with any other status. | Value | Meaning | |---|---| | 'any' | Reopen the issue on any recurrence | | 'version' | Reopen only when the error recurs in an application version the issue has not been seen in; errors without a version always reopen it | [any, version]
   --status string — New status. Setting 'resolved' on an unresolved issue records the resolution time and operator and clears 'regression'; switching away from 'resolved' clears the resolution time and operator. Omit to keep the current status. | Value | Meaning | |---|---| | 'for_review' | Pending triage | | 'reviewed' | Reviewed | | 'ignored' | Ignored | | 'resolved' | Resolved | [for_review, reviewed, ignored, resolved]
@@ -451,6 +634,9 @@ Request fields:
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
 					if err := genFoldPositional(args, body, "issue_id", "string"); err != nil {
 						return err
+					}
+					if cmd.Flags().Changed("assignee-id") {
+						body["assignee_id"] = fAssigneeID
 					}
 					if cmd.Flags().Changed("issue-id") {
 						body["issue_id"] = fIssueID
@@ -481,6 +667,7 @@ Request fields:
 			})
 		},
 	}
+	cmd.Flags().Int64Var(&fAssigneeID, "assignee-id", 0, "Assignee to set. Person ID of a member of the account; '0' clears the assignee. Omit to leave it unchanged. (min 0)")
 	cmd.Flags().StringVar(&fIssueID, "issue-id", "", "Issue ID to update. Get issue IDs via 'POST /rum/issue/list'. (required)")
 	cmd.Flags().StringVar(&fResolveMode, "resolve-mode", "", "How the issue reacts when its error recurs after being resolved. Applied only together with 'status: resolved'; defaults to 'any' there when omitted, and is ignored with any other status. | Value | Meaning | |---|---| | 'any' | Reopen the issue on any recurrence | | 'version' | Reopen only when the error recurs in an application version the issue has not been seen in; errors without a version always reopen it | [any, version]")
 	cmd.Flags().StringVar(&fStatus, "status", "", "New status. Setting 'resolved' on an unresolved issue records the resolution time and operator and clears 'regression'; switching away from 'resolved' clears the resolution time and operator. Omit to keep the current status. | Value | Meaning | |---|---| | 'for_review' | Pending triage | | 'reviewed' | Reviewed | | 'ignored' | Ignored | | 'resolved' | Resolved | [for_review, reviewed, ignored, resolved]")
@@ -491,6 +678,9 @@ Request fields:
 
 func registerGeneratedIssues(root *cobra.Command) {
 	gRUM := genGroup(root, "rum", "RUM API")
+	genAddLeaf(gRUM, genIssuesNoteReadListCmd())
+	genAddLeaf(gRUM, genIssuesNoteWriteCreateCmd())
+	genAddLeaf(gRUM, genIssuesNoteWriteDeleteCmd())
 	genAddLeaf(gRUM, genIssuesReadExportCmd())
 	genAddLeaf(gRUM, genIssuesReadInfoCmd())
 	genAddLeaf(gRUM, genIssuesReadListCmd())
