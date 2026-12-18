@@ -18,7 +18,7 @@ Prereq: `SKILL.md` read. Read verbs are free. `application-create` / `applicatio
 | delete an app | `application-delete` |
 | list front-end error issues (with time window) | `issue-list` |
 | full detail of one error issue | `issue-info` |
-| mark issue resolved / label cause / set or clear assignee | `issue-update` (`--assignee-id 0` clears) |
+| mark issue resolved / label cause / set or clear assignee | `issue-update` (`--assignee-id 0` clears; omit to leave unchanged) |
 | add a note / comment on how an issue is being handled | `issue-note-create` |
 | read an issue's notes (newest 200) | `issue-note-list` |
 | delete a note (only its author can) | `issue-note-delete` (needs `--issue-id` and `--note-id`) |

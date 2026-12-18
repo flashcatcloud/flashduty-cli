@@ -170,7 +170,7 @@ func newIncidentListCmd() *cobra.Command {
 	cmd.Flags().StringVar(&creatorIDs, "creator-ids", "", "Comma-separated creator member IDs to filter by (0 = created automatically)")
 	cmd.Flags().StringVar(&responderIDs, "responder-ids", "", "Comma-separated responder member IDs to filter by")
 	cmd.Flags().StringVar(&teamIDs, "team-ids", "", "Comma-separated team IDs; resolved to the channels those teams own")
-	cmd.Flags().StringVar(&integrationIDs, "integration-ids", "", "Comma-separated integration IDs: only incidents holding an alert from one of them (at most 100)")
+	cmd.Flags().StringVar(&integrationIDs, "integration-ids", "", "Comma-separated integration IDs: only incidents holding an alert from one of them (at most 100, each positive)")
 	cmd.Flags().StringVar(&integrationType, "integration-type", "", "Comma-separated integration types (plugin keys, e.g. prometheus,aliyun.cm): only incidents holding an alert from one of them")
 	cmd.Flags().BoolVar(&asc, "asc", false, "Sort ascending (oldest first)")
 	cmd.Flags().BoolVar(&everMuted, "ever-muted", false, "Only incidents that were ever silenced")
