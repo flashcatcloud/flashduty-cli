@@ -34,15 +34,20 @@ func genWritePushURL(out any, path string) error {
 		return fmt.Errorf("--push-url-file: %w", err)
 	}
 
+	printed := maskedSecret
 	key := v.Elem().FieldByName("IntegrationKey")
 	if key.IsValid() && key.Kind() == reflect.String && key.CanSet() {
 		if k := key.String(); k != "" {
-			pushURL = strings.ReplaceAll(pushURL, k, maskedSecret)
+			// Keep the address readable only when the key is found in it verbatim;
+			// otherwise (an encoded key, no key in the response) mask the whole address.
+			if masked := strings.ReplaceAll(pushURL, k, maskedSecret); masked != pushURL {
+				printed = masked
+			}
 			key.SetString(maskedSecret)
 		}
 	}
 	if push.CanSet() {
-		push.SetString(pushURL)
+		push.SetString(printed)
 	}
 	return nil
 }

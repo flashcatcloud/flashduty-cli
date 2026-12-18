@@ -44,6 +44,34 @@ func TestGenWritePushURL(t *testing.T) {
 	}
 }
 
+func TestGenWritePushURLMasksWholeAddressWhenKeyIsNotFoundInIt(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  string
+	}{
+		{"no key in response", ""},
+		{"key encoded differently in the address", "fixture push/key"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "push_url")
+			address := "https://api.example.test/event/push/alert/prometheus?integration_key=fixture+push%2Fkey"
+			out := &flashduty.IntegrationDetail{IntegrationKey: tc.key, PushURL: address}
+			if err := genWritePushURL(out, path); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := os.ReadFile(path); string(got) != address {
+				t.Fatalf("file = %q, want the push address", got)
+			}
+			if out.PushURL != maskedSecret {
+				t.Fatalf("push_url = %q, want it fully masked", out.PushURL)
+			}
+			if tc.key != "" && out.IntegrationKey != maskedSecret {
+				t.Fatalf("integration_key = %q, want it masked", out.IntegrationKey)
+			}
+		})
+	}
+}
+
 func TestGenWritePushURLNarrowsExistingFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "push_url")
 	if err := os.WriteFile(path, []byte("old content that is longer than the new one"), 0o644); err != nil {
@@ -90,6 +118,7 @@ func TestPushURLFileFlagOnIntegrationCommands(t *testing.T) {
 	}{
 		{"shared info", []string{"integration", "info", "10001"}},
 		{"dedicated info", []string{"channel", "integration-info", "10001"}},
+		{"shared create", []string{"integration", "create", "--plugin-type", "prometheus.alert"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			saveAndResetGlobals(t)
