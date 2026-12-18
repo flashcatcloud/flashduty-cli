@@ -21,6 +21,9 @@ const (
 	safariEntryKind     = "api"
 	safariSurface       = "cli"
 	safariReplyOnlyMode = "reply_only"
+	// sessionModeMate opens a session as a Mate: it answers from what it can
+	// read and runs investigations as tasks, each a session of its own.
+	sessionModeMate = "mate"
 	// maxMessageRunes is the server limit on a message's text.
 	maxMessageRunes = 32000
 	// maxAttachmentBytes is the server limit on one attachment. File types are
@@ -76,9 +79,9 @@ func readAllStdin(flag string) (string, error) {
 
 func newSafariSendCmd() *cobra.Command {
 	var (
-		sessionID, messageFile, envKind, envID string
-		files                                  []string
-		teamID                                 int64
+		sessionID, messageFile, envKind, envID, model, mode string
+		files                                               []string
+		teamID                                              int64
 	)
 
 	cmd := &cobra.Command{
@@ -92,6 +95,17 @@ stdin), or piped stdin. Without --session-id a new session is started;
 --team-id binds it to a team (0 = account scope; the caller must belong to the
 team) and --env-kind/--env-id pick the execution environment. Each --file is
 uploaded as an attachment to the session and attached to the message.
+
+--model picks the session's model (lite, pro or max); on an existing
+session it switches the model from the next turn on. Without it a new session
+starts on your own model (my_model in 'safari model-get') and an existing one
+keeps its model.
+
+--mode mate opens the new session as a Mate: it answers from what it can read
+and runs investigations as tasks, each a session of its own, which
+'safari watch' follows too. The mode is fixed at creation; on an existing
+session --mode must match it.
+'safari model-get' lists the models the deployment offers.
 
 The message is sent on the CLI channel (reply-only delivery): the agent answers
 through its reply tool and the answers are read with 'safari watch'. If the
@@ -107,7 +121,8 @@ Follow the answer with:
 API: POST /safari/session/message, POST /safari/session/get, POST /safari/attachment/upload`,
 		Example: `  flashduty safari send "why is checkout latency up?"
   flashduty safari send --session-id sess_01 --file trace.json "does this match?"
-  cat question.md | flashduty safari send --team-id 42 --env-kind byoc`,
+  cat question.md | flashduty safari send --team-id 42 --env-kind byoc
+  flashduty safari send --model pro "summarize last night's incidents"`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
@@ -135,6 +150,8 @@ API: POST /safari/session/message, POST /safari/session/get, POST /safari/attach
 					TeamID:          teamID,
 					EnvironmentKind: envKind,
 					EnvironmentID:   envID,
+					Model:           model,
+					Mode:            mode,
 				}
 
 				for _, path := range files {
@@ -156,7 +173,7 @@ API: POST /safari/session/message, POST /safari/session/get, POST /safari/attach
 					// conversation is created before its files go up.
 					if req.SessionID == "" {
 						created, _, err := ctx.Client.Sessions.WriteCreate(cctx, &flashduty.SessionCreateRequest{
-							AppName: safariAppName, EntryKind: safariEntryKind, TeamID: teamID,
+							AppName: safariAppName, EntryKind: safariEntryKind, TeamID: teamID, Model: model, Mode: mode,
 						})
 						if err != nil {
 							return err
@@ -212,6 +229,9 @@ API: POST /safari/session/message, POST /safari/session/get, POST /safari/attach
 	cmd.Flags().StringVar(&envKind, "env-kind", "", "Execution environment kind: cloud or byoc")
 	registerEnumFlag(cmd, "env-kind", "cloud", "byoc")
 	cmd.Flags().StringVar(&envID, "env-id", "", "Specific environment of --env-kind")
+	cmd.Flags().StringVar(&mode, "mode", "", "Open the new session as classic (default) or mate")
+	registerEnumFlag(cmd, "mode", "classic", sessionModeMate)
+	cmd.Flags().StringVar(&model, "model", "", "Model for the session: lite, pro or max (your own model when omitted)")
 	return cmd
 }
 

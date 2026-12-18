@@ -517,6 +517,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - updated_by (object) (required) — Account member recorded as the creator, updater or revision author.
     - id (integer) (required) — Member ID of the person who performed the action.
     - name (string) (required) — Member display name, recorded at the time of the action.
+  - writable (boolean) (required) — Whether the caller's folder grant (team member, folder creator, account owner or admin) allows editing, moving or deleting this dashboard. Role permissions of the APP Key are checked separately.
 `,
 		Args:    requireBodyFieldOrExactArg("dashboard_id", "dashboard-id"),
 		Example: `  flashduty monit dashboard-get --data '{"dashboard_id":"01990d7a-9c5b-7ab0-9c18-33e38f6f2101"}'`,
@@ -589,6 +590,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - updated_by (object) (required) — Account member recorded as the creator, updater or revision author.
       - id (integer) (required) — Member ID of the person who performed the action.
       - name (string) (required) — Member display name, recorded at the time of the action.
+    - writable (boolean) (required) — Whether the caller's folder grant (team member, folder creator, account owner or admin) allows editing, moving or deleting this dashboard. Role permissions of the APP Key are checked separately.
   - total (integer) (required) — Total number of matching dashboards across all pages.
 `,
 		Args:    requireBodyFieldOrExactArg("folder_id", "folder-id"),
@@ -743,12 +745,13 @@ func genDashboardsReadSearchCmd() *cobra.Command {
 	var fLimit int64
 	var fSearchAfterCtx string
 	var fQuery string
+	var fScope string
 	cmd := &cobra.Command{
 		Use:   "dashboard-search",
 		Short: "Search dashboards",
 		Long: `Search dashboards.
 
-Search dashboards across every readable folder.
+Search dashboards in the requested scope.
 
 API: POST /monit/dashboard/search (monit-dashboard-read-search)
 
@@ -757,6 +760,7 @@ Request fields:
   --limit int — Page size, 1–100. Defaults to 20. (1-100)
   --search-after-ctx string
   --query string (required) — Search words separated by whitespace; at least one word and at most 128 Unicode code points. A dashboard matches when every word appears in its title or description. (1-128 chars)
+  --scope string — Which folders the response covers. 'mine' covers the folders of the caller's teams and the folders the caller created, plus their descendants; 'all' covers every folder of the account. When omitted, it is 'all' for account owners, admins and roles with the all-teams view scope, and 'mine' for other members. Any other value fails with 'InvalidParameter'. [mine, all]
   sort (array<object>, via --data) — Sort keys; defaults to 'updated_at' descending.
     - direction (string) (required) — Sort direction: 'asc' = ascending; 'desc' = descending. [asc, desc]
     - field (string) (required) — 'title' is available everywhere; 'updated_at' only on list/search, 'deleted_at' only on the trash listing. [title, updated_at, deleted_at]
@@ -773,6 +777,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - updated_by (object) (required) — Account member recorded as the creator, updater or revision author.
       - id (integer) (required) — Member ID of the person who performed the action.
       - name (string) (required) — Member display name, recorded at the time of the action.
+    - writable (boolean) (required) — Whether the caller's folder grant (team member, folder creator, account owner or admin) allows editing, moving or deleting this dashboard. Role permissions of the APP Key are checked separately.
   - total (integer) (required) — Total number of matching dashboards across all pages.
 `,
 		Example: `  flashduty monit dashboard-search --data '{"limit":20,"p":1,"query":"checkout latency","sort":[{"direction":"asc","field":"title"}]}'`,
@@ -790,6 +795,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					}
 					if cmd.Flags().Changed("query") {
 						body["query"] = fQuery
+					}
+					if cmd.Flags().Changed("scope") {
+						body["scope"] = fScope
 					}
 					return nil
 				})
@@ -812,6 +820,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Page size, 1–100. Defaults to 20. (1-100)")
 	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Request field ")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Search words separated by whitespace; at least one word and at most 128 Unicode code points. A dashboard matches when every word appears in its title or description. (required) (1-128 chars)")
+	cmd.Flags().StringVar(&fScope, "scope", "", "Which folders the response covers. 'mine' covers the folders of the caller's teams and the folders the caller created, plus their descendants; 'all' covers every folder of the account. When omitted, it is 'all' for account owners, admins and roles with the all-teams view scope, and 'mine' for other members. Any other value fails with 'InvalidParameter'. [mine, all]")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -1406,6 +1415,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - updated_by (object) (required) — Account member recorded as the creator, updater or revision author.
     - id (integer) (required) — Member ID of the person who performed the action.
     - name (string) (required) — Member display name, recorded at the time of the action.
+  - writable (boolean) (required) — Whether the caller's folder grant (team member, folder creator, account owner or admin) allows editing, moving or deleting this dashboard. Role permissions of the APP Key are checked separately.
 `,
 		Example: `  flashduty monit dashboard-create --data '{"dashboard_id":"01990d7a-9c5b-7ab0-9c18-33e38f6f2101","definition":{"default_time_range":{"from":"now-1h","to":"now"},"description":"Traffic, errors and dependencies for the checkout service.","refresh_interval":"1m","tabs":[{"description":"Golden signals.","id":"01990d7a-9c5b-7ab0-9c18-33e38f6f2202","sections":[{"collapsed":false,"description":"Request rate and latency.","id":"01990d7a-9c5b-7ab0-9c18-33e38f6f2303","panels":[{"datasource_ref":{"datasource_id":10,"datasource_type":"prometheus","kind":"fixed"},"grid":{"h":8,"w":12,"x":0,"y":0},"id":"01990d7a-9c5b-7ab0-9c18-33e38f6f2404","queries":[{"legend_alias":"{{env}} requests","query":{"args":{},"expr":"sum(rate(http_requests_total{env=\"${env}\"}[5m]))","min_step_seconds":30,"mode":"range"},"ref_id":"A"}],"title":"Request rate","viz_config":{"decimals":2,"kind":"time_series","options":{},"threshold":{"critical":2000,"mode":"higher_is_worse","warning":1000},"unit":"count_per_second"}}],"title":"Traffic"}],"title":"Overview","top_panels":[]}],"title":"Checkout service overview","variables":[{"default":{"kind":"values","values":["prod"]},"kind":"custom","label":"Environment","name":"env","options":[{"text":"Production","value":"prod"},{"text":"Staging","value":"staging"}],"selection":{"include_all":false,"mode":"single"}}]},"folder_id":12,"schema_version":"dashboard.v1"}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -1563,6 +1573,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - updated_by (object) (required) — Account member recorded as the creator, updater or revision author.
       - id (integer) (required) — Member ID of the person who performed the action.
       - name (string) (required) — Member display name, recorded at the time of the action.
+    - writable (boolean) (required) — Whether the caller's folder grant (team member, folder creator, account owner or admin) allows editing, moving or deleting this dashboard. Role permissions of the APP Key are checked separately.
 `,
 		Example: `  flashduty monit dashboard-move --data '{"dashboard_id":"01990d7a-9c5b-7ab0-9c18-33e38f6f2101","expected_revision":7,"folder_id":15}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -1691,6 +1702,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - updated_by (object) (required) — Account member recorded as the creator, updater or revision author.
     - id (integer) (required) — Member ID of the person who performed the action.
     - name (string) (required) — Member display name, recorded at the time of the action.
+  - writable (boolean) (required) — Whether the caller's folder grant (team member, folder creator, account owner or admin) allows editing, moving or deleting this dashboard. Role permissions of the APP Key are checked separately.
 `,
 		Args:    requireBodyFieldOrExactArg("dashboard_id", "dashboard-id"),
 		Example: `  flashduty monit dashboard-restore --data '{"dashboard_id":"01990d7a-9c5b-7ab0-9c18-33e38f6f2101","expected_revision":8,"folder_id":15}'`,
@@ -1853,6 +1865,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - updated_by (object) (required) — Account member recorded as the creator, updater or revision author.
       - id (integer) (required) — Member ID of the person who performed the action.
       - name (string) (required) — Member display name, recorded at the time of the action.
+    - writable (boolean) (required) — Whether the caller's folder grant (team member, folder creator, account owner or admin) allows editing, moving or deleting this dashboard. Role permissions of the APP Key are checked separately.
 `,
 		Args:    requireBodyFieldOrExactArg("dashboard_id", "dashboard-id"),
 		Example: `  flashduty monit dashboard-update --data '{"dashboard_id":"01990d7a-9c5b-7ab0-9c18-33e38f6f2101","definition":{"default_time_range":{"from":"now-1h","to":"now"},"description":"Traffic, errors and dependencies for the checkout service.","refresh_interval":"1m","tabs":[{"description":"Golden signals.","id":"01990d7a-9c5b-7ab0-9c18-33e38f6f2202","sections":[{"collapsed":false,"description":"Request rate and latency.","id":"01990d7a-9c5b-7ab0-9c18-33e38f6f2303","panels":[{"datasource_ref":{"datasource_id":10,"datasource_type":"prometheus","kind":"fixed"},"grid":{"h":8,"w":12,"x":0,"y":0},"id":"01990d7a-9c5b-7ab0-9c18-33e38f6f2404","queries":[{"legend_alias":"{{env}} requests","query":{"args":{},"expr":"sum(rate(http_requests_total{env=\"${env}\"}[5m]))","min_step_seconds":30,"mode":"range"},"ref_id":"A"}],"title":"Request rate","viz_config":{"decimals":2,"kind":"time_series","options":{},"threshold":{"critical":2000,"mode":"higher_is_worse","warning":1000},"unit":"count_per_second"}}],"title":"Traffic"}],"title":"Overview","top_panels":[]}],"title":"Checkout service overview","variables":[{"default":{"kind":"values","values":["prod"]},"kind":"custom","label":"Environment","name":"env","options":[{"text":"Production","value":"prod"},{"text":"Staging","value":"staging"}],"selection":{"include_all":false,"mode":"single"}}]},"expected_revision":7,"message":"Split the latency panel","schema_version":"dashboard.v1"}'`,

@@ -187,7 +187,9 @@ func genSkillsReadListCmd() *cobra.Command {
 	var fP int64
 	var fLimit int64
 	var fSearchAfterCtx string
+	var fAsc bool
 	var fIncludeAccount bool
+	var fOrderby string
 	var fQuery string
 	var fScope string
 	var fTeamIDs []int
@@ -204,7 +206,9 @@ Request fields:
   --page int — Page number, 1-based; values below 1 fall back to 1.
   --limit int — Page size; values below 1 fall back to 20.
   --search-after-ctx string
+  --asc bool — Sort ascending when true, descending when false. Honored only together with 'orderby'; with no 'orderby' the order is always 'name' ascending.
   --include-account bool — Include account-scoped (team_id=0) rows. Defaults to true. Ignored when 'scope' is 'account' or 'team'.
+  --orderby string — Sort field: 'name', 'created_at' (creation time) or 'updated_at' (last edit). Omit to keep the default order — 'name' ascending. [name, created_at, updated_at]
   --query string — Free-text search across skill name, description, English description, skill ID, marketplace source template name, and author. (≤128 chars)
   --scope string — Which skills to return; overrides 'include_account' when set: - 'all' (default): account-scope skills (unless 'include_account' is false) plus the caller's team skills - 'account': account-scope skills only ('team_id' = 0) - 'team': the caller's team skills only [all, account, team]
   --team-ids []int — Limit team-scope results to these team IDs; IDs of teams the caller does not belong to are dropped. Empty = all of the caller's teams.
@@ -254,8 +258,14 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("search-after-ctx") {
 						body["search_after_ctx"] = fSearchAfterCtx
 					}
+					if cmd.Flags().Changed("asc") {
+						body["asc"] = fAsc
+					}
 					if cmd.Flags().Changed("include-account") {
 						body["include_account"] = fIncludeAccount
+					}
+					if cmd.Flags().Changed("orderby") {
+						body["orderby"] = fOrderby
 					}
 					if cmd.Flags().Changed("query") {
 						body["query"] = fQuery
@@ -286,7 +296,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().Int64Var(&fP, "page", 0, "Page number, 1-based; values below 1 fall back to 1.")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Page size; values below 1 fall back to 20.")
 	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Request field ")
+	cmd.Flags().BoolVar(&fAsc, "asc", false, "Sort ascending when true, descending when false. Honored only together with 'orderby'; with no 'orderby' the order is always 'name' ascending.")
 	cmd.Flags().BoolVar(&fIncludeAccount, "include-account", false, "Include account-scoped (team_id=0) rows. Defaults to true. Ignored when 'scope' is 'account' or 'team'.")
+	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field: 'name', 'created_at' (creation time) or 'updated_at' (last edit). Omit to keep the default order — 'name' ascending. [name, created_at, updated_at]")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Free-text search across skill name, description, English description, skill ID, marketplace source template name, and author. (≤128 chars)")
 	cmd.Flags().StringVar(&fScope, "scope", "", "Which skills to return; overrides 'include_account' when set: - 'all' (default): account-scope skills (unless 'include_account' is false) plus the caller's team skills - 'account': account-scope skills only ('team_id' = 0) - 'team': the caller's team skills only [all, account, team]")
 	cmd.Flags().IntSliceVar(&fTeamIDs, "team-ids", nil, "Limit team-scope results to these team IDs; IDs of teams the caller does not belong to are dropped. Empty = all of the caller's teams.")

@@ -53,14 +53,16 @@ Get change detail
 List changes
 - `--asc` bool
 - `--channel-ids` int64Slice
-- `--filters` string
 - `--include-events` bool
 - `--integration` string
+- `--is-my-channel` bool
+- `--label` stringArray
 - `--limit` int
 - `--orderby` string
 - `--page` int
 - `--query` string
 - `--since` string
+- `--statuses` stringSlice
 - `--until` string
 - response: TOP-LEVEL array — pipe `--json | jq '.[]'` (NOT `.items[]`) — fields: account_id (integer); actual_start_time (string); backout_plan (string); can_edit (boolean); change_id (string); change_key (string); change_status (string); channel_id (integer); channel_name (string); channel_status (string); checklist (array<object>); creator (any); description (string); end_time (string); events (array<object>); fields (object); impact (string); integration_id (integer); integration_name (string); is_console (boolean); labels (object); last_time (string); link (string); next_statuses (array<string>); operator (string); planned_end_time (string); planned_start_time (string); start_time (string); title (string)
 

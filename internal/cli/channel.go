@@ -72,7 +72,7 @@ func newChannelListCmd() *cobra.Command {
 	var name, channelName, orderby, fields string
 	var teamIDs, channelIDs []int64
 	var page, limit int
-	var asc, isBrief, isMyManaged, isMyStarred, isMyTeam bool
+	var asc, isBrief, isMyCreated, isMyManaged, isMyStarred, isMyTeam bool
 
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -95,6 +95,7 @@ func newChannelListCmd() *cobra.Command {
 					Orderby:     orderby,
 					Asc:         asc,
 					IsBrief:     isBrief,
+					IsMyCreated: isMyCreated,
 					IsMyManaged: isMyManaged,
 					IsMyStarred: isMyStarred,
 					IsMyTeam:    isMyTeam,
@@ -137,6 +138,7 @@ func newChannelListCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&isMyTeam, "is-my-team", false, "Only channels owned by your teams (exclusive with --is-my-starred)")
 	cmd.Flags().BoolVar(&isMyStarred, "is-my-starred", false, "Only channels you starred (exclusive with --is-my-team)")
 	cmd.Flags().BoolVar(&isMyManaged, "is-my-managed", false, "Only channels you manage")
+	cmd.Flags().BoolVar(&isMyCreated, "is-my-created", false, "Only channels you created (with an app key: created by the account)")
 	cmd.Flags().BoolVar(&isBrief, "is-brief", false, "Return only id, name, description and status, all matches without pagination")
 	cmd.Flags().StringVar(&orderby, "orderby", "", "Sort field: ranking, created_at, updated_at, channel_name, or last_incident_at (server default: created_at)")
 	cmd.Flags().BoolVar(&asc, "asc", false, "Sort in ascending order")

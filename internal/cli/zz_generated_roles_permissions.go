@@ -32,6 +32,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - role_name (string) (required) — Role name, unique in the account. The built-in roles are named 'Admin', 'Responder', and 'Viewer' in every language.
   - status (string) (required) — Role status. 'enabled' — active; 'disabled' — turned off with 'POST /role/disable'; it grants no permissions to the members who hold it. Built-in roles are always 'enabled'; deleted roles are never returned. [enabled, disabled]
   - updated_at (string) (required) — Unix epoch seconds the role was last updated. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - view_scope (string) (required) — Read visibility the role grants its holders. 'team' — only data of their own teams. 'all' — every team's data in the account, readable but not editable. A custom role created without 'view_scope' defaults to 'team'. [team, all]
 `,
 		Args:    requireBodyFieldOrExactArg("role_id", "role-id"),
 		Example: `  flashduty role info --data '{"role_id":2}'`,
@@ -95,6 +96,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - role_name (string) (required) — Role name, unique in the account. The built-in roles are named 'Admin', 'Responder', and 'Viewer' in every language.
     - status (string) (required) — Role status. 'enabled' — active; 'disabled' — turned off with 'POST /role/disable'; it grants no permissions to the members who hold it. Built-in roles are always 'enabled'; deleted roles are never returned. [enabled, disabled]
     - updated_at (string) (required) — Unix epoch seconds the role was last updated. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - view_scope (string) (required) — Read visibility the role grants its holders. 'team' — only data of their own teams. 'all' — every team's data in the account, readable but not editable. A custom role created without 'view_scope' defaults to 'team'. [team, all]
   - total (integer) (required) — Number of roles returned: custom roles plus the 3 built-in roles unless 'no_global' is true.
 `,
 		Example: `  flashduty role list --data '{"asc":false,"orderby":"created_at"}'`,
@@ -512,6 +514,7 @@ func genRolesPermissionsWriteUpsertCmd() *cobra.Command {
 	var fPermissionIDs []int
 	var fRoleID int64
 	var fRoleName string
+	var fViewScope string
 	cmd := &cobra.Command{
 		Use:   "upsert",
 		Short: "Create or update a role",
@@ -526,6 +529,7 @@ Request fields:
   --permission-ids []int — IDs of the permissions the role grants (from 'POST /role/permission/list'). Replaces the existing set; omitting it or sending an empty array leaves the role with no permissions.
   --role-id int — ID of the custom role to update. Omit or set to 0 to create a new role. Do not pass the built-in role IDs '2', '6', or '8'.
   --role-name string (required) — Role display name. 1–39 characters. (1-39 chars)
+  --view-scope string — Read visibility the role grants. 'team' — only data of their own teams; 'all' — read-only visibility across every team in the account. A new role defaults to 'team'; on update, omit it to keep the current value. Setting 'all' requires the account owner or an Admin, otherwise the call returns 'AccessDenied'. [team, all]
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - role_id (integer) (required) — Created or updated role ID.
@@ -546,6 +550,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					}
 					if cmd.Flags().Changed("role-name") {
 						body["role_name"] = fRoleName
+					}
+					if cmd.Flags().Changed("view-scope") {
+						body["view_scope"] = fViewScope
 					}
 					return nil
 				})
@@ -568,6 +575,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().IntSliceVar(&fPermissionIDs, "permission-ids", nil, "IDs of the permissions the role grants (from 'POST /role/permission/list'). Replaces the existing set; omitting it or sending an empty array leaves the role with no permissions.")
 	cmd.Flags().Int64Var(&fRoleID, "role-id", 0, "ID of the custom role to update. Omit or set to 0 to create a new role. Do not pass the built-in role IDs '2', '6', or '8'.")
 	cmd.Flags().StringVar(&fRoleName, "role-name", "", "Role display name. 1–39 characters. (required) (1-39 chars)")
+	cmd.Flags().StringVar(&fViewScope, "view-scope", "", "Read visibility the role grants. 'team' — only data of their own teams; 'all' — read-only visibility across every team in the account. A new role defaults to 'team'; on update, omit it to keep the current value. Setting 'all' requires the account owner or an Admin, otherwise the call returns 'AccessDenied'. [team, all]")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }

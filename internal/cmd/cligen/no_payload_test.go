@@ -9,16 +9,11 @@ import (
 // shipped in the linked go-flashduty module, read against the compiled SDK.
 func loadRealServices(t *testing.T) ([]service, map[string]map[string]methodInfo) {
 	t.Helper()
-	path, err := specPath()
+	services, sdk, err := loadServices()
 	if err != nil {
-		t.Fatalf("locate spec: %v", err)
+		t.Fatalf("load services: %v", err)
 	}
-	spec, err := loadSpec(path)
-	if err != nil {
-		t.Fatalf("load spec: %v", err)
-	}
-	sdk := reflectSDK()
-	return collectServices(asMap(spec["paths"]), asMap(asMap(spec["components"])["schemas"]), sdk), sdk
+	return services, sdk
 }
 
 // TestNoPayloadOpsDeclareNoPayload pins the premise the acknowledgement rests

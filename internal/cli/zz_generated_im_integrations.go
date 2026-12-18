@@ -2,7 +2,64 @@
 
 package cli
 
-import "github.com/spf13/cobra"
+import (
+	"github.com/spf13/cobra"
+
+	flashduty "github.com/flashcatcloud/go-flashduty"
+)
+
+func genImIntegrationsPersonLinkedReadListCmd() *cobra.Command {
+	var dataJSON string
+	var fDataSourceID int64
+	var fIntegrationID int64
+	cmd := &cobra.Command{
+		Use:   "im-person-linked-list",
+		Short: "List members linked to an IM app",
+		Long: `List members linked to an IM app.
+
+List the account members already linked to one IM integration's app account.
+
+API: POST /datasource/im/person-linked/list (datasource-im-person-linked-read-list)
+
+Request fields:
+  --data-source-id int — Legacy alias of 'integration_id'; pass this or 'integration_id', and both must match when given together.
+  --integration-id int — IM integration ID. Pass this or 'data_source_id'; when both are given they must match.
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - person_ids (array<integer>) (required) — Members already linked to this IM application, de-duplicated; empty when nobody is linked.
+`,
+		Example: `  flashduty datasource im-person-linked-list --data '{"integration_id":362}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("data-source-id") {
+						body["data_source_id"] = fDataSourceID
+					}
+					if cmd.Flags().Changed("integration-id") {
+						body["integration_id"] = fIntegrationID
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				req := new(flashduty.ListPersonLinkedRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.ImIntegrations.PersonLinkedReadList(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("ImIntegrations", "PersonLinkedReadList"))
+			})
+		},
+	}
+	cmd.Flags().Int64Var(&fDataSourceID, "data-source-id", 0, "Legacy alias of 'integration_id'; pass this or 'integration_id', and both must match when given together.")
+	cmd.Flags().Int64Var(&fIntegrationID, "integration-id", 0, "IM integration ID. Pass this or 'data_source_id'; when both are given they must match.")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
 
 func genImIntegrationsListCmd() *cobra.Command {
 	var dataJSON string
@@ -64,5 +121,6 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 
 func registerGeneratedImIntegrations(root *cobra.Command) {
 	gDatasource := genGroup(root, "datasource", "On-call API")
+	genAddLeaf(gDatasource, genImIntegrationsPersonLinkedReadListCmd())
 	genAddLeaf(gDatasource, genImIntegrationsListCmd())
 }

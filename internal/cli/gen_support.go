@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -218,10 +219,16 @@ func genFoldPositional(args []string, body map[string]any, wire, kind string) er
 // field from the body by its url wire-name. For POST structs the url pass is a
 // no-op, so existing behavior is unchanged.
 //
-// json.Unmarshal discards body fields the request struct has no field for, so a
-// --data field newer than this build's SDK would vanish before the request is
-// sent while the call still succeeds. Each such field is named on warn instead.
+// json.Unmarshal discards body fields the request struct has no field for.
+// When a caller supplies a field declared in this CLI's own schema that the
+// linked SDK struct cannot carry, genBindBody returns an error before any
+// request is sent so a partial update cannot silently drop the advertised field.
+// Genuinely unknown extra fields (not declared by this CLI) continue to warn.
 func genBindBody(warn io.Writer, body map[string]any, req any) error {
+	return genBindBodyWithDeclared(warn, body, req, declaredRequestFieldsForType(reflect.TypeOf(req)))
+}
+
+func genBindBodyWithDeclared(warn io.Writer, body map[string]any, req any, declared []fieldPath) error {
 	var missing []string
 	var inspect func(reflect.Type)
 	inspect = func(rt reflect.Type) {
@@ -277,32 +284,162 @@ func genBindBody(warn io.Writer, body map[string]any, req any) error {
 		return fmt.Errorf("failed to bind request: %w", err)
 	}
 	bindURLTagged(body, reflect.ValueOf(req))
-	if dropped := unboundFields(body, reflect.TypeOf(req), ""); len(dropped) > 0 {
+	if dropped := unboundFields(body, reflect.TypeOf(req), nil); len(dropped) > 0 {
+		if unsupported := unsupportedDeclaredFields(dropped, declared); len(unsupported) > 0 {
+			return fmt.Errorf("request field(s) %s are declared by this CLI schema but unsupported by the linked go-flashduty SDK; refusing to send a partial request",
+				strings.Join(unsupported, ", "))
+		}
 		_, _ = fmt.Fprintf(warn, "warning: --data fields not sent, unknown to this CLI version: %s\n",
-			strings.Join(dropped, ", "))
+			strings.Join(formatFieldPaths(dropped), ", "))
 	}
 	return nil
 }
 
+type fieldPathSegKind uint8
+
+const (
+	fieldSegProp fieldPathSegKind = iota
+	fieldSegMap
+	fieldSegElem
+)
+
+type fieldPathSeg struct {
+	kind fieldPathSegKind
+	name string
+}
+
+type fieldPath []fieldPathSeg
+
+func propSeg(name string) fieldPathSeg   { return fieldPathSeg{kind: fieldSegProp, name: name} }
+func mapSeg() fieldPathSeg               { return fieldPathSeg{kind: fieldSegMap} }
+func mapKeySeg(name string) fieldPathSeg { return fieldPathSeg{kind: fieldSegMap, name: name} }
+func elemSeg() fieldPathSeg              { return fieldPathSeg{kind: fieldSegElem} }
+
+func appendFieldSeg(prefix fieldPath, seg fieldPathSeg) fieldPath {
+	out := make(fieldPath, len(prefix)+1)
+	copy(out, prefix)
+	out[len(prefix)] = seg
+	return out
+}
+
+func compareFieldPaths(a, b fieldPath) int {
+	for i := 0; i < len(a) && i < len(b); i++ {
+		if c := cmp.Compare(a[i].kind, b[i].kind); c != 0 {
+			return c
+		}
+		if c := strings.Compare(a[i].name, b[i].name); c != 0 {
+			return c
+		}
+	}
+	return cmp.Compare(len(a), len(b))
+}
+
+func (p fieldPath) String() string {
+	var b strings.Builder
+	for i, seg := range p {
+		switch seg.kind {
+		case fieldSegElem:
+			b.WriteString("[]")
+		default:
+			if i > 0 {
+				b.WriteByte('.')
+			}
+			b.WriteString(seg.name)
+		}
+	}
+	return b.String()
+}
+
+func formatFieldPaths(paths []fieldPath) []string {
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = p.String()
+	}
+	return out
+}
+
+func declaredRequestFieldsForType(t reflect.Type) []fieldPath {
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == nil || t.Name() == "" {
+		return nil
+	}
+	return declaredRequestFieldsBySDKType[t.Name()]
+}
+
+func unsupportedDeclaredFields(dropped, declared []fieldPath) []string {
+	if len(declared) == 0 {
+		return nil
+	}
+	var out []string
+	for _, field := range dropped {
+		if matchesDeclaredFieldPath(field, declared) {
+			out = append(out, field.String())
+		}
+	}
+	return out
+}
+
+func matchesDeclaredFieldPath(dropped fieldPath, declared []fieldPath) bool {
+	for _, pattern := range declared {
+		if matchDeclaredFieldPath(pattern, dropped) {
+			return true
+		}
+	}
+	return false
+}
+
+// matchDeclaredFieldPath compares a schema-declared structured path pattern
+// against an unbound body path segment-by-segment. Struct property segments use
+// the same case-insensitive name matching rule as wireField / encoding/json;
+// mapSeg matches strictly one dynamic map-key segment (regardless of dots or
+// brackets inside that key) and never spans multiple segments or struct fields.
+func matchDeclaredFieldPath(pattern, actual fieldPath) bool {
+	if len(pattern) != len(actual) {
+		return false
+	}
+	for i := range pattern {
+		if pattern[i].kind != actual[i].kind {
+			return false
+		}
+		if pattern[i].kind == fieldSegProp && !wireFieldNameMatches(pattern[i].name, actual[i].name) {
+			return false
+		}
+	}
+	return true
+}
+
+// wireFieldNameMatches implements encoding/json's struct-property name matching
+// rule so wireField (binding) and matchDeclaredFieldPath (declaration checks)
+// always agree on field spelling.
+func wireFieldNameMatches(declared, actual string) bool {
+	return declared == actual || strings.EqualFold(declared, actual)
+}
+
 var jsonUnmarshalerType = reflect.TypeFor[json.Unmarshaler]()
 
-// unboundFields lists the paths in v (dotted, "[]" for array elements) that
-// json.Unmarshal into t discards because t has no field for them. Types that
-// decode themselves (json.RawMessage, time.Time) and interface/scalar targets
-// take whatever they are given, so nothing below them is reported.
-func unboundFields(v any, t reflect.Type, path string) []string {
+// unboundFields lists the structured paths in v (distinguishing struct
+// properties, dynamic map keys, and array elements) that json.Unmarshal into t
+// discards because t has no field for them. Types that decode themselves
+// (json.RawMessage, time.Time) and interface/scalar targets take whatever they
+// are given, so nothing below them is reported.
+func unboundFields(v any, t reflect.Type, prefix fieldPath) []fieldPath {
+	if t == nil {
+		return nil
+	}
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	if reflect.PointerTo(t).Implements(jsonUnmarshalerType) {
 		return nil
 	}
-	var out []string
+	var out []fieldPath
 	switch t.Kind() {
 	case reflect.Struct:
 		m, _ := v.(map[string]any)
 		for _, k := range slices.Sorted(maps.Keys(m)) {
-			p := joinFieldPath(path, k)
+			p := appendFieldSeg(prefix, propSeg(k))
 			ft, ok := wireField(t, k)
 			if !ok {
 				out = append(out, p)
@@ -313,15 +450,17 @@ func unboundFields(v any, t reflect.Type, path string) []string {
 	case reflect.Map:
 		m, _ := v.(map[string]any)
 		for _, k := range slices.Sorted(maps.Keys(m)) {
-			out = append(out, unboundFields(m[k], t.Elem(), joinFieldPath(path, k))...)
+			out = append(out, unboundFields(m[k], t.Elem(), appendFieldSeg(prefix, mapKeySeg(k)))...)
 		}
 	case reflect.Slice, reflect.Array:
 		items, _ := v.([]any)
 		for _, item := range items {
-			out = append(out, unboundFields(item, t.Elem(), path+"[]")...)
+			out = append(out, unboundFields(item, t.Elem(), appendFieldSeg(prefix, elemSeg()))...)
 		}
-		slices.Sort(out)
-		out = slices.Compact(out)
+		slices.SortFunc(out, compareFieldPaths)
+		out = slices.CompactFunc(out, func(a, b fieldPath) bool {
+			return compareFieldPaths(a, b) == 0
+		})
 	}
 	return out
 }
@@ -362,7 +501,7 @@ func wireField(t reflect.Type, key string) (reflect.Type, bool) {
 			if name == key {
 				return f.Type, true
 			}
-			if fold == nil && strings.EqualFold(name, key) {
+			if fold == nil && wireFieldNameMatches(name, key) {
 				fold = f.Type
 			}
 		}

@@ -51,7 +51,7 @@ Create channel
 - `--is-external-report-enabled` bool — When true, external reporters can file incidents into this channel, and the response carries the generated 'external_report_token'.
 - `--is-private` bool — When true, the channel is visible only to its managing teams.
 - `--managing-team-ids` intSlice — Additional teams that can manage the channel. Up to 3 entries.
-- `--plugin-ids` intSlice — Integration type IDs (the 'plugin_id' shown on integrations returned by 'POST /integration/list'). For each ID, a channel-exclusive integration of that type is created, named after the type. An unknown ID returns 'InvalidParameter'.
+- `--plugin-ids` intSlice — Integration type IDs (the 'plugin_id' shown on integrations returned by 'POST /integration/list'). For each ID, a channel-exclusive integration of that type is created, named after the type. An unknown ID returns 'InvalidParameter'. At most 50 items per request; split larger sets into several calls. Duplicates are ignored.
 - `--team-id` int64 (required) — Owning team ID; obtain it from 'POST /team/list'. Required and must exist.
 - body-only (`--data`): escalate_rule (object); event_group (object); flapping (object); group (object)
 - response: single object (`data` unwrapped to the top level) — fields: channel_id (integer); channel_name (string); external_report_token (string)
@@ -67,6 +67,11 @@ Disable channel
 ### enable <channel-id>
 Enable channel
 - `<channel-id>` (positional, required) int64 — Channel ID; obtain it from 'POST /channel/list'.
+
+### inbound-route-list <channel-id>
+List shared integration routes into a channel
+- `<channel-id>` (positional, required) int64 — Collaboration space whose incoming shared-integration routes to list.
+- response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: integration_id (integer); integration_name (string); integration_status (string); matched (array<object>); other_cases (array<object>); plugin_type (string); plugin_type_name (string); route_updated_at (string); route_version (integer); total_cases (integer)
 
 ### info <channel-id>
 Get channel detail
@@ -85,6 +90,7 @@ List channels
 - `--channel-name` string
 - `--fields` string
 - `--is-brief` bool
+- `--is-my-created` bool
 - `--is-my-managed` bool
 - `--is-my-starred` bool
 - `--is-my-team` bool

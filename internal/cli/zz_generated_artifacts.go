@@ -260,7 +260,7 @@ Request fields:
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - content_type (string) (required) — MIME type, derived from the file-name extension when the file was produced: 'text/html' (.html/.htm), 'text/markdown' (.md), 'text/plain' (.txt/.log), 'text/csv', 'text/yaml' (.yaml/.yml), 'text/x-python', 'text/x-go', 'text/x-sh', 'application/json', 'application/xml', 'application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/svg+xml', 'image/webp', 'application/zip', 'application/gzip' (.tar/.gz/.tgz); any other extension is 'application/octet-stream'.
-  - download_url (string) (required) — Relative URL ('/safari/artifact/stream?...') that serves the file as an attachment. Prepend the API base 'https://api.flashcat.cloud' before use; expires with 'expires_in'.
+  - download_url (string) (required) — Relative URL ('/safari/artifact/stream?...') that serves the file as an attachment. Prepend the API base 'https://api.flashduty.com' before use; expires with 'expires_in'.
   - expires_in (integer) (required) — Validity of both URLs in seconds. Always '300'.
   - frame_base (string) — Frame URL directory of this artifact version, ending with '/'; append a file's relative path to load any file of a multi-file version. Empty, and therefore omitted, for single-object rows, whose frame route resolves only the file's own name.
   - frame_expires_in (integer) (required) — Validity of 'frame_url' and 'frame_base' in seconds. Always '43200' (12 hours).
@@ -302,55 +302,6 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	}
 	cmd.Flags().StringVar(&fFileID, "file-id", "", "Presented-file ID ('pf_' prefix) to sign. (required)")
 	cmd.Flags().StringVar(&fShareToken, "share-token", "", "Optional session share-link token. Needed only when the caller reaches the file through a shared session link rather than account membership.")
-	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
-	return cmd
-}
-
-func genArtifactsReadStreamCmd() *cobra.Command {
-	var dataJSON string
-	var fT string
-	var fMode string
-	cmd := &cobra.Command{
-		Use:   "artifact-stream",
-		Short: "Download or preview a file",
-		Long: `Download or preview a file.
-
-Download or preview a file's bytes using a signed token.
-
-API: GET /safari/artifact/stream (artifact-read-stream)
-
-Request fields:
-  --t string (required) — Signed token issued by 'POST /safari/artifact/sign'. Bound to the calling account and person; valid for 5 minutes.
-  --mode string — 'download' (default) serves the file as an attachment; 'preview' serves it inline for browser display. Any other value falls back to 'download'. [download, preview]
-`,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCommand(cmd, args, func(ctx *RunContext) error {
-				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
-					if cmd.Flags().Changed("t") {
-						body["t"] = fT
-					}
-					if cmd.Flags().Changed("mode") {
-						body["mode"] = fMode
-					}
-					return nil
-				})
-				if err != nil {
-					return err
-				}
-				req := new(flashduty.ArtifactsReadStreamRequest)
-				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
-					return err
-				}
-				resp, err := ctx.Client.Artifacts.ReadStream(cmdContext(ctx.Cmd), req)
-				if err != nil {
-					return err
-				}
-				return printRawOrNoPayload(ctx, resp)
-			})
-		},
-	}
-	cmd.Flags().StringVar(&fT, "t", "", "Signed token issued by 'POST /safari/artifact/sign'. Bound to the calling account and person; valid for 5 minutes. (required)")
-	cmd.Flags().StringVar(&fMode, "mode", "", "'download' (default) serves the file as an attachment; 'preview' serves it inline for browser display. Any other value falls back to 'download'. [download, preview]")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -710,7 +661,6 @@ func registerGeneratedArtifacts(root *cobra.Command) {
 	genAddLeaf(gSafari, genArtifactsReadGetFileStateCmd())
 	genAddLeaf(gSafari, genArtifactsReadListCmd())
 	genAddLeaf(gSafari, genArtifactsReadSignCmd())
-	genAddLeaf(gSafari, genArtifactsReadStreamCmd())
 	genAddLeaf(gSafari, genArtifactsWriteDeleteCmd())
 	genAddLeaf(gSafari, genArtifactsWritePublishCmd())
 	genAddLeaf(gSafari, genArtifactsWriteShareEnableCmd())

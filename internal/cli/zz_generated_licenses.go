@@ -28,8 +28,17 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - updated_by (integer) (required) — Person ID that last changed a fixed license. '0' for temporary licenses.
     - via (string) (required) — How the seat was taken: 'auto' from an automatic grab, 'admin' from an admin assignment, 'fixed' from the window being seeded with the account's fixed licenses. Empty string when the window holds no record for the person, for example after a revocation. [auto, admin, fixed]
   - license_cnt (integer) (required) — Seats purchased on the account's highest-version On-call plan. '0' when the account has no resource record yet.
+  - requests (array<object>) — The window's License requests, oldest first. Returned only to the account owner and admins; omitted for other members.
+    - created_at (string) (required) — Unix timestamp in seconds when the request was made. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - handled_at (string) — Unix timestamp in seconds when the request was settled; omitted while it is pending. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - handled_by_name (string) — Display name of the owner or admin who settled the request; omitted while it is pending.
+    - person_id (integer) (required) — ID of the person who asked.
+    - person_name (string) (required) — Display name of the person who asked.
+    - reason (string) (required) — Why the person was blocked when they asked: 'quota reached', 'not assigned', 'revoked' or 'no resource'.
+    - status (string) (required) — Where the request stands. 'pending' waits for an owner or admin; 'granted' got a seat; 'ignored' was declined. A pending request from a person who already holds a seat reads 'granted'. [pending, granted, ignored]
   - rule_effective (boolean) (required) — Whether the window-usage license rules already apply to this account. Before 'rule_effective_at' the account keeps its earlier seat behaviour.
   - rule_effective_at (string) (required) — Unix timestamp in seconds when the window-usage rules start for this account: its own creation time for an account created on or after 2026-11-09 00:00 +08:00, otherwise 2027-01-01 00:00 +08:00. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - seat_free (boolean) (required) — Whether a person without a seat can be given one right now, by the same rule an automatic grab uses. 'false' when every seat of the window is taken.
   - total (integer) (required) — Number of people in 'items'.
   - transferred_at (string) (required) — Unix timestamp in seconds when this window's single license reassignment was used; '0' when it has not been used. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - used_cnt (integer) (required) — Seats in use in the current window: people holding a license plus people revoked in this window, who stay counted until it ends.
@@ -58,7 +67,51 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	return cmd
 }
 
+func genLicensesRequestInfoCmd() *cobra.Command {
+	var dataJSON string
+	cmd := &cobra.Command{
+		Use:   "license-request-info",
+		Short: "Get your License state",
+		Long: `Get your License state.
+
+Report the caller's own On-call License state and request, and who to ask for a seat.
+
+API: POST /oncall/license/request/info (oncall-license-read-request-info)
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - admins (array<object>) (required) — Owners and admins the caller can ask for a seat.
+    - person_id (integer) (required) — ID of the owner or admin.
+    - person_name (string) (required) — Display name of the owner or admin.
+  - can_request (boolean) (required) — Whether the caller may ask for a License now: they are not an owner or admin, they are blocked for a reason an admin can fix, and this window has no request of theirs yet.
+  - holding (boolean) (required) — Whether the caller holds a seat in this window. When true the remaining fields describe a state that needs no action.
+  - reason (string) (required) — Why the caller is blocked, empty when 'holding' is true. 'quota reached' means no seat is left in the window; 'not assigned' means a seat is free but auto-grab is off; 'revoked' means an admin took the seat back this window; 'no resource' means the account has no On-call resource to take a seat from, so no one can be granted one.
+  - request (any) (required) — The caller's request in this window; null when they have not asked.
+  - window_end (string) (required) — Unix timestamp in seconds when the current License window ends. '0' when the account has no seat resource. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - window_start (string) (required) — Unix timestamp in seconds when the current 30-day License window started. '0' when the account has no seat resource. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				_ = body
+				out, _, err := ctx.Client.Licenses.RequestInfo(cmdContext(ctx.Cmd))
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Licenses", "RequestInfo"))
+			})
+		},
+	}
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
 func registerGeneratedLicenses(root *cobra.Command) {
 	gOncall := genGroup(root, "oncall", "On-call/Licenses API")
 	genAddLeaf(gOncall, genLicensesListCmd())
+	genAddLeaf(gOncall, genLicensesRequestInfoCmd())
 }

@@ -120,7 +120,7 @@ Create schedule
 
 ### delete <schedule-id> [<id2>...]
 Delete schedules
-- `<schedule-ids>` (positional, required) intSlice — Schedule IDs to operate on; obtain them from 'POST /schedule/list'.
+- `<schedule-ids>` (positional, required) intSlice — Schedule IDs to operate on; obtain them from 'POST /schedule/list'. At most 100 items per request; split larger sets into several calls. Duplicates are ignored.
 
 ### info <schedule-id>
 Get schedule info
@@ -133,7 +133,7 @@ Get schedule info
 
 ### infos <schedule-id> [<id2>...]
 Batch get schedules
-- `<schedule-ids>` (positional, required) intSlice — Schedule ID list; obtain IDs from 'POST /schedule/list'.
+- `<schedule-ids>` (positional, required) intSlice — Schedule ID list; obtain IDs from 'POST /schedule/list'. At most 100 items per request; split larger sets into several calls. Duplicates are ignored.
 - response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: account_id (integer); create_at (string); create_by (integer); cur_oncall (any); description (string); disabled (integer); end (string); final_schedule (object); group_id (integer); id (integer); layer_schedules (array<object>); layers (array<object>); name (string); next_oncall (any); notify (any); schedule_id (integer); schedule_layers (array<object>); schedule_name (string); start (string); status (integer); team_id (integer); time_zone (string); update_at (string); update_by (integer)
 
 ### list

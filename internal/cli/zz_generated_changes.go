@@ -36,8 +36,8 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - change_key (string) (required) — Stable key that groups events belonging to the same change.
   - change_status (string) (required) — Current lifecycle status of the change. | Value | Meaning | |---|---| | 'Planned' | Planned, not started. | | 'Ready' | Ready for execution. | | 'Processing' | Being executed. | | 'Canceled' | Canceled. | | 'Done' | Completed. | | 'Failed' | Failed. | [Planned, Ready, Processing, Canceled, Done, Failed]
   - channel_id (integer) (required) — Collaboration channel this change is routed to.
-  - channel_name (string) (required) — Name of the collaboration channel; an empty string when the change is not routed to an existing channel.
-  - channel_status (string) (required) — Status of the collaboration channel: 'enabled' or 'disabled'; an empty string when the change is not routed to an existing channel. [enabled, disabled]
+  - channel_name (string) (required) — Name of the collaboration channel; an empty string when the change is not routed to a channel ('channel_id' 0 or an unknown ID). A channel deleted after the change was routed keeps its name.
+  - channel_status (string) (required) — Status of the collaboration channel: 'enabled', 'disabled', or 'deleted'. An empty string when the change is not routed to a channel ('channel_id' 0 or an unknown ID); 'deleted' marks a channel that was deleted after the change was routed to it. [enabled, disabled, deleted]
   - checklist (array<object>) (required) — Execution checklist of the change; replaced as a whole by a console edit, and by a push whenever it carries one. Empty when the change has none.
     - at (integer) — Unix timestamp in seconds when the item was ticked; omitted when the item is not ticked.
     - by (string) — Display name of the member who ticked it; omitted when the item is not ticked.
@@ -140,9 +140,12 @@ func genChangesListCmd() *cobra.Command {
 	var fIncludeEvents bool
 	var fIntegrationID int64
 	var fIntegrationIDs []int
+	var fIsMyChannel bool
+	var fOperators []string
 	var fOrderby string
 	var fQuery string
 	var fStartTime string
+	var fStatuses []string
 	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -156,7 +159,7 @@ API: POST /change/list (change-read-list)
 Request fields:
   --page int — Page number, starting at 1. Defaults to 1. (min 1)
   --limit int — Number of items per page, 1-100. Defaults to 10. (1-100)
-  --search-after-ctx string
+  --search-after-ctx string — Opaque cursor from a previous search page. Set it (with the same 'query') to fetch the next page; a search pages by this cursor and returns no 'total'.
   --asc bool — Sort in ascending order when true; default is descending.
   --channel-ids []int — Filter by channel IDs.
   --data-source-id int — Deprecated: use 'integration_ids' instead. Single integration ID to filter by. (min 1)
@@ -165,15 +168,15 @@ Request fields:
   --include-events bool — Include the underlying change events for each change when true.
   --integration-id int — Deprecated: use 'integration_ids' instead. Single integration ID to filter by. (min 1)
   --integration-ids []int — Filter by reporting integration IDs. At least 1 entry when provided.
+  --is-my-channel bool — Keep only changes in the caller's own collaboration spaces (the channels of their teams plus the channels they created), as the incident list does. Changes with no collaboration space belong to no team and are left out.
+  --operators []string — If given, used by the title and change-key match for the accounts that have signed up for it; today only the default '=' semantics applies, so sending it does not change the result.
   --orderby string — Sort field: 'start_time' or 'last_time'. Defaults to 'start_time'. [start_time, last_time]
-  --query string — Case-insensitive substring or regular-expression match over the change title, change_key, and description. An invalid regular expression falls back to a literal match.
+  --query string — Free-text search over change titles, change_key and IDs. Every word must appear in the title and the last word may match as a prefix; a word with a symbol, such as 'cs001&002', must also appear as written. A value equal to a change_key or a 24-character change ID also matches. '|' separates up to 5 alternatives, and a change matching any one of them is returned; within an alternative every word is still required. At most 200 characters.
   --start-time string (required) — Start of the query window, Unix seconds. Required in practice: it must be less than 'end_time', and the window can span at most 31 days. A change matches when its [start_time, last_time] range overlaps the window. (min 0) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
+  --statuses []string — Keep only changes whose 'change_status' is one of these values. Omit to keep every status. [Planned, Ready, Processing, Canceled, Done, Failed]
   --since string — Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
   --until string — Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.
-  filters (array<object>, via --data) — Structured filters ANDed onto the query (e.g. on labels). Keys prefixed with 'incident' are ignored. Supported keys are 'labels.<name>', 'title', 'description', 'change_key', 'change_status' and 'link'; keys are not validated, so any other key matches nothing under 'IN' and everything under 'NOTIN'. 'oper' is case-insensitive and a condition with empty 'vals' is dropped.
-    - key (string) (required) — Field to match. Which built-in keys are allowed depends on the rule type and is listed on the field that holds the conditions; any 'labels.<name>' key (for example 'labels.env') is always accepted. An unknown key returns 'InvalidParameter'. When the alert or incident has no value for the key, 'IN' does not match and 'NOTIN' matches.
-    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
-    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
+  labels (object, via --data) — Exact label matches, keyed by label name. Each value is either a single value or an array of accepted values; a change matches when every named label carries one of the accepted values.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - has_next_page (boolean) (required) — Whether more pages are available after this one.
@@ -186,8 +189,8 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - change_key (string) (required) — Stable key that groups events belonging to the same change.
     - change_status (string) (required) — Current lifecycle status of the change. | Value | Meaning | |---|---| | 'Planned' | Planned, not started. | | 'Ready' | Ready for execution. | | 'Processing' | Being executed. | | 'Canceled' | Canceled. | | 'Done' | Completed. | | 'Failed' | Failed. | [Planned, Ready, Processing, Canceled, Done, Failed]
     - channel_id (integer) (required) — Collaboration channel this change is routed to.
-    - channel_name (string) (required) — Name of the collaboration channel; an empty string when the change is not routed to an existing channel.
-    - channel_status (string) (required) — Status of the collaboration channel: 'enabled' or 'disabled'; an empty string when the change is not routed to an existing channel. [enabled, disabled]
+    - channel_name (string) (required) — Name of the collaboration channel; an empty string when the change is not routed to a channel ('channel_id' 0 or an unknown ID). A channel deleted after the change was routed keeps its name.
+    - channel_status (string) (required) — Status of the collaboration channel: 'enabled', 'disabled', or 'deleted'. An empty string when the change is not routed to a channel ('channel_id' 0 or an unknown ID); 'deleted' marks a channel that was deleted after the change was routed to it. [enabled, disabled, deleted]
     - checklist (array<object>) (required) — Execution checklist of the change; replaced as a whole by a console edit, and by a push whenever it carries one. Empty when the change has none.
       - at (integer) — Unix timestamp in seconds when the item was ticked; omitted when the item is not ticked.
       - by (string) — Display name of the member who ticked it; omitted when the item is not ticked.
@@ -238,6 +241,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - planned_start_time (string) (required) — Unix timestamp in seconds of the planned start; '0' when no plan was given. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - start_time (string) (required) — Unix timestamp in seconds when the change started. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - title (string) (required) — Change title.
+  - search_after_ctx (string) — Cursor for the next page of a search ('query' set); omitted for a plain windowed list.
   - total (integer) (required) — Total number of matching changes.
 `,
 		Example: `  flashduty change list --data '{"asc":false,"end_time":1717046400,"include_events":false,"integration_ids":[362],"limit":10,"orderby":"start_time","p":1,"start_time":1716960000}'`,
@@ -285,6 +289,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("integration-ids") {
 						body["integration_ids"] = fIntegrationIDs
 					}
+					if cmd.Flags().Changed("is-my-channel") {
+						body["is_my_channel"] = fIsMyChannel
+					}
+					if cmd.Flags().Changed("operators") {
+						body["operators"] = fOperators
+					}
 					if cmd.Flags().Changed("orderby") {
 						body["orderby"] = fOrderby
 					}
@@ -293,6 +303,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					}
 					if okStartTime {
 						body["start_time"] = vStartTime
+					}
+					if cmd.Flags().Changed("statuses") {
+						body["statuses"] = fStatuses
 					}
 					return nil
 				})
@@ -316,7 +329,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	}
 	cmd.Flags().Int64Var(&fP, "page", 0, "Page number, starting at 1. Defaults to 1. (min 1)")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Number of items per page, 1-100. Defaults to 10. (1-100)")
-	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Request field ")
+	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Opaque cursor from a previous search page. Set it (with the same 'query') to fetch the next page; a search pages by this cursor and returns no 'total'.")
 	cmd.Flags().BoolVar(&fAsc, "asc", false, "Sort in ascending order when true; default is descending.")
 	cmd.Flags().IntSliceVar(&fChannelIDs, "channel-ids", nil, "Filter by channel IDs.")
 	cmd.Flags().Int64Var(&fDataSourceID, "data-source-id", 0, "Deprecated: use 'integration_ids' instead. Single integration ID to filter by. (min 1)")
@@ -325,9 +338,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().BoolVar(&fIncludeEvents, "include-events", false, "Include the underlying change events for each change when true.")
 	cmd.Flags().Int64Var(&fIntegrationID, "integration-id", 0, "Deprecated: use 'integration_ids' instead. Single integration ID to filter by. (min 1)")
 	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Filter by reporting integration IDs. At least 1 entry when provided.")
+	cmd.Flags().BoolVar(&fIsMyChannel, "is-my-channel", false, "Keep only changes in the caller's own collaboration spaces (the channels of their teams plus the channels they created), as the incident list does. Changes with no collaboration space belong to no team and are left out.")
+	cmd.Flags().StringSliceVar(&fOperators, "operators", nil, "If given, used by the title and change-key match for the accounts that have signed up for it; today only the default '=' semantics applies, so sending it does not change the result.")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field: 'start_time' or 'last_time'. Defaults to 'start_time'. [start_time, last_time]")
-	cmd.Flags().StringVar(&fQuery, "query", "", "Case-insensitive substring or regular-expression match over the change title, change_key, and description. An invalid regular expression falls back to a literal match.")
+	cmd.Flags().StringVar(&fQuery, "query", "", "Free-text search over change titles, change_key and IDs. Every word must appear in the title and the last word may match as a prefix; a word with a symbol, such as 'cs001&002', must also appear as written. A value equal to a change_key or a 24-character change ID also matches. '|' separates up to 5 alternatives, and a change matching any one of them is returned; within an alternative every word is still required. At most 200 characters.")
 	cmd.Flags().StringVar(&fStartTime, "start-time", "", "Start of the query window, Unix seconds. Required in practice: it must be less than 'end_time', and the window can span at most 31 days. A change matches when its [start_time, last_time] range overlaps the window. (required) (min 0) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
+	cmd.Flags().StringSliceVar(&fStatuses, "statuses", nil, "Keep only changes whose 'change_status' is one of these values. Omit to keep every status. [Planned, Ready, Processing, Canceled, Done, Failed]")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.")
 	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")

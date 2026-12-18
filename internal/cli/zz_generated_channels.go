@@ -8,6 +8,83 @@ import (
 	flashduty "github.com/flashcatcloud/go-flashduty"
 )
 
+func genChannelsChannelInboundRouteReadListCmd() *cobra.Command {
+	var dataJSON string
+	var fChannelID int64
+	cmd := &cobra.Command{
+		Use:   "inbound-route-list <channel-id>",
+		Short: "List shared integration routes into a channel",
+		Long: `List shared integration routes into a channel.
+
+List every shared integration whose route delivers into a collaboration space, with the branches that match it.
+
+API: POST /channel/inbound-route/list (channel-inbound-route-read-list)
+
+Request fields:
+  --channel-id int (required) — Collaboration space whose incoming shared-integration routes to list.
+
+Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
+  - items (array<object>) (required) — Shared integrations with at least one branch delivering into the channel; empty when nothing delivers into it.
+    - integration_id (integer) (required) — Shared integration (data source) ID.
+    - integration_name (string) (required) — Shared integration name.
+    - integration_status (string) (required) — Integration status, 'enabled' or 'disabled'.
+    - matched (array<object>) (required) — Branches that deliver into the queried channel, including the default route when it does.
+      - channel_ids (array<integer>) — Collaboration spaces the branch delivers to, before names are resolved; omitted when empty.
+      - channels (array<object>) (required) — Collaboration spaces the branch delivers to, with their names.
+        - channel_id (integer) (required) — Channel ID, one of the requested 'channel_ids'.
+        - channel_name (string) (required) — Channel name, unique within the account.
+        - status (string) — Channel status: - 'enabled': incoming alert events are processed. - 'disabled': incoming alert events are discarded. - 'deleted': the channel was deleted. [enabled, disabled, deleted]
+      - fallthrough (boolean) (required) — Whether the case keeps matching later cases after it matches, instead of stopping at the first match.
+      - if (object) — The case's match condition as stored on the route (the filter tree that decides which alerts the case matches); omitted for the default route.
+      - index (integer) — Zero-based case index; omitted for the default route.
+      - kind (string) (required) — Branch kind: 'case' a conditional case, 'default' the default route. [case, default]
+      - match_type (string) (required) — How the branch's channel list is resolved: 'static' fixed channel IDs, 'dynamic' resolved when an alert arrives. [static, dynamic]
+      - name_mapping_label (string) — Alert label whose value names the target channel in 'name_mapping' mode; omitted otherwise.
+      - routing_mode (string) — How the case picks its target: 'standard' routes by the case's own channels, 'name_mapping' maps an alert label to a channel name. Omitted when 'standard'. [standard, name_mapping]
+      - unreachable_by (integer) — Index of an earlier case that always matches whenever this one would, so this case never fires; omitted when the case is reachable or reachability cannot be proven. Never set on the default route.
+    - other_cases (array<object>) (required) — Conditional cases that do not deliver into the queried channel; together with 'matched' they cover every case.
+      - fallthrough (boolean) (required) — Whether the case keeps matching later cases after it matches.
+      - if (object) (required) — The case's match condition, exposed so a client can build the NOT-chain; the channels a hidden branch delivers to are deliberately left out.
+      - index (integer) (required) — Zero-based case index.
+    - plugin_type (string) (required) — Integration plugin type, for example 'prometheus'.
+    - plugin_type_name (string) (required) — Display name of the plugin type in the caller's locale.
+    - route_updated_at (string) (required) — Unix timestamp in seconds of the last change to the route configuration. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - route_version (integer) (required) — Version of the integration's route configuration.
+    - total_cases (integer) (required) — Number of conditional cases the route has, default route excluded.
+`,
+		Args:    requireBodyFieldOrExactArg("channel_id", "channel-id"),
+		Example: `  flashduty channel inbound-route-list --data '{"channel_id":5001}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if err := genFoldPositional(args, body, "channel_id", "int"); err != nil {
+						return err
+					}
+					if cmd.Flags().Changed("channel-id") {
+						body["channel_id"] = fChannelID
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				req := new(flashduty.InboundRouteListRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.Channels.ChannelInboundRouteReadList(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Channels", "ChannelInboundRouteReadList"))
+			})
+		},
+	}
+	cmd.Flags().Int64Var(&fChannelID, "channel-id", 0, "Collaboration space whose incoming shared-integration routes to list. (required)")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
 func genChannelsChannelCreateCmd() *cobra.Command {
 	var dataJSON string
 	var fAutoResolveMode string
@@ -40,7 +117,7 @@ Request fields:
   --is-external-report-enabled bool — When true, external reporters can file incidents into this channel, and the response carries the generated 'external_report_token'.
   --is-private bool — When true, the channel is visible only to its managing teams.
   --managing-team-ids []int — Additional teams that can manage the channel. Up to 3 entries.
-  --plugin-ids []int — Integration type IDs (the 'plugin_id' shown on integrations returned by 'POST /integration/list'). For each ID, a channel-exclusive integration of that type is created, named after the type. An unknown ID returns 'InvalidParameter'.
+  --plugin-ids []int — Integration type IDs (the 'plugin_id' shown on integrations returned by 'POST /integration/list'). For each ID, a channel-exclusive integration of that type is created, named after the type. An unknown ID returns 'InvalidParameter'. At most 50 items per request; split larger sets into several calls. Duplicates are ignored.
   --team-id int (required) — Owning team ID; obtain it from 'POST /team/list'. Required and must exist.
   escalate_rule (object, via --data) — Creates an enabled escalation rule named 'Default' with a single level that notifies 'target' once. Omit to create the channel without escalation rules.
     - aggr_window (integer) — Delay in seconds, 0–3600, before the first notification for a newly assigned incident; '0' notifies immediately. (0-3600)
@@ -69,12 +146,12 @@ Request fields:
   group (object, via --data) — Alert grouping configuration. Omit for no grouping ('method' 'n').
     - all_equals_required (boolean) — When true, a key set matches only if every key in it is present on the alert. When false, missing keys compare as empty, but at least one key of the set must be present.
     - cases (array<object>) — Per-filter grouping overrides.
-      - equals (array<string>) (required) — Grouping keys for matching alerts. Supported values: 'title', 'description', 'severity', or any 'labels.<name>'.
+      - equals (array<string>) (required) — Grouping keys for matching alerts. Supported values: 'title', 'description', 'severity', 'integration_id', or any 'labels.<name>'.
       - if (array<object>) (required) — AND-ed match conditions evaluated against stored alert fields.
         - key (string) (required) — Field to match. Which built-in keys are allowed depends on the rule type and is listed on the field that holds the conditions; any 'labels.<name>' key (for example 'labels.env') is always accepted. An unknown key returns 'InvalidParameter'. When the alert or incident has no value for the key, 'IN' does not match and 'NOTIN' matches.
         - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
         - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
-    - equals (array<array<string>>) — Key sets for rule-based ('p') grouping, up to 5 sets. A new alert joins an active incident when every key of any one set has the same value on both. Keys: 'title', 'description', 'severity', or 'labels.<name>'; each set must be non-empty. With 'p', at least one of 'equals' or 'cases' is required.
+    - equals (array<array<string>>) — Key sets for rule-based ('p') grouping, up to 5 sets. A new alert joins an active incident when every key of any one set has the same value on both. Keys: 'title', 'description', 'severity', 'integration_id', or 'labels.<name>'; each set must be non-empty. With 'p', at least one of 'equals' or 'cases' is required.
     - i_keys (array<string>) — Fields used by intelligent ('i') grouping, up to 10: 'title', 'description', 'severity', or 'labels.<name>'. Empty uses 'title', 'description', 'labels.service' and 'labels.resource'.
     - i_score_threshold (number) — Minimum similarity, 0.5–1, for intelligent grouping to merge an alert into an existing incident. Omitted or '0' uses 0.9. (0.5-1)
     - method (string) (required) — Grouping method: - 'n': no grouping; every new alert opens its own incident. - 'p': rule-based grouping by the keys in 'equals' and 'cases'; requires the Standard license or higher. - 'i': intelligent grouping by content similarity (see 'i_keys', 'i_score_threshold'); requires the Pro license. [i, p, n]
@@ -151,7 +228,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().BoolVar(&fIsExternalReportEnabled, "is-external-report-enabled", false, "When true, external reporters can file incidents into this channel, and the response carries the generated 'external_report_token'.")
 	cmd.Flags().BoolVar(&fIsPrivate, "is-private", false, "When true, the channel is visible only to its managing teams.")
 	cmd.Flags().IntSliceVar(&fManagingTeamIDs, "managing-team-ids", nil, "Additional teams that can manage the channel. Up to 3 entries.")
-	cmd.Flags().IntSliceVar(&fPluginIDs, "plugin-ids", nil, "Integration type IDs (the 'plugin_id' shown on integrations returned by 'POST /integration/list'). For each ID, a channel-exclusive integration of that type is created, named after the type. An unknown ID returns 'InvalidParameter'.")
+	cmd.Flags().IntSliceVar(&fPluginIDs, "plugin-ids", nil, "Integration type IDs (the 'plugin_id' shown on integrations returned by 'POST /integration/list'). For each ID, a channel-exclusive integration of that type is created, named after the type. An unknown ID returns 'InvalidParameter'. At most 50 items per request; split larger sets into several calls. Duplicates are ignored.")
 	cmd.Flags().Int64Var(&fTeamID, "team-id", 0, "Owning team ID; obtain it from 'POST /team/list'. Required and must exist. (required)")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
@@ -929,12 +1006,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - group (object) — Alert grouping configuration. When never set, '{"method": "n"}' (no grouping) is returned.
     - all_equals_required (boolean) — When true, a key set matches only if every key in it is present on the alert. When false, missing keys compare as empty, but at least one key of the set must be present.
     - cases (array<object>) — Per-filter grouping overrides.
-      - equals (array<string>) (required) — Grouping keys for matching alerts. Supported values: 'title', 'description', 'severity', or any 'labels.<name>'.
+      - equals (array<string>) (required) — Grouping keys for matching alerts. Supported values: 'title', 'description', 'severity', 'integration_id', or any 'labels.<name>'.
       - if (array<object>) (required) — AND-ed match conditions evaluated against stored alert fields.
         - key (string) (required) — Field to match. Which built-in keys are allowed depends on the rule type and is listed on the field that holds the conditions; any 'labels.<name>' key (for example 'labels.env') is always accepted. An unknown key returns 'InvalidParameter'. When the alert or incident has no value for the key, 'IN' does not match and 'NOTIN' matches.
         - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
         - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
-    - equals (array<array<string>>) — Key sets for rule-based ('p') grouping, up to 5 sets. A new alert joins an active incident when every key of any one set has the same value on both. Keys: 'title', 'description', 'severity', or 'labels.<name>'; each set must be non-empty. With 'p', at least one of 'equals' or 'cases' is required.
+    - equals (array<array<string>>) — Key sets for rule-based ('p') grouping, up to 5 sets. A new alert joins an active incident when every key of any one set has the same value on both. Keys: 'title', 'description', 'severity', 'integration_id', or 'labels.<name>'; each set must be non-empty. With 'p', at least one of 'equals' or 'cases' is required.
     - i_keys (array<string>) — Fields used by intelligent ('i') grouping, up to 10: 'title', 'description', 'severity', or 'labels.<name>'. Empty uses 'title', 'description', 'labels.service' and 'labels.resource'.
     - i_score_threshold (number) — Minimum similarity, 0.5–1, for intelligent grouping to merge an alert into an existing incident. Omitted or '0' uses 0.9. (0.5-1)
     - method (string) (required) — Grouping method: - 'n': no grouping; every new alert opens its own incident. - 'p': rule-based grouping by the keys in 'equals' and 'cases'; requires the Standard license or higher. - 'i': intelligent grouping by content similarity (see 'i_keys', 'i_score_threshold'); requires the Pro license. [i, p, n]
@@ -1421,6 +1498,7 @@ func genChannelsChannelListCmd() *cobra.Command {
 	var fChannelIDs []int
 	var fChannelName string
 	var fIsBrief bool
+	var fIsMyCreated bool
 	var fIsMyManaged bool
 	var fIsMyStarred bool
 	var fIsMyTeam bool
@@ -1444,11 +1522,12 @@ Request fields:
   --channel-ids []int — Filter by explicit channel IDs.
   --channel-name string — Exact-match filter on channel name. Takes priority over 'query' for name filtering. Must be valid UTF-8 — invalid byte sequences are rejected with 'InvalidParameter'.
   --is-brief bool — When true, return only 'channel_id', 'channel_name', 'description', 'status' and 'is_starred' for each channel, with all matches in one page.
+  --is-my-created bool — When true, return only channels created by the calling identity — the member ID for a member-authenticated call, the account ID for an 'app_key' call. Applied together with the other filters, so combining it with 'team_ids' or 'is_my_managed' narrows the result further.
   --is-my-managed bool — When true, return only channels owned by one of the caller's teams or created by the caller. Takes precedence over 'is_my_team' and 'is_my_starred'.
   --is-my-starred bool — When true, return only channels the caller has starred. Cannot be combined with 'is_my_team'.
   --is-my-team bool — When true, return only channels whose owning team is one of the caller's teams. Cannot be combined with 'is_my_starred'.
   --orderby string — Sort field, default 'created_at'. 'ranking' uses the caller's own channel order saved in the console and falls back to creation order when none is saved; 'channel_name' sorts case-insensitively. [ranking, created_at, updated_at, channel_name, last_incident_at]
-  --query string — Case-insensitive regular expression matched against channel name and description; invalid regex syntax falls back to a literal match. Must be valid UTF-8 — invalid byte sequences are rejected with 'InvalidParameter'.
+  --query string — Case-insensitive keyword search over the channel name and description. The text is split into words, and the name and description together must contain every word, also inside a longer word: 'east 7' matches 'region-east-7'. A word with a symbol, such as 'cs001&002' or '10.0.0.1:8080', must appear as written. '|' separates up to 5 alternatives, and a channel matching any one of them is returned: 'east|west' returns both; within an alternative every word is still required. At most 200 characters. Must be valid UTF-8 — invalid byte sequences are rejected with 'InvalidParameter'.
   --team-ids []int — Return only channels owned by these teams. Ignored when 'is_my_managed' or 'is_my_team' is true.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
@@ -1479,9 +1558,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - group (object) — Alert grouping configuration. When never set, '{"method": "n"}' (no grouping) is returned.
       - all_equals_required (boolean) — When true, a key set matches only if every key in it is present on the alert. When false, missing keys compare as empty, but at least one key of the set must be present.
       - cases (array<object>) — Per-filter grouping overrides.
-        - equals (array<string>) (required) — Grouping keys for matching alerts. Supported values: 'title', 'description', 'severity', or any 'labels.<name>'.
+        - equals (array<string>) (required) — Grouping keys for matching alerts. Supported values: 'title', 'description', 'severity', 'integration_id', or any 'labels.<name>'.
         - if (array<object>) (required) — AND-ed match conditions evaluated against stored alert fields.
-      - equals (array<array<string>>) — Key sets for rule-based ('p') grouping, up to 5 sets. A new alert joins an active incident when every key of any one set has the same value on both. Keys: 'title', 'description', 'severity', or 'labels.<name>'; each set must be non-empty. With 'p', at least one of 'equals' or 'cases' is required.
+      - equals (array<array<string>>) — Key sets for rule-based ('p') grouping, up to 5 sets. A new alert joins an active incident when every key of any one set has the same value on both. Keys: 'title', 'description', 'severity', 'integration_id', or 'labels.<name>'; each set must be non-empty. With 'p', at least one of 'equals' or 'cases' is required.
       - i_keys (array<string>) — Fields used by intelligent ('i') grouping, up to 10: 'title', 'description', 'severity', or 'labels.<name>'. Empty uses 'title', 'description', 'labels.service' and 'labels.resource'.
       - i_score_threshold (number) — Minimum similarity, 0.5–1, for intelligent grouping to merge an alert into an existing incident. Omitted or '0' uses 0.9. (0.5-1)
       - method (string) (required) — Grouping method: - 'n': no grouping; every new alert opens its own incident. - 'p': rule-based grouping by the keys in 'equals' and 'cases'; requires the Standard license or higher. - 'i': intelligent grouping by content similarity (see 'i_keys', 'i_score_threshold'); requires the Pro license. [i, p, n]
@@ -1528,6 +1607,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("is-brief") {
 						body["is_brief"] = fIsBrief
 					}
+					if cmd.Flags().Changed("is-my-created") {
+						body["is_my_created"] = fIsMyCreated
+					}
 					if cmd.Flags().Changed("is-my-managed") {
 						body["is_my_managed"] = fIsMyManaged
 					}
@@ -1570,11 +1652,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().IntSliceVar(&fChannelIDs, "channel-ids", nil, "Filter by explicit channel IDs.")
 	cmd.Flags().StringVar(&fChannelName, "channel-name", "", "Exact-match filter on channel name. Takes priority over 'query' for name filtering. Must be valid UTF-8 — invalid byte sequences are rejected with 'InvalidParameter'.")
 	cmd.Flags().BoolVar(&fIsBrief, "is-brief", false, "When true, return only 'channel_id', 'channel_name', 'description', 'status' and 'is_starred' for each channel, with all matches in one page.")
+	cmd.Flags().BoolVar(&fIsMyCreated, "is-my-created", false, "When true, return only channels created by the calling identity — the member ID for a member-authenticated call, the account ID for an 'app_key' call. Applied together with the other filters, so combining it with 'team_ids' or 'is_my_managed' narrows the result further.")
 	cmd.Flags().BoolVar(&fIsMyManaged, "is-my-managed", false, "When true, return only channels owned by one of the caller's teams or created by the caller. Takes precedence over 'is_my_team' and 'is_my_starred'.")
 	cmd.Flags().BoolVar(&fIsMyStarred, "is-my-starred", false, "When true, return only channels the caller has starred. Cannot be combined with 'is_my_team'.")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "When true, return only channels whose owning team is one of the caller's teams. Cannot be combined with 'is_my_starred'.")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field, default 'created_at'. 'ranking' uses the caller's own channel order saved in the console and falls back to creation order when none is saved; 'channel_name' sorts case-insensitively. [ranking, created_at, updated_at, channel_name, last_incident_at]")
-	cmd.Flags().StringVar(&fQuery, "query", "", "Case-insensitive regular expression matched against channel name and description; invalid regex syntax falls back to a literal match. Must be valid UTF-8 — invalid byte sequences are rejected with 'InvalidParameter'.")
+	cmd.Flags().StringVar(&fQuery, "query", "", "Case-insensitive keyword search over the channel name and description. The text is split into words, and the name and description together must contain every word, also inside a longer word: 'east 7' matches 'region-east-7'. A word with a symbol, such as 'cs001&002' or '10.0.0.1:8080', must appear as written. '|' separates up to 5 alternatives, and a channel matching any one of them is returned: 'east|west' returns both; within an alternative every word is still required. At most 200 characters. Must be valid UTF-8 — invalid byte sequences are rejected with 'InvalidParameter'.")
 	cmd.Flags().IntSliceVar(&fTeamIDs, "team-ids", nil, "Return only channels owned by these teams. Ignored when 'is_my_managed' or 'is_my_team' is true.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
@@ -2366,12 +2449,12 @@ Request fields:
   group (object, via --data) — Alert grouping configuration; replaces the stored configuration as a whole when present.
     - all_equals_required (boolean) — When true, a key set matches only if every key in it is present on the alert. When false, missing keys compare as empty, but at least one key of the set must be present.
     - cases (array<object>) — Per-filter grouping overrides.
-      - equals (array<string>) (required) — Grouping keys for matching alerts. Supported values: 'title', 'description', 'severity', or any 'labels.<name>'.
+      - equals (array<string>) (required) — Grouping keys for matching alerts. Supported values: 'title', 'description', 'severity', 'integration_id', or any 'labels.<name>'.
       - if (array<object>) (required) — AND-ed match conditions evaluated against stored alert fields.
         - key (string) (required) — Field to match. Which built-in keys are allowed depends on the rule type and is listed on the field that holds the conditions; any 'labels.<name>' key (for example 'labels.env') is always accepted. An unknown key returns 'InvalidParameter'. When the alert or incident has no value for the key, 'IN' does not match and 'NOTIN' matches.
         - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
         - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
-    - equals (array<array<string>>) — Key sets for rule-based ('p') grouping, up to 5 sets. A new alert joins an active incident when every key of any one set has the same value on both. Keys: 'title', 'description', 'severity', or 'labels.<name>'; each set must be non-empty. With 'p', at least one of 'equals' or 'cases' is required.
+    - equals (array<array<string>>) — Key sets for rule-based ('p') grouping, up to 5 sets. A new alert joins an active incident when every key of any one set has the same value on both. Keys: 'title', 'description', 'severity', 'integration_id', or 'labels.<name>'; each set must be non-empty. With 'p', at least one of 'equals' or 'cases' is required.
     - i_keys (array<string>) — Fields used by intelligent ('i') grouping, up to 10: 'title', 'description', 'severity', or 'labels.<name>'. Empty uses 'title', 'description', 'labels.service' and 'labels.resource'.
     - i_score_threshold (number) — Minimum similarity, 0.5–1, for intelligent grouping to merge an alert into an existing incident. Omitted or '0' uses 0.9. (0.5-1)
     - method (string) (required) — Grouping method: - 'n': no grouping; every new alert opens its own incident. - 'p': rule-based grouping by the keys in 'equals' and 'cases'; requires the Standard license or higher. - 'i': intelligent grouping by content similarity (see 'i_keys', 'i_score_threshold'); requires the Pro license. [i, p, n]
@@ -2671,6 +2754,7 @@ Request fields:
 
 func registerGeneratedChannels(root *cobra.Command) {
 	gChannel := genGroup(root, "channel", "On-call API")
+	genAddLeaf(gChannel, genChannelsChannelInboundRouteReadListCmd())
 	genAddLeaf(gChannel, genChannelsChannelCreateCmd())
 	genAddLeaf(gChannel, genChannelsChannelDeleteCmd())
 	genAddLeaf(gChannel, genChannelsChannelDisableCmd())
