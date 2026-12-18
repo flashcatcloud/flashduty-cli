@@ -59,10 +59,16 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - order_id (integer) — Display order of the section. Omitted when 0.
       - section_id (string) — Section ID. Omitted when empty.
     - subscription (object) (required) — Subscription channel toggles.
+      - dingtalk (boolean) — Whether DingTalk subscription is enabled.
       - email (boolean) (required) — Whether email subscription is enabled.
+      - feishu (boolean) — Whether Feishu subscription is enabled.
       - im (boolean) (required) — Whether IM subscription is enabled.
+      - slack (boolean) — Whether Slack subscription is enabled.
+      - teams (boolean) — Whether Microsoft Teams subscription is enabled.
+      - wecom (boolean) — Whether WeCom subscription is enabled.
+      - zoom (boolean) — Whether Zoom subscription is enabled.
     - template_preference (string) — Event template mode used when publishing events in the console: 'message' (status descriptions: per-status texts) or 'pre_defined' (full status updates: complete examples with title, status, and description). Omitted when never set; the console then uses 'message'. [pre_defined, message]
-    - type (string) (required) — Page visibility type. 'public' pages are accessible to anyone and use email subscriptions; 'internal' pages are restricted to account members and use IM subscriptions. [public, internal]
+    - type (string) (required) — Page visibility type. 'public' pages are accessible to anyone and subscribe visitors over email or an IM channel; 'internal' pages are restricted to account members and subscribe them over IM. [public, internal]
     - url_name (string) (required) — URL-safe slug of the page, unique among the account's pages of the same type.
     - urls (object) — Public addresses of the page. Use these to link to the page; do not build URLs from 'url_name'. Keys with no address are omitted.
       - cn (string) — Address on the mainland China host, for example 'https://cn.statuspage.flashduty.com/my-page'. Returned for public pages on deployments with separate international and mainland China hosts.
@@ -1023,9 +1029,15 @@ Request fields:
     - key (string) — Link text shown on the page.
     - value (string) — URL the link text points to, such as 'https://www.example.com'.
   i18n (object, via --data) — Per-language overrides of the page's static copy, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. An entry may set 'name', 'page_header' and 'page_footer'. The top-level 'name' may be omitted when a locale supplies one, and the stored page name is then taken from the first enabled locale that has a translation. A non-empty top-level 'name', 'page_header' or 'page_footer' is also stored as that field's translation for each enabled language missing from this map, unless the map has that field in no language or already has a translation equal to the top-level value. A language sent here keeps exactly what is sent, even an empty value.
-  subscription (object, via --data) — Subscription channel toggles; both default to 'false'. A public page can enable only 'email' and an internal page only 'im'.
+  subscription (object, via --data) — Subscription channel toggles; all default to 'false'. A public page can enable 'email' and the IM methods 'slack', 'teams', 'dingtalk', 'feishu', 'wecom' and 'zoom'; an internal page can enable only 'im'.
+    - dingtalk (boolean) — Whether DingTalk subscription is enabled.
     - email (boolean) (required) — Whether email subscription is enabled.
+    - feishu (boolean) — Whether Feishu subscription is enabled.
     - im (boolean) (required) — Whether IM subscription is enabled.
+    - slack (boolean) — Whether Slack subscription is enabled.
+    - teams (boolean) — Whether Microsoft Teams subscription is enabled.
+    - wecom (boolean) — Whether WeCom subscription is enabled.
+    - zoom (boolean) — Whether Zoom subscription is enabled.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - page_id (integer) (required) — Created status page ID.
@@ -1336,10 +1348,16 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - order_id (integer) — Display order of the section. Omitted when 0.
     - section_id (string) — Section ID. Omitted when empty.
   - subscription (object) (required) — Subscription channel toggles.
+    - dingtalk (boolean) — Whether DingTalk subscription is enabled.
     - email (boolean) (required) — Whether email subscription is enabled.
+    - feishu (boolean) — Whether Feishu subscription is enabled.
     - im (boolean) (required) — Whether IM subscription is enabled.
+    - slack (boolean) — Whether Slack subscription is enabled.
+    - teams (boolean) — Whether Microsoft Teams subscription is enabled.
+    - wecom (boolean) — Whether WeCom subscription is enabled.
+    - zoom (boolean) — Whether Zoom subscription is enabled.
   - template_preference (string) — Event template mode used when publishing events in the console: 'message' (status descriptions: per-status texts) or 'pre_defined' (full status updates: complete examples with title, status, and description). Omitted when never set; the console then uses 'message'. [pre_defined, message]
-  - type (string) (required) — Page visibility type. 'public' pages are accessible to anyone and use email subscriptions; 'internal' pages are restricted to account members and use IM subscriptions. [public, internal]
+  - type (string) (required) — Page visibility type. 'public' pages are accessible to anyone and subscribe visitors over email or an IM channel; 'internal' pages are restricted to account members and subscribe them over IM. [public, internal]
   - url_name (string) (required) — URL-safe slug of the page, unique among the account's pages of the same type.
   - urls (object) — Public addresses of the page. Use these to link to the page; do not build URLs from 'url_name'. Keys with no address are omitted.
     - cn (string) — Address on the mainland China host, for example 'https://cn.statuspage.flashduty.com/my-page'. Returned for public pages on deployments with separate international and mainland China hosts.
@@ -2163,9 +2181,15 @@ Request fields:
     - key (string) — Link text shown on the page.
     - value (string) — URL the link text points to, such as 'https://www.example.com'.
   i18n (object, via --data) — Per-language overrides of the page's static copy, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. Entries merge into the stored translations: a field sent is replaced, an empty string clears it, an omitted field keeps its value. Omit or pass null to leave the translations untouched. A non-empty top-level 'name', 'page_header' or 'page_footer' is also stored as that field's translation for each enabled language missing from this map, unless the map has that field in no language or already has a translation equal to the top-level value. A language sent here keeps exactly what is sent, even an empty value.
-  subscription (object, via --data) — Subscription channel toggles. A public page can enable only 'email' and an internal page only 'im'. Omit or pass null to keep the existing value.
-    - email (boolean) (required) — Whether email subscription is enabled.
-    - im (boolean) (required) — Whether IM subscription is enabled.
+  subscription (object, via --data) — Presence-aware subscription toggles. A public page can enable 'email' and the IM methods 'slack', 'teams', 'dingtalk', 'feishu', 'wecom' and 'zoom'; an internal page can enable only 'im'. Send only the toggles you mean to change: an omitted toggle keeps its stored value, and omitting the whole object or passing null keeps every toggle as it is.
+    - dingtalk (boolean) — Whether DingTalk subscription is enabled. Omit to keep the current value.
+    - email (boolean) — Whether email subscription is enabled. Omit to keep the current value.
+    - feishu (boolean) — Whether Feishu subscription is enabled. Omit to keep the current value.
+    - im (boolean) — Whether IM subscription is enabled. Omit to keep the current value.
+    - slack (boolean) — Whether Slack subscription is enabled. Omit to keep the current value.
+    - teams (boolean) — Whether Microsoft Teams subscription is enabled. Omit to keep the current value.
+    - wecom (boolean) — Whether WeCom subscription is enabled. Omit to keep the current value.
+    - zoom (boolean) — Whether Zoom subscription is enabled. Omit to keep the current value.
 `,
 		Args:    requireBodyFieldOrExactArg("page_id", "page-id"),
 		Example: `  flashduty status-page update --data '{"contact_info":"mailto:support@example.com","name":"Flashduty Status Page (Updated)","page_header":"Updated status page header","page_id":5750613685214}'`,

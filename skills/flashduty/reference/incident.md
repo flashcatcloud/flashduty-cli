@@ -255,6 +255,7 @@ List incidents
 - `--fields` string
 - `--has-unfinished-work-item` bool
 - `--incident-ids` string
+- `--integration-ids` string
 - `--integration-type` string
 - `--is-my-channel` bool
 - `--is-my-team` bool

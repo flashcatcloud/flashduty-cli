@@ -159,6 +159,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - turn_complete (boolean) (required) — True on the terminal event of a turn.
     - usage_metadata (object) — Per-turn token usage metadata.
   - has_more_older (boolean) (required) — True when older events remain beyond this page.
+  - mode (string) — "mate" when the session was opened as a Mate ('mode: "mate"' on session create or message); omitted for a classic session. A Mate answers from what it can read and runs investigations as tasks, each a session of its own. [mate]
   - pending_messages (array<object>) (required) — Human messages queued but not yet picked up by the agent, in execution order. Always an array — empty when nothing is queued.
     - client_msg_id (string) — Client-supplied message ID, echoed back for de-duplication. Omitted when absent.
     - invocation_id (string) (required) — Invocation ID of the queued message.
@@ -171,7 +172,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - access_source (string) — How the caller obtained access. Omitted when the caller has no access. One of: | Value | Meaning | | --- | --- | | 'owner' | Caller created the session (full access) | | 'team_member' | Caller belongs to the session's team (full access) | | 'manager' | Reserved; not produced by the current version | | 'share_link' | Granted by a valid share link (view and fork only; view only for subagent child sessions) | | 'participant' | Another member of the same account on a team session (view, continue, fork; no manage) | [owner, team_member, manager, share_link, participant]
     - app_name (string) (required) — Agent app that owns the session.
     - archived_at (string) (required) — Unix timestamp in milliseconds when archived; 0 means not archived. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
-    - automation (object) — Automation rule that produced this session. Returned by 'POST /safari/session/get' only, for sessions started by an automation rule.
+    - automation (object) — Automation rule that produced this session. 'POST /safari/session/list' stamps only 'rule_id' and 'rule_name'; 'POST /safari/session/get' resolves the full object ('trigger_kind', 'can_edit'). Omitted for sessions that no automation rule started.
       - can_edit (boolean) (required) — True when the caller may open and manage the rule; false when the rule has been deleted.
       - rule_id (string) (required) — ID of the automation rule.
       - rule_name (string) (required) — Rule name; empty when the rule has since been deleted.
@@ -232,6 +233,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - reasoning_tokens (integer) (required) — Total reasoning/thinking tokens.
     - turn_in_flight (boolean) (required) — 'true' while a turn is executing. 'is_running' additionally covers dispatched sub-task rounds that are still open.
     - updated_at (string) (required) — Unix timestamp in milliseconds of the last session update. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - workers (array<object>) — Investigation tasks this Mate dispatched, the 32 most recently updated first; each is a session of its own (read it with this endpoint). Action tasks are not listed. Mate sessions only; omitted otherwise.
+    - session_id (string) (required) — Session ID of the task.
+    - status (string) (required) — Task status: running, idle, following, completed, stopped or failed. [running, idle, following, completed, stopped, failed]
+    - title (string) (required) — Task title the Mate gave it.
+    - updated_at (string) (required) — Last update time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
 `,
 		Args:    requireBodyFieldOrExactArg("session_id", "session-id"),
 		Example: `  flashduty safari session-get --data '{"num_recent_events":50,"session_id":"sess_f8oDvqiG64uur6sBNsTc4u"}'`,
@@ -299,6 +305,7 @@ func genSessionsReadListCmd() *cobra.Command {
 	var fOrderby string
 	var fPersonIDs []int
 	var fScope string
+	var fSinceMs int64
 	var fStatus string
 	var fTeamIDs []int
 	cmd := &cobra.Command{
@@ -322,6 +329,7 @@ Request fields:
   --orderby string — Sort field: 'created_at' by creation time, 'updated_at' by last update; defaults to 'updated_at' when omitted. [created_at, updated_at]
   --person-ids []int — Filter by who started the session: returns only sessions started by these members (a session is kept when 'person_id' matches any of them). Intersects with 'scope' and 'team_ids', so it never widens what the caller is allowed to see.
   --scope string — Visibility scope: - 'all' (default): sessions the caller created plus sessions bound to teams the caller belongs to - 'personal': the caller's own sessions with no team ('team_id' = 0) - 'team': sessions bound to teams the caller belongs to; empty when the caller is in no team [all, personal, team]
+  --since-ms int — Keep only sessions updated at or after this Unix timestamp in milliseconds. '0' or omitted means no lower bound. (min 0)
   --status string — Archive filter: - 'active' (default): sessions that are not archived - 'archived': archived sessions only - 'all': both [active, archived, all]
   --team-ids []int — Optional explicit team filter; intersects with 'scope' and never expands access.
 
@@ -330,7 +338,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - access_source (string) — How the caller obtained access. Omitted when the caller has no access. One of: | Value | Meaning | | --- | --- | | 'owner' | Caller created the session (full access) | | 'team_member' | Caller belongs to the session's team (full access) | | 'manager' | Reserved; not produced by the current version | | 'share_link' | Granted by a valid share link (view and fork only; view only for subagent child sessions) | | 'participant' | Another member of the same account on a team session (view, continue, fork; no manage) | [owner, team_member, manager, share_link, participant]
     - app_name (string) (required) — Agent app that owns the session.
     - archived_at (string) (required) — Unix timestamp in milliseconds when archived; 0 means not archived. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
-    - automation (object) — Automation rule that produced this session. Returned by 'POST /safari/session/get' only, for sessions started by an automation rule.
+    - automation (object) — Automation rule that produced this session. 'POST /safari/session/list' stamps only 'rule_id' and 'rule_name'; 'POST /safari/session/get' resolves the full object ('trigger_kind', 'can_edit'). Omitted for sessions that no automation rule started.
       - can_edit (boolean) (required) — True when the caller may open and manage the rule; false when the rule has been deleted.
       - rule_id (string) (required) — ID of the automation rule.
       - rule_name (string) (required) — Rule name; empty when the rule has since been deleted.
@@ -430,6 +438,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("scope") {
 						body["scope"] = fScope
 					}
+					if cmd.Flags().Changed("since-ms") {
+						body["since_ms"] = fSinceMs
+					}
 					if cmd.Flags().Changed("status") {
 						body["status"] = fStatus
 					}
@@ -464,6 +475,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field: 'created_at' by creation time, 'updated_at' by last update; defaults to 'updated_at' when omitted. [created_at, updated_at]")
 	cmd.Flags().IntSliceVar(&fPersonIDs, "person-ids", nil, "Filter by who started the session: returns only sessions started by these members (a session is kept when 'person_id' matches any of them). Intersects with 'scope' and 'team_ids', so it never widens what the caller is allowed to see.")
 	cmd.Flags().StringVar(&fScope, "scope", "", "Visibility scope: - 'all' (default): sessions the caller created plus sessions bound to teams the caller belongs to - 'personal': the caller's own sessions with no team ('team_id' = 0) - 'team': sessions bound to teams the caller belongs to; empty when the caller is in no team [all, personal, team]")
+	cmd.Flags().Int64Var(&fSinceMs, "since-ms", 0, "Keep only sessions updated at or after this Unix timestamp in milliseconds. '0' or omitted means no lower bound. (min 0)")
 	cmd.Flags().StringVar(&fStatus, "status", "", "Archive filter: - 'active' (default): sessions that are not archived - 'archived': archived sessions only - 'all': both [active, archived, all]")
 	cmd.Flags().IntSliceVar(&fTeamIDs, "team-ids", nil, "Optional explicit team filter; intersects with 'scope' and never expands access.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")

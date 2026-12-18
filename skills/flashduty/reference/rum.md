@@ -1,6 +1,6 @@
 # flashduty rum — command card
 
-Prereq: `SKILL.md` read. Read verbs are free. `application-create` / `application-update` / `application-delete` / `issue-update` mutate state — confirm before running. `application-delete` is **irreversible**.
+Prereq: `SKILL.md` read. Read verbs are free. `application-create` / `application-update` / `application-delete` / `issue-update` / `issue-note-create` / `issue-note-delete` mutate state — confirm before running. `application-delete` and `issue-note-delete` are **irreversible**.
 
 ## Route here when
 
@@ -18,7 +18,10 @@ Prereq: `SKILL.md` read. Read verbs are free. `application-create` / `applicatio
 | delete an app | `application-delete` |
 | list front-end error issues (with time window) | `issue-list` |
 | full detail of one error issue | `issue-info` |
-| mark issue resolved / label cause | `issue-update` |
+| mark issue resolved / label cause / set or clear assignee | `issue-update` (`--assignee-id 0` clears; omit to leave unchanged) |
+| add a note / comment on how an issue is being handled | `issue-note-create` |
+| read an issue's notes (newest 200) | `issue-note-list` |
+| delete a note (only its author can) | `issue-note-delete` (needs `--issue-id` and `--note-id`) |
 | run raw SQL-style queries over RUM data | `data-query` |
 | top values for one facet field, by occurrence count | `facet-count` |
 | browse facet-enabled RUM fields | `field-list --is-facet true` |
@@ -43,7 +46,10 @@ flashduty rum issue-list \
 # 3. get full detail of the top issue
 flashduty rum issue-info <issue_id> --output-format toon
 
-# 4. mark resolved after fix is confirmed
+# 4. record what you found (1–2,000 characters)
+flashduty rum issue-note-create <issue_id> --content "Null discount object on the checkout screen; fixed in 3.2.1"
+
+# 5. mark resolved after fix is confirmed
 flashduty rum issue-update <issue_id> --status resolved --suspected-cause code.exception
 ```
 
@@ -552,6 +558,7 @@ Get the scroll map
 Export issues as CSV
 - `--application-ids` stringSlice — Filter by application IDs. Get IDs via 'POST /rum/application/list'.
 - `--asc` bool — Sort ascending when 'true'; descending by default.
+- `--assignee-ids` intSlice — Filter by assignee Person IDs. Include '0' to also match issues nobody handles.
 - `--by-intersection` bool — When 'true', match by time-range overlap: export issues still active within the window ('last_seen_timestamp' >= 'start_time') even if created before it. Default 'false' exports only issues created inside the window.
 - `--console-origin` string — Console origin used to build the 'issue_url' column, e.g. 'https://console.flashduty.com'; a trailing '/' is trimmed. The service cannot infer it. When omitted, 'issue_url' holds only the path '/rum/error-tracking/issue/<issue_id>'.
 - `--dql` string — DQL query for advanced filtering. Field names must be fields of the 'issue' scope (see 'POST /rum/field/list' with 'scopes: ["issue"]'); a bare full-text term searches the error message. Cannot be used with 'sql'. A value list in a filter ('field:(a OR b ...)') may hold at most 100 values.
@@ -574,12 +581,13 @@ Export issues as CSV
 ### issue-info <issue-id>
 Get issue detail
 - `<issue-id>` (positional, required) string — Issue ID. Get issue IDs via 'POST /rum/issue/list'.
-- response: single object (`data` unwrapped to the top level) — fields: age (integer); application_id (string); application_name (string); created_at (string); error (object); error_count (integer); first_seen (object); is_crash (boolean); issue_id (string); last_seen (object); regression (object); resolve_mode (string); resolved_at (string); resolved_by (integer); service (string); session_count (integer); severity (string); status (string); suspected_cause (object); team_id (integer); updated_at (string); versions (array<string>)
+- response: single object (`data` unwrapped to the top level) — fields: age (integer); application_id (string); application_name (string); assignee_id (integer); created_at (string); error (object); error_count (integer); first_seen (object); is_crash (boolean); issue_id (string); last_seen (object); regression (object); resolve_mode (string); resolved_at (string); resolved_by (integer); service (string); session_count (integer); severity (string); status (string); suspected_cause (object); team_id (integer); updated_at (string); versions (array<string>)
 
 ### issue-list
 List issues
 - `--application-ids` stringSlice — Filter by application IDs. Get IDs via 'POST /rum/application/list'.
 - `--asc` bool — Sort ascending when 'true'; descending by default.
+- `--assignee-ids` intSlice — Filter by assignee Person IDs. Include '0' to also match issues nobody handles.
 - `--by-intersection` bool — When 'true', match by time-range overlap: return issues still active within the window ('last_seen_timestamp' >= 'start_time') even if created before it. Default 'false' returns only issues created inside the window.
 - `--dql` string — DQL query for advanced filtering. Field names must be fields of the 'issue' scope (see 'POST /rum/field/list' with 'scopes: ["issue"]'); a bare full-text term searches the error message. Cannot be used with 'sql'. A value list in a filter ('field:(a OR b ...)') may hold at most 100 values.
 - `--end-time` int64 (required) — End of the time range, Unix epoch milliseconds. Must be greater than 'start_time'; maximum range: 183 days.
@@ -595,7 +603,23 @@ List issues
 - `--suspected-causes` stringSlice — Filter by suspected cause category. | Value | Meaning | |---|---| | 'api.failed_request' | API request failure (e.g. HTTP 4xx/5xx responses) | | 'network.error' | Network connectivity error (offline, aborted requests, etc.) | | 'code.exception' | Code exception (Syntax/Reference/Range and similar runtime errors) | | 'code.invalid_object_access' | Invalid object access (e.g. reading a property of 'undefined'/'null') | | 'code.invalid_argument' | Invalid argument passed to a function | | 'unknown' | Cause could not be determined | · enum: api.failed_request | network.error | code.exception | code.invalid_object_access | code.invalid_argument | unknown
 - `--team-ids` intSlice — Filter by team IDs. Get team IDs via 'POST /team/list'.
 - `--until` string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
-- response: `{items: [...], has_next_page, total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: age (integer); application_id (string); application_name (string); created_at (string); error (object); error_count (integer); first_seen (object); is_crash (boolean); issue_id (string); last_seen (object); regression (object); resolve_mode (string); resolved_at (string); resolved_by (integer); service (string); session_count (integer); severity (string); status (string); suspected_cause (object); team_id (integer); updated_at (string); versions (array<string>)
+- response: `{items: [...], has_next_page, total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: age (integer); application_id (string); application_name (string); assignee_id (integer); created_at (string); error (object); error_count (integer); first_seen (object); is_crash (boolean); issue_id (string); last_seen (object); regression (object); resolve_mode (string); resolved_at (string); resolved_by (integer); service (string); session_count (integer); severity (string); status (string); suspected_cause (object); team_id (integer); updated_at (string); versions (array<string>)
+
+### issue-note-create <issue-id>
+Create issue note
+- `--content` string — Note text. Trimmed before it is stored; must then be 1–2,000 characters.
+- `<issue-id>` (positional, required) string — Issue to note. Get issue IDs via 'POST /rum/issue/list'.
+- response: single object (`data` unwrapped to the top level) — fields: content (string); created_at (string); created_by (integer); issue_id (string); note_id (integer)
+
+### issue-note-delete
+Delete issue note
+- `--issue-id` string (required) — Issue the note belongs to. Get issue IDs via 'POST /rum/issue/list'.
+- `--note-id` int64 (required) — Note to delete. Get note IDs via 'POST /rum/issue/note/list'. (min 1)
+
+### issue-note-list <issue-id>
+List issue notes
+- `<issue-id>` (positional, required) string — Issue whose notes to return. Get issue IDs via 'POST /rum/issue/list'.
+- response: `{items: [...]}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: content (string); created_at (string); created_by (integer); issue_id (string); note_id (integer)
 
 ### issue-preset-severity-rules-create <application-id>
 Create preset severity rule
@@ -658,6 +682,7 @@ Update preset severity rule
 
 ### issue-update <issue-id>
 Update issue
+- `--assignee-id` int64 — Assignee to set. Person ID of a member of the account; '0' clears the assignee. Omit to leave it unchanged. (min 0)
 - `<issue-id>` (positional, required) string — Issue ID to update. Get issue IDs via 'POST /rum/issue/list'.
 - `--resolve-mode` string — How the issue reacts when its error recurs after being resolved. Applied only together with 'status: resolved'; defaults to 'any' there when omitted, and is ignored with any other status. | Value | Meaning | |---|---| | 'any' | Reopen the issue on any recurrence | | 'version' | Reopen only when the error recurs in an application version the issue has not been seen in; errors without a version always reopen it | · enum: any | version
 - `--status` string — New status. Setting 'resolved' on an unresolved issue records the resolution time and operator and clears 'regression'; switching away from 'resolved' clears the resolution time and operator. Omit to keep the current status. | Value | Meaning | |---|---| | 'for_review' | Pending triage | | 'reviewed' | Reviewed | | 'ignored' | Ignored | | 'resolved' | Resolved | · enum: for_review | reviewed | ignored | resolved
