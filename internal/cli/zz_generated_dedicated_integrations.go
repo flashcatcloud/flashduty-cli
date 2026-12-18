@@ -11,6 +11,7 @@ import (
 func genDedicatedIntegrationsReadInfoCmd() *cobra.Command {
 	var dataJSON string
 	var fIntegrationID int64
+	var fPushURLFile string
 	cmd := &cobra.Command{
 		Use:   "integration-info <integration-id>",
 		Short: "Get dedicated integration detail",
@@ -28,6 +29,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - channel_id (integer) (required) — ID of the channel that owns the dedicated integration.
   - created_at (string) (required) — Creation time as a Unix timestamp in seconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - description (string) (required) — Integration description; empty when unset.
+  - detail_url (string) — Console page of this integration. Empty when the console address is not configured.
   - exclusive_data_source_id (integer) (required) — Compatibility identifier for earlier integrations; '0' when absent. Use 'integration_id' for this API group.
   - integration_id (integer) (required) — Dedicated integration ID; use this ID for subsequent API calls.
   - integration_key (string) (required) — Complete integration key for alert ingestion; separate from the management App Key.
@@ -37,6 +39,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - plugin_id (integer) (required) — Numeric integration type ID. Create uses the string 'plugin_type' instead.
   - plugin_type (string) (required) — Integration type identifier, such as 'standard.alert'.
   - plugin_type_name (string) (required) — Integration type display name, localized to the request language.
+  - push_url (string) — Push address for this integration: the URL your monitoring system sends events to, with the integration key filled in. Empty for integrations that do not receive pushes (pull, email and IM integrations). Treat it as a secret.
   - settings (object) (required) — Integration-type-specific configuration; saved secret values in responses are masked as '******'.
   - status (string) (required) — Lifecycle status: 'enabled' accepts alerts; 'disabled' pauses ingestion. [enabled, disabled]
   - updated_at (string) (required) — Last update time as a Unix timestamp in seconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
@@ -65,11 +68,15 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 				if err != nil {
 					return err
 				}
+				if err := genWritePushURL(out, fPushURLFile); err != nil {
+					return err
+				}
 				return printGenericResult(ctx, out, body, listDefaultsFor("DedicatedIntegrations", "ReadInfo"))
 			})
 		},
 	}
 	cmd.Flags().Int64Var(&fIntegrationID, "integration-id", 0, "Dedicated integration ID returned by create, list, or info. Public integration IDs are not accepted. (required) (min 1)")
+	cmd.Flags().StringVar(&fPushURLFile, "push-url-file", "", "Write the integration's push address (push_url) to this file with mode 0600, and print the address and integration key masked as '******'. Lets a monitoring tool read the address from a file without the key appearing in output.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -107,6 +114,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - channel_id (integer) (required) — ID of the channel that owns the dedicated integration.
     - created_at (string) (required) — Creation time as a Unix timestamp in seconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - description (string) (required) — Integration description; empty when unset.
+    - detail_url (string) — Console page of this integration. Empty when the console address is not configured.
     - exclusive_data_source_id (integer) (required) — Compatibility identifier for earlier integrations; '0' when absent. Use 'integration_id' for this API group.
     - integration_id (integer) (required) — Dedicated integration ID; use this ID for subsequent API calls.
     - integration_key (string) (required) — Complete integration key for alert ingestion; separate from the management App Key.
@@ -116,6 +124,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - plugin_id (integer) (required) — Numeric integration type ID. Create uses the string 'plugin_type' instead.
     - plugin_type (string) (required) — Integration type identifier, such as 'standard.alert'.
     - plugin_type_name (string) (required) — Integration type display name, localized to the request language.
+    - push_url (string) — Push address for this integration: the URL your monitoring system sends events to, with the integration key filled in. Empty for integrations that do not receive pushes (pull, email and IM integrations). Treat it as a secret.
     - settings (object) (required) — Integration-type-specific configuration; saved secret values in responses are masked as '******'.
     - status (string) (required) — Lifecycle status: 'enabled' accepts alerts; 'disabled' pauses ingestion. [enabled, disabled]
     - updated_at (string) (required) — Last update time as a Unix timestamp in seconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
@@ -187,6 +196,7 @@ func genDedicatedIntegrationsWriteCreateCmd() *cobra.Command {
 	var fIntegrationKey string
 	var fName string
 	var fPluginType string
+	var fPushURLFile string
 	cmd := &cobra.Command{
 		Use:   "integration-create <channel-id>",
 		Short: "Create dedicated integration",
@@ -205,8 +215,10 @@ Request fields:
   settings (object, via --data) — Integration-type-specific configuration; saved secret values in responses are masked as '******'.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - detail_url (string) — Console page of this integration. Empty when the console address is not configured.
   - integration_id (integer) (required) — Created dedicated integration ID.
   - integration_key (string) (required) — Integration key for alert ingestion.
+  - push_url (string) — Push address for this integration: the URL your monitoring system sends events to, with the integration key filled in. Empty for integrations that do not receive pushes (pull, email and IM integrations). Treat it as a secret.
 `,
 		Args:    requireBodyFieldOrExactArg("channel_id", "channel-id"),
 		Example: `  flashduty channel integration-create --data '{"channel_id":20001,"description":"Alerts for the payments channel","name":"Payments alerts","plugin_type":"standard.alert","settings":{}}'`,
@@ -244,6 +256,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 				if err != nil {
 					return err
 				}
+				if err := genWritePushURL(out, fPushURLFile); err != nil {
+					return err
+				}
 				return printGenericResult(ctx, out, body, listDefaultsFor("DedicatedIntegrations", "WriteCreate"))
 			})
 		},
@@ -253,6 +268,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fIntegrationKey, "integration-key", "", "Optional supplied integration key. A non-empty value must have 35 characters, match the account suffix, and be unique. (≤35 chars)")
 	cmd.Flags().StringVar(&fName, "name", "", "Integration name, 2–49 characters when supplied; omitted or empty uses the integration type default. (≤49 chars)")
 	cmd.Flags().StringVar(&fPluginType, "plugin-type", "", "Enabled alert integration type identifier, such as 'standard.alert'. (required)")
+	cmd.Flags().StringVar(&fPushURLFile, "push-url-file", "", "Write the integration's push address (push_url) to this file with mode 0600, and print the address and integration key masked as '******'. Lets a monitoring tool read the address from a file without the key appearing in output.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -457,6 +473,7 @@ func genDedicatedIntegrationsWriteUpdateCmd() *cobra.Command {
 	var fDescription string
 	var fIntegrationID int64
 	var fName string
+	var fPushURLFile string
 	cmd := &cobra.Command{
 		Use:   "integration-update <integration-id>",
 		Short: "Update dedicated integration",
@@ -477,6 +494,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - channel_id (integer) (required) — ID of the channel that owns the dedicated integration.
   - created_at (string) (required) — Creation time as a Unix timestamp in seconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - description (string) (required) — Integration description; empty when unset.
+  - detail_url (string) — Console page of this integration. Empty when the console address is not configured.
   - exclusive_data_source_id (integer) (required) — Compatibility identifier for earlier integrations; '0' when absent. Use 'integration_id' for this API group.
   - integration_id (integer) (required) — Dedicated integration ID; use this ID for subsequent API calls.
   - integration_key (string) (required) — Complete integration key for alert ingestion; separate from the management App Key.
@@ -486,6 +504,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - plugin_id (integer) (required) — Numeric integration type ID. Create uses the string 'plugin_type' instead.
   - plugin_type (string) (required) — Integration type identifier, such as 'standard.alert'.
   - plugin_type_name (string) (required) — Integration type display name, localized to the request language.
+  - push_url (string) — Push address for this integration: the URL your monitoring system sends events to, with the integration key filled in. Empty for integrations that do not receive pushes (pull, email and IM integrations). Treat it as a secret.
   - settings (object) (required) — Integration-type-specific configuration; saved secret values in responses are masked as '******'.
   - status (string) (required) — Lifecycle status: 'enabled' accepts alerts; 'disabled' pauses ingestion. [enabled, disabled]
   - updated_at (string) (required) — Last update time as a Unix timestamp in seconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
@@ -520,6 +539,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 				if err != nil {
 					return err
 				}
+				if err := genWritePushURL(out, fPushURLFile); err != nil {
+					return err
+				}
 				return printGenericResult(ctx, out, body, listDefaultsFor("DedicatedIntegrations", "WriteUpdate"))
 			})
 		},
@@ -527,6 +549,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fDescription, "description", "", "New description, at most 499 characters; empty clears it, omitted or null keeps it. (≤499 chars)")
 	cmd.Flags().Int64Var(&fIntegrationID, "integration-id", 0, "Dedicated integration ID returned by create, list, or info. Public integration IDs are not accepted. (required) (min 1)")
 	cmd.Flags().StringVar(&fName, "name", "", "New name, 2–49 characters; omitted or null keeps the stored name. (2-49 chars)")
+	cmd.Flags().StringVar(&fPushURLFile, "push-url-file", "", "Write the integration's push address (push_url) to this file with mode 0600, and print the address and integration key masked as '******'. Lets a monitoring tool read the address from a file without the key appearing in output.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }

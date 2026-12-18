@@ -140,6 +140,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 func genIntegrationsIntegrationAPIReadInfoCmd() *cobra.Command {
 	var dataJSON string
 	var fIntegrationID int64
+	var fPushURLFile string
 	cmd := &cobra.Command{
 		Use:   "info <integration-id>",
 		Short: "Get public integration detail",
@@ -157,6 +158,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - created_at (string) (required) — Unix timestamp in seconds when the integration was created. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - creator_id (integer) (required) — ID of the member who created the integration.
   - description (string) (required) — Free-form description.
+  - detail_url (string) — Console page of this integration. Empty when the console address is not configured.
   - editable (boolean) (required) — Whether the current caller passes the integration object-permission check; write calls also require Integrations Manage.
   - integration_id (integer) (required) — Integration ID; pass it as 'integration_id' to the other '/integration/*' endpoints.
   - integration_key (string) (required) — Decrypted integration key for inbound pushes. Empty when no key is stored; distinct from the account 'app_key'.
@@ -167,6 +169,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - plugin_id (integer) (required) — Internal integration type ID; use 'plugin_type', not this ID, when creating an integration.
   - plugin_type (string) (required) — Integration type, for example 'standard.alert' or 'zabbix.alert'.
   - plugin_type_name (string) (required) — Display name of the integration type, in the language of the request.
+  - push_url (string) — Push address for this integration: the URL your monitoring system sends events to, with the integration key filled in. Empty for integrations that do not receive pushes (pull, email and IM integrations). Treat it as a secret.
   - ref_id (string) (required) — Source reference ID, normally 'a_<account_id>' for an account-level integration; legacy 'w_' references may also exist. Channel-owned 'c_' integrations are excluded.
   - settings (object) (required) — Stored type-specific configuration. Each saved secret (passwords, app secrets, tokens, encryption keys, webhook endpoints, HTTP pull URL and body, headers, custom bodies) is returned as '******'; unset values stay empty.
   - status (string) (required) — Lifecycle status: 'enabled' while the integration accepts events, 'disabled' when it is paused. [enabled, disabled]
@@ -201,11 +204,15 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 				if err != nil {
 					return err
 				}
+				if err := genWritePushURL(out, fPushURLFile); err != nil {
+					return err
+				}
 				return printGenericResult(ctx, out, body, listDefaultsFor("Integrations", "IntegrationAPIReadInfo"))
 			})
 		},
 	}
 	cmd.Flags().Int64Var(&fIntegrationID, "integration-id", 0, "ID of a public integration, returned by 'POST /integration/list'. An unknown ID or a channel-owned integration returns 'ResourceNotFound'. (required) (min 1)")
+	cmd.Flags().StringVar(&fPushURLFile, "push-url-file", "", "Write the integration's push address (push_url) to this file with mode 0600, and print the address and integration key masked as '******'. Lets a monitoring tool read the address from a file without the key appearing in output.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -257,6 +264,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - creator_id (integer) (required) — ID of the member who created the integration.
     - data_source_id (integer) (required) — Legacy datasource ID, equal to 'integration_id'.
     - description (string) (required) — Free-form description.
+    - detail_url (string) — Console page of this integration. Empty when the console address is not configured.
     - editable (boolean) (required) — Whether the current caller passes the integration object-permission check; write calls also require Integrations Manage.
     - exclusive_data_source_id (integer) (required) — Legacy compatibility field; '0' for items returned by this public-integration list.
     - integration_id (integer) (required) — Integration ID; pass it as 'integration_id' to the other '/integration/*' endpoints.
@@ -268,6 +276,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - plugin_id (integer) (required) — Internal integration type ID; use 'plugin_type', not this ID, when creating an integration.
     - plugin_type (string) (required) — Integration type, for example 'standard.alert' or 'zabbix.alert'.
     - plugin_type_name (string) (required) — Display name of the integration type, in the language of the request.
+    - push_url (string) — Push address for this integration: the URL your monitoring system sends events to, with the integration key filled in. Empty for integrations that do not receive pushes (pull, email and IM integrations). Treat it as a secret.
     - ref_id (string) (required) — Source reference ID, normally 'a_<account_id>' for an account-level integration; legacy 'w_' references may also exist. Channel-owned 'c_' integrations are excluded.
     - settings (object) (required) — Stored type-specific configuration. Each saved secret (passwords, app secrets, tokens, encryption keys, webhook endpoints, HTTP pull URL and body, headers, custom bodies) is returned as '******'; unset values stay empty.
     - status (string) (required) — Lifecycle status: 'enabled' while the integration accepts events, 'disabled' when it is paused. [enabled, disabled]
@@ -449,6 +458,7 @@ func genIntegrationsIntegrationAPIWriteCreateCmd() *cobra.Command {
 	var fName string
 	var fPluginType string
 	var fTeamID int64
+	var fPushURLFile string
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Create public integration",
@@ -468,8 +478,10 @@ Request fields:
   settings (object, via --data) — Type-specific configuration; the accepted keys depend on 'plugin_type'.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - detail_url (string) — Console page of this integration. Empty when the console address is not configured.
   - integration_id (integer) (required) — ID of the new integration.
   - integration_key (string) (required) — Integration key for inbound pushes; also readable from '/integration/list' and '/integration/info'.
+  - push_url (string) — Push address for this integration: the URL your monitoring system sends events to, with the integration key filled in. Empty for integrations that do not receive pushes (pull, email and IM integrations). Treat it as a secret.
   - test (object) — Plugin test result, returned only when a test is performed.
     - message (string) (required) — Test failure message; empty on success.
     - success (boolean) (required) — Whether the plugin test succeeded.
@@ -509,6 +521,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 				if err != nil {
 					return err
 				}
+				if err := genWritePushURL(out, fPushURLFile); err != nil {
+					return err
+				}
 				return printGenericResult(ctx, out, body, listDefaultsFor("Integrations", "IntegrationAPIWriteCreate"))
 			})
 		},
@@ -519,6 +534,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fName, "name", "", "Integration name, 2–49 characters when nonempty; defaults to the integration type name when omitted or empty. (2-49 chars)")
 	cmd.Flags().StringVar(&fPluginType, "plugin-type", "", "Integration type. Must be one listed by 'POST /integration/type/list' with 'supports_api_create: true'. (required)")
 	cmd.Flags().Int64Var(&fTeamID, "team-id", 0, "Owning team ID; omit or use '0' for no team. A nonzero ID must belong to the current account. (min 0)")
+	cmd.Flags().StringVar(&fPushURLFile, "push-url-file", "", "Write the integration's push address (push_url) to this file with mode 0600, and print the address and integration key masked as '******'. Lets a monitoring tool read the address from a file without the key appearing in output.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -725,6 +741,7 @@ func genIntegrationsIntegrationAPIWriteUpdateCmd() *cobra.Command {
 	var fIsTest bool
 	var fName string
 	var fTeamID int64
+	var fPushURLFile string
 	cmd := &cobra.Command{
 		Use:   "update <integration-id>",
 		Short: "Update public integration",
@@ -747,6 +764,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - created_at (string) (required) — Unix timestamp in seconds when the integration was created. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - creator_id (integer) (required) — ID of the member who created the integration.
   - description (string) (required) — Free-form description.
+  - detail_url (string) — Console page of this integration. Empty when the console address is not configured.
   - editable (boolean) (required) — Whether the current caller passes the integration object-permission check; write calls also require Integrations Manage.
   - integration_id (integer) (required) — Integration ID; pass it as 'integration_id' to the other '/integration/*' endpoints.
   - integration_key (string) (required) — Decrypted integration key for inbound pushes. Empty when no key is stored; distinct from the account 'app_key'.
@@ -757,6 +775,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - plugin_id (integer) (required) — Internal integration type ID; use 'plugin_type', not this ID, when creating an integration.
   - plugin_type (string) (required) — Integration type, for example 'standard.alert' or 'zabbix.alert'.
   - plugin_type_name (string) (required) — Display name of the integration type, in the language of the request.
+  - push_url (string) — Push address for this integration: the URL your monitoring system sends events to, with the integration key filled in. Empty for integrations that do not receive pushes (pull, email and IM integrations). Treat it as a secret.
   - ref_id (string) (required) — Source reference ID, normally 'a_<account_id>' for an account-level integration; legacy 'w_' references may also exist. Channel-owned 'c_' integrations are excluded.
   - settings (object) (required) — Stored type-specific configuration. Each saved secret (passwords, app secrets, tokens, encryption keys, webhook endpoints, HTTP pull URL and body, headers, custom bodies) is returned as '******'; unset values stay empty.
   - status (string) (required) — Lifecycle status: 'enabled' while the integration accepts events, 'disabled' when it is paused. [enabled, disabled]
@@ -803,6 +822,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 				if err != nil {
 					return err
 				}
+				if err := genWritePushURL(out, fPushURLFile); err != nil {
+					return err
+				}
 				return printGenericResult(ctx, out, body, listDefaultsFor("Integrations", "IntegrationAPIWriteUpdate"))
 			})
 		},
@@ -812,6 +834,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().BoolVar(&fIsTest, "is-test", false, "Run the plugin test when submitting 'settings'; no test is performed for a metadata-only update.")
 	cmd.Flags().StringVar(&fName, "name", "", "New name, 2–49 characters. (2-49 chars)")
 	cmd.Flags().Int64Var(&fTeamID, "team-id", 0, "New owning team ID; '0' clears the team assignment. (min 0)")
+	cmd.Flags().StringVar(&fPushURLFile, "push-url-file", "", "Write the integration's push address (push_url) to this file with mode 0600, and print the address and integration key masked as '******'. Lets a monitoring tool read the address from a file without the key appearing in output.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
