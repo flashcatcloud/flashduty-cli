@@ -8,8 +8,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/flashcatcloud/go-flashduty"
@@ -32,8 +30,7 @@ const (
 // of its Type are set.
 type watchEvent struct {
 	Type string `json:"type"`
-	// SessionID is the session the line comes from: the watched session, or
-	// one of the tasks a Mate session dispatched.
+	// SessionID is the session the line comes from.
 	SessionID        string `json:"session_id,omitempty"`
 	Purpose          string `json:"purpose,omitempty"`
 	Message          string `json:"message,omitempty"`
@@ -111,11 +108,6 @@ type watchState struct {
 
 	cursorAt int64
 	cursorID string
-
-	// startedAt is when output began (Unix ms): the followed request's first
-	// frame, or the --since bound when no request is followed. A Mate watch
-	// reads it from another goroutine to pick up the tasks started since.
-	startedAt atomic.Int64
 }
 
 type heldAnswer struct {
@@ -123,14 +115,10 @@ type heldAnswer struct {
 }
 
 func newWatchState(rootID string, since int64) *watchState {
-	w := &watchState{
+	return &watchState{
 		rootID: rootID, started: rootID == "", rootSettled: rootID == "",
 		seen: map[string]struct{}{}, answers: map[string]heldAnswer{}, cursorAt: since,
 	}
-	if rootID == "" {
-		w.startedAt.Store(since)
-	}
-	return w
 }
 
 // quiet reports whether a persisted frame was already printed by an earlier
@@ -196,7 +184,6 @@ func (w *watchState) classify(f *flashduty.SessionEventFrame) frameOutcome {
 			return frameOutcome{}
 		}
 		w.started = true
-		w.startedAt.Store(f.CreatedAt)
 	}
 
 	switch f.Type {
@@ -365,11 +352,6 @@ type watchRunner struct {
 	sessID string
 	out    io.Writer // stdout: events only
 	errw   io.Writer // stderr: diagnostics
-	// outMu serializes lines on out; a Mate watch shares it with the watches
-	// of its tasks.
-	outMu *sync.Mutex
-	// taskPoll is how often a Mate watch looks for tasks the Mate started.
-	taskPoll time.Duration
 
 	maxFailures    int
 	backoff        func(attempt int) time.Duration
@@ -385,7 +367,6 @@ type watchRunner struct {
 func newWatchRunner(client *flashduty.Client, sessionID, rootID string, since int64, out, errw io.Writer) *watchRunner {
 	return &watchRunner{
 		client: client, state: newWatchState(rootID, since), sessID: sessionID, out: out, errw: errw,
-		outMu: &sync.Mutex{}, taskPoll: 10 * time.Second,
 		maxFailures:    8,
 		backoff:        func(attempt int) time.Duration { return time.Second << min(attempt, 5) },
 		confirmRetries: 5,
@@ -400,94 +381,8 @@ func (r *watchRunner) emit(ev watchEvent) error {
 	if err != nil {
 		return err
 	}
-	r.outMu.Lock()
-	defer r.outMu.Unlock()
 	_, err = fmt.Fprintf(r.out, "%s\n", b)
 	return err
-}
-
-// watchSession runs the watch. A Mate session (mode "mate") hands its
-// investigations to tasks, each a session of its own that answers in its own
-// stream, so for a Mate the watch also follows every task the Mate starts or
-// messages once the followed request has begun, and it ends when the Mate and
-// all of those tasks are done.
-func (r *watchRunner) watchSession(ctx context.Context) error {
-	info, _, err := r.client.Sessions.ReadInfo(ctx, &flashduty.SessionGetRequest{SessionID: r.sessID, Limit: 1})
-	if err != nil || info.Mode != sessionModeMate {
-		// A failed probe falls back to the plain watch, which reports its own
-		// errors.
-		return r.run(ctx)
-	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var (
-		mu       sync.Mutex
-		followed = map[string]bool{}
-		tasks    sync.WaitGroup
-		taskErr  error
-	)
-	follow := func() {
-		from := r.state.startedAt.Load()
-		if from == 0 {
-			return // the followed request has not begun yet
-		}
-		resp, _, err := r.client.Sessions.ReadInfo(ctx, &flashduty.SessionGetRequest{SessionID: r.sessID, Limit: 1})
-		if err != nil {
-			return // the next poll retries
-		}
-		for _, w := range resp.Workers {
-			mu.Lock()
-			seen := followed[w.SessionID]
-			followed[w.SessionID] = true
-			mu.Unlock()
-			if seen || w.UpdatedAt.Unix() < from {
-				continue
-			}
-			t := newWatchRunner(r.client, w.SessionID, "", from, r.out, r.errw)
-			t.outMu = r.outMu
-			tasks.Add(1)
-			go func(id string) {
-				defer tasks.Done()
-				if err := t.run(ctx); err != nil && ctx.Err() == nil {
-					mu.Lock()
-					if taskErr == nil {
-						taskErr = fmt.Errorf("task %s: %w", id, err)
-						cancel()
-					}
-					mu.Unlock()
-				}
-			}(w.SessionID)
-		}
-	}
-	stop, polled := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(polled)
-		tick := time.NewTicker(r.taskPoll)
-		defer tick.Stop()
-		for {
-			select {
-			case <-stop:
-				return
-			case <-ctx.Done():
-				return
-			case <-tick.C:
-				follow()
-			}
-		}
-	}()
-	err = r.run(ctx)
-	close(stop)
-	<-polled
-	if err == nil {
-		follow() // a task started in the Mate's last turn
-	}
-	tasks.Wait()
-	if err != nil {
-		return err
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	return taskErr
 }
 
 // errFatalFrame ends the watch after an event that closes the session's output.
@@ -670,15 +565,15 @@ stderr). Built to run under a tool that turns every stdout line into a
 notification, such as Claude Code's Monitor.
 
 Events:
-  {"type":"reply","purpose":"progress|result","message":"...","invocation_id":"...","event_id":"...","created_at":1700000000000}
-  {"type":"settled","root_invocation_id":"...","reason":"...","event_id":"...","created_at":1700000000000}
-  {"type":"error","message":"...","created_at":1700000000000}
+  {"type":"reply","session_id":"...","purpose":"progress|result","message":"...","invocation_id":"...","event_id":"...","created_at":1700000000000}
+  {"type":"settled","session_id":"...","root_invocation_id":"...","reason":"...","event_id":"...","created_at":1700000000000}
+  {"type":"error","session_id":"...","message":"...","created_at":1700000000000}
 
 Printed: messages the agent sends with its reply tool, and the final answer of
 a turn that does not use the reply tool (one started from the web console).
 Tool calls, thinking and other assistant text are not. Every event carries
-created_at (Unix ms of its frame). Events are de-duplicated by event id and the
-stream is resumed from the last seen event after a drop.
+session_id and created_at (Unix ms of its frame). Events are de-duplicated by
+event id and the stream is resumed from the last seen event after a drop.
 
 The watch follows the whole session. A message sent while another turn is
 running is taken into that turn ('safari send' asks for this), so its answer
@@ -694,12 +589,6 @@ event_id as --since-event-id: nothing up to and including that event is
 printed again. --since alone resumes at that millisecond inclusive, so the
 frame at exactly that time (and any sibling in the same millisecond) is
 delivered again.
-
-On a Mate session (opened with 'safari send --mode mate') the watch also
-follows every task the Mate starts or messages after the request began; each
-task is a session of its own. Every line carries session_id, so a line from a
-task names that task's session. The watch then ends once the Mate and all of
-those tasks are done.
 
 The command exits 0 once the request is fully done: it has settled (answered
 in a turn of its own, or taken into the running turn), a turn has then settled
@@ -729,7 +618,7 @@ API: POST /safari/session/subscribe, POST /safari/session/get`,
 					r.state.cursorID = sinceEventID
 					r.state.seen[sinceEventID] = struct{}{}
 				}
-				err := r.watchSession(cmdContext(ctx.Cmd))
+				err := r.run(cmdContext(ctx.Cmd))
 				if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, errFatalFrame) {
 					// Surface the failure on stdout as well: a notification
 					// consumer reads nothing else.
