@@ -421,6 +421,9 @@ func TestWatchRunExitsWhenSettledAndIdle(t *testing.T) {
 		if err := json.Unmarshal([]byte(l), &m); err != nil {
 			t.Errorf("stdout line is not a JSON object: %q", l)
 		}
+		if m["session_id"] != "s1" {
+			t.Errorf("session_id = %v, want s1 in %q", m["session_id"], l)
+		}
 	}
 	if !strings.Contains(lines[1], `"purpose":"result"`) || !strings.Contains(lines[2], `"type":"settled"`) {
 		t.Errorf("lines = %q", lines)
