@@ -1,6 +1,6 @@
 #!/bin/sh
 # Flashduty CLI installer
-# Usage: curl -sSL https://static.flashcat.cloud/flashduty-cli/install.sh | sh
+# Usage: curl -sSL https://static.flashduty.com/flashduty-cli/install.sh | sh
 #
 # Environment:
 #   FLASHDUTY_VERSION      Install a specific version (e.g. v0.1.2). Default: latest.
@@ -8,7 +8,7 @@
 #                          flashduty already on PATH, else /usr/local/bin.
 #   INSTALLED_NAME         Installed command name. Default: flashduty.
 #   MIRROR_URL             Fetch release assets from this https mirror prefix.
-#                          Default: https://static.flashcat.cloud/flashduty-cli.
+#                          Default: https://static.flashduty.com/flashduty-cli.
 #                          The mirror must replicate
 #                          GitHub's release layout
 #                          (<MIRROR_URL>/releases/download/<tag>/<asset>) and expose
@@ -31,7 +31,7 @@ INSTALL_DIR="${FLASHDUTY_INSTALL_DIR:-${default_dir}}"
 
 # By default release downloads are fetched from the Flashcat CDN. Set MIRROR_URL
 # to another prefix to override, or to an empty string to force GitHub fallback.
-DEFAULT_MIRROR_URL="https://static.flashcat.cloud/flashduty-cli"
+DEFAULT_MIRROR_URL="https://static.flashduty.com/flashduty-cli"
 MIRROR_URL="${MIRROR_URL-${DEFAULT_MIRROR_URL}}"
 MIRROR_URL="${MIRROR_URL%/}"
 if [ -n "${MIRROR_URL}" ]; then

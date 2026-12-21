@@ -281,10 +281,10 @@ func TestUpdateBaseURLAndInstallerURLs(t *testing.T) {
 	if got := UpdateBaseURL(); got != defaultUpdateBaseURL {
 		t.Fatalf("UpdateBaseURL() = %q, want %q", got, defaultUpdateBaseURL)
 	}
-	if got := InstallShellURL(); got != "https://static.flashcat.cloud/flashduty-cli/install.sh" {
+	if got := InstallShellURL(); got != "https://static.flashduty.com/flashduty-cli/install.sh" {
 		t.Fatalf("InstallShellURL() = %q", got)
 	}
-	if got := InstallPowerShellURL(); got != "https://static.flashcat.cloud/flashduty-cli/install.ps1" {
+	if got := InstallPowerShellURL(); got != "https://static.flashduty.com/flashduty-cli/install.ps1" {
 		t.Fatalf("InstallPowerShellURL() = %q", got)
 	}
 
