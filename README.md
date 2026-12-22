@@ -22,7 +22,7 @@ English | [中文](README_zh.md)
 
 | Item | Value |
 |---|---|
-| Install script | macOS, Linux: `https://static.flashcat.cloud/flashduty-cli/install.sh`. Windows (PowerShell): `https://static.flashcat.cloud/flashduty-cli/install.ps1` |
+| Install script | macOS, Linux: `https://static.flashduty.com/flashduty-cli/install.sh`. Windows (PowerShell): `https://static.flashduty.com/flashduty-cli/install.ps1` |
 | Install location | The directory of the `flashduty` already on `PATH`, else `/usr/local/bin`; when that needs a sudo password the script can't ask for, `~/.local/bin`. Windows: `~\.flashduty\bin`. See [Installer options](#installer-options) |
 | Manual download | [GitHub Releases](https://github.com/flashcatcloud/flashduty-cli/releases): extract the archive and put `flashduty` on `PATH` |
 | Sign in | `flashduty login --browser`: OAuth in a browser on the same machine (the sign-in returns to `127.0.0.1`); waits up to 5 minutes. `flashduty login --app-key`: type an APP key (console: My → APP Key) at a hidden prompt; use it on a server or over SSH. Plain `flashduty login` asks which, and needs a terminal |
@@ -32,7 +32,7 @@ English | [中文](README_zh.md)
 ### Install and sign in
 
 ```bash
-curl -sSL https://static.flashcat.cloud/flashduty-cli/install.sh | sh   # Windows: irm https://static.flashcat.cloud/flashduty-cli/install.ps1 | iex
+curl -sSL https://static.flashduty.com/flashduty-cli/install.sh | sh   # Windows: irm https://static.flashduty.com/flashduty-cli/install.ps1 | iex
 flashduty login
 flashduty whoami
 ```
@@ -49,8 +49,8 @@ Paste this into an agent that can run shell commands, such as Claude Code, Codex
 
 ```text
 Install the Flashduty CLI and its agent skill on this machine, then sign me in.
-1. Install the CLI. macOS/Linux: curl -sSL https://static.flashcat.cloud/flashduty-cli/install.sh | sh
-   Windows PowerShell: irm https://static.flashcat.cloud/flashduty-cli/install.ps1 | iex
+1. Install the CLI. macOS/Linux: curl -sSL https://static.flashduty.com/flashduty-cli/install.sh | sh
+   Windows PowerShell: irm https://static.flashduty.com/flashduty-cli/install.ps1 | iex
    If the installer says its directory is not on PATH, call flashduty by the full path it printed.
 2. Install the skill: npx skills add flashcatcloud/flashduty-cli -y -g
 3. Run flashduty login --browser. It opens my browser and waits up to 5 minutes while I sign in. Show me the URL it prints in case no browser opens. If your shell would time the command out sooner, run it in the background.
@@ -65,7 +65,7 @@ Never ask me to paste an APP key into this chat. If browser sign-in can't work h
 | `FLASHDUTY_VERSION` | Install a specific version (e.g. `v1.5.12`) | latest |
 | `FLASHDUTY_INSTALL_DIR` | Install directory | see [Setup](#setup) |
 | `INSTALLED_NAME` | Command name to install as, such as `fduty` | `flashduty` |
-| `MIRROR_URL` | Release asset mirror (must be `https://`) | `https://static.flashcat.cloud/flashduty-cli` |
+| `MIRROR_URL` | Release asset mirror (must be `https://`) | `https://static.flashduty.com/flashduty-cli` |
 
 ## Quick start
 

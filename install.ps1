@@ -1,12 +1,12 @@
 # Flashduty CLI installer for Windows
-# Usage: irm https://static.flashcat.cloud/flashduty-cli/install.ps1 | iex
+# Usage: irm https://static.flashduty.com/flashduty-cli/install.ps1 | iex
 #
 # Environment variables:
 #   FLASHDUTY_VERSION     - specific version to install (e.g. "v0.1.2")
 #   FLASHDUTY_INSTALL_DIR - install directory (default: $HOME\.flashduty\bin)
 #   INSTALLED_NAME        - installed command name (default: flashduty)
 #   MIRROR_URL            - fetch release assets from this https mirror prefix.
-#                           Default: https://static.flashcat.cloud/flashduty-cli.
+#                           Default: https://static.flashduty.com/flashduty-cli.
 #                           The mirror must replicate
 #                           GitHub's release layout
 #                           (<MIRROR_URL>/releases/download/<tag>/<asset>) and
@@ -23,7 +23,7 @@ $InstalledName = "$CommandName.exe"
 
 # By default release downloads are fetched from the Flashcat CDN. Set MIRROR_URL
 # to another prefix to override, or to an empty string to force GitHub fallback.
-$DefaultMirrorUrl = "https://static.flashcat.cloud/flashduty-cli"
+$DefaultMirrorUrl = "https://static.flashduty.com/flashduty-cli"
 $MirrorUrl = [Environment]::GetEnvironmentVariable("MIRROR_URL")
 if ($null -eq $MirrorUrl) {
     $MirrorUrl = $DefaultMirrorUrl

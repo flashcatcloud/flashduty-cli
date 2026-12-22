@@ -19,7 +19,7 @@ import (
 const (
 	repoOwner            = "flashcatcloud"
 	repoName             = "flashduty-cli"
-	defaultUpdateBaseURL = "https://static.flashcat.cloud/flashduty-cli"
+	defaultUpdateBaseURL = "https://static.flashduty.com/flashduty-cli"
 	checkInterval        = 24 * time.Hour
 	httpTimeout          = 5 * time.Second
 	stateFileName        = "state.yaml"
