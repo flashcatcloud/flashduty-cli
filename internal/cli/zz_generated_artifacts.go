@@ -37,8 +37,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - public_url (string) — Anonymous public link — a console '/share/artifact/<artifact_id>' page served entirely from CDN. Present only while shared; anyone with the link can view it, no login required.
   - session_id (string) (required) — Source session ID ('sess_' prefix) that produced the file.
   - session_title (string) — Source session's title. Omitted when the session has been deleted.
+  - share_auto_sync (boolean) — Whether republishing the artifact automatically syncs the public share.
   - share_enabled (boolean) — Whether anonymous public sharing is on. Omitted when false.
+  - share_expires_at (string) — Share expiration timestamp in Unix milliseconds; '0' means never expires. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - share_file_id (string) — Presented-file ID the public snapshot was materialized from. When 'share_enabled' is true and 'file_id' differs from 'share_file_id', the public snapshot is stale — call '/safari/artifact/gallery/share/sync' to refresh it.
+  - share_password (string) — Plaintext access password (populated on detail lookup only for callers with 'can_edit').
+  - share_password_enabled (boolean) — Whether the public share requires an access password.
   - shared_at (string) — Unix timestamp in milliseconds of the last share enable or snapshot sync. Present only while shared. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - shared_by (integer) — Person ID of the member who enabled sharing; a later snapshot sync does not change it. Present only while shared.
   - size (integer) (required) — File size in bytes.
@@ -177,8 +181,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - public_url (string) — Anonymous public link — a console '/share/artifact/<artifact_id>' page served entirely from CDN. Present only while shared; anyone with the link can view it, no login required.
     - session_id (string) (required) — Source session ID ('sess_' prefix) that produced the file.
     - session_title (string) — Source session's title. Omitted when the session has been deleted.
+    - share_auto_sync (boolean) — Whether republishing the artifact automatically syncs the public share.
     - share_enabled (boolean) — Whether anonymous public sharing is on. Omitted when false.
+    - share_expires_at (string) — Share expiration timestamp in Unix milliseconds; '0' means never expires. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - share_file_id (string) — Presented-file ID the public snapshot was materialized from. When 'share_enabled' is true and 'file_id' differs from 'share_file_id', the public snapshot is stale — call '/safari/artifact/gallery/share/sync' to refresh it.
+    - share_password (string) — Plaintext access password (populated on detail lookup only for callers with 'can_edit').
+    - share_password_enabled (boolean) — Whether the public share requires an access password.
     - shared_at (string) — Unix timestamp in milliseconds of the last share enable or snapshot sync. Present only while shared. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - shared_by (integer) — Person ID of the member who enabled sharing; a later snapshot sync does not change it. Present only while shared.
     - size (integer) (required) — File size in bytes.
@@ -416,6 +424,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 func genArtifactsWriteShareEnableCmd() *cobra.Command {
 	var dataJSON string
 	var fArtifactID string
+	var fAutoSync bool
+	var fExpiresInSec int64
+	var fPassword string
 	cmd := &cobra.Command{
 		Use:   "artifact-gallery-share-enable <artifact-id>",
 		Short: "Enable public sharing",
@@ -426,17 +437,24 @@ Turn on anonymous public sharing for an artifact and return its public link.
 API: POST /safari/artifact/gallery/share/enable (artifact-write-share-enable)
 
 Request fields:
-  --artifact-id string (required) — Artifact ID ('art_' prefix). Also the key of the public-share link.
+  --artifact-id string (required) — Artifact ID ('art_' prefix). Also the key of the public-share link. (≥1 chars)
+  --auto-sync bool — Whether updating the artifact automatically syncs the public link; defaults to 'true' when omitted.
+  --expires-in-sec int — Optional expiration duration in seconds relative to now; 0 or omitted means never expires (max 365 days). (0-31536000)
+  --password string — Optional access password (4–32 characters). Omit for a passwordless public link. (4-32 chars)
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - artifact_id (string) (required) — Artifact ID ('art_' prefix). Also the key of the public-share link.
   - public_url (string) (required) — Anonymous public link, '<console origin>/share/artifact/<artifact_id>'. Anyone with the link can view the content without signing in. The link is the same on every enable.
+  - share_auto_sync (boolean) — Whether republishing the artifact automatically syncs the public share.
   - share_enabled (boolean) (required) — Always 'true' in this response.
+  - share_expires_at (string) — Share expiration timestamp in Unix milliseconds; '0' means never expires. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - share_password (string) — Plaintext access password (present only when password protection is enabled).
+  - share_password_enabled (boolean) — Whether the public share requires an access password.
   - shared_at (string) (required) — Unix timestamp in milliseconds of the last share enable or snapshot sync. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - shared_by (integer) (required) — Person ID of the member who enabled sharing. A snapshot sync keeps the original value.
 `,
 		Args:    requireBodyFieldOrExactArg("artifact_id", "artifact-id"),
-		Example: `  flashduty safari artifact-gallery-share-enable --data '{"artifact_id":"art_VnfrWic8UbB9q3EfYR4Gmg"}'`,
+		Example: `  flashduty safari artifact-gallery-share-enable --data '{"artifact_id":"art_VnfrWic8UbB9q3EfYR4Gmg","auto_sync":true}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -446,12 +464,21 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("artifact-id") {
 						body["artifact_id"] = fArtifactID
 					}
+					if cmd.Flags().Changed("auto-sync") {
+						body["auto_sync"] = fAutoSync
+					}
+					if cmd.Flags().Changed("expires-in-sec") {
+						body["expires_in_sec"] = fExpiresInSec
+					}
+					if cmd.Flags().Changed("password") {
+						body["password"] = fPassword
+					}
 					return nil
 				})
 				if err != nil {
 					return err
 				}
-				req := new(flashduty.ArtifactIDRequest)
+				req := new(flashduty.ArtifactShareEnableRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
 				}
@@ -463,7 +490,10 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 			})
 		},
 	}
-	cmd.Flags().StringVar(&fArtifactID, "artifact-id", "", "Artifact ID ('art_' prefix). Also the key of the public-share link. (required)")
+	cmd.Flags().StringVar(&fArtifactID, "artifact-id", "", "Artifact ID ('art_' prefix). Also the key of the public-share link. (required) (≥1 chars)")
+	cmd.Flags().BoolVar(&fAutoSync, "auto-sync", false, "Whether updating the artifact automatically syncs the public link; defaults to 'true' when omitted.")
+	cmd.Flags().Int64Var(&fExpiresInSec, "expires-in-sec", 0, "Optional expiration duration in seconds relative to now; 0 or omitted means never expires (max 365 days). (0-31536000)")
+	cmd.Flags().StringVar(&fPassword, "password", "", "Optional access password (4–32 characters). Omit for a passwordless public link. (4-32 chars)")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -534,7 +564,11 @@ Request fields:
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - artifact_id (string) (required) — Artifact ID ('art_' prefix). Also the key of the public-share link.
   - public_url (string) (required) — Anonymous public link, '<console origin>/share/artifact/<artifact_id>'. Anyone with the link can view the content without signing in. The link is the same on every enable.
+  - share_auto_sync (boolean) — Whether republishing the artifact automatically syncs the public share.
   - share_enabled (boolean) (required) — Always 'true' in this response.
+  - share_expires_at (string) — Share expiration timestamp in Unix milliseconds; '0' means never expires. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - share_password (string) — Plaintext access password (present only when password protection is enabled).
+  - share_password_enabled (boolean) — Whether the public share requires an access password.
   - shared_at (string) (required) — Unix timestamp in milliseconds of the last share enable or snapshot sync. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - shared_by (integer) (required) — Person ID of the member who enabled sharing. A snapshot sync keeps the original value.
 `,
@@ -567,6 +601,89 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 		},
 	}
 	cmd.Flags().StringVar(&fArtifactID, "artifact-id", "", "Artifact ID ('art_' prefix). Also the key of the public-share link. (required)")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
+func genArtifactsWriteShareUpdatePolicyCmd() *cobra.Command {
+	var dataJSON string
+	var fArtifactID string
+	var fAutoSync bool
+	var fExpiresInSec int64
+	var fPassword string
+	var fPasswordAction string
+	cmd := &cobra.Command{
+		Use:   "artifact-gallery-share-update-policy <artifact-id>",
+		Short: "Update public share policy",
+		Long: `Update public share policy.
+
+Update password protection, expiration, or auto-sync settings of an active public share without changing its link or content.
+
+API: POST /safari/artifact/gallery/share/update-policy (artifact-write-share-update-policy)
+
+Request fields:
+  --artifact-id string (required) — Artifact ID ('art_' prefix). (≥1 chars)
+  --auto-sync bool — Whether updating the artifact automatically syncs the public link; omitted keeps the existing setting. Changing this alone does not invalidate active viewer sessions.
+  --expires-in-sec int — New expiration duration in seconds relative to now; '0' clears expiration to permanent, omitted keeps the existing expiry. (0-31536000)
+  --password string — New access password (4–32 characters); required when 'password_action' is 'set'. (4-32 chars)
+  --password-action string — Password action: 'keep' (default), 'set' (set or rotate password), or 'clear' (remove password). [keep, set, clear]
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - artifact_id (string) (required) — Artifact ID ('art_' prefix). Also the key of the public-share link.
+  - public_url (string) (required) — Anonymous public link, '<console origin>/share/artifact/<artifact_id>'. Anyone with the link can view the content without signing in. The link is the same on every enable.
+  - share_auto_sync (boolean) — Whether republishing the artifact automatically syncs the public share.
+  - share_enabled (boolean) (required) — Always 'true' in this response.
+  - share_expires_at (string) — Share expiration timestamp in Unix milliseconds; '0' means never expires. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - share_password (string) — Plaintext access password (present only when password protection is enabled).
+  - share_password_enabled (boolean) — Whether the public share requires an access password.
+  - shared_at (string) (required) — Unix timestamp in milliseconds of the last share enable or snapshot sync. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - shared_by (integer) (required) — Person ID of the member who enabled sharing. A snapshot sync keeps the original value.
+`,
+		Args:    requireBodyFieldOrExactArg("artifact_id", "artifact-id"),
+		Example: `  flashduty safari artifact-gallery-share-update-policy --data '{"artifact_id":"art_VnfrWic8UbB9q3EfYR4Gmg","auto_sync":true,"password_action":"keep"}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if err := genFoldPositional(args, body, "artifact_id", "string"); err != nil {
+						return err
+					}
+					if cmd.Flags().Changed("artifact-id") {
+						body["artifact_id"] = fArtifactID
+					}
+					if cmd.Flags().Changed("auto-sync") {
+						body["auto_sync"] = fAutoSync
+					}
+					if cmd.Flags().Changed("expires-in-sec") {
+						body["expires_in_sec"] = fExpiresInSec
+					}
+					if cmd.Flags().Changed("password") {
+						body["password"] = fPassword
+					}
+					if cmd.Flags().Changed("password-action") {
+						body["password_action"] = fPasswordAction
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				req := new(flashduty.ArtifactShareUpdatePolicyRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.Artifacts.WriteShareUpdatePolicy(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Artifacts", "WriteShareUpdatePolicy"))
+			})
+		},
+	}
+	cmd.Flags().StringVar(&fArtifactID, "artifact-id", "", "Artifact ID ('art_' prefix). (required) (≥1 chars)")
+	cmd.Flags().BoolVar(&fAutoSync, "auto-sync", false, "Whether updating the artifact automatically syncs the public link; omitted keeps the existing setting. Changing this alone does not invalidate active viewer sessions.")
+	cmd.Flags().Int64Var(&fExpiresInSec, "expires-in-sec", 0, "New expiration duration in seconds relative to now; '0' clears expiration to permanent, omitted keeps the existing expiry. (0-31536000)")
+	cmd.Flags().StringVar(&fPassword, "password", "", "New access password (4–32 characters); required when 'password_action' is 'set'. (4-32 chars)")
+	cmd.Flags().StringVar(&fPasswordAction, "password-action", "", "Password action: 'keep' (default), 'set' (set or rotate password), or 'clear' (remove password). [keep, set, clear]")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -604,8 +721,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - public_url (string) — Anonymous public link — a console '/share/artifact/<artifact_id>' page served entirely from CDN. Present only while shared; anyone with the link can view it, no login required.
   - session_id (string) (required) — Source session ID ('sess_' prefix) that produced the file.
   - session_title (string) — Source session's title. Omitted when the session has been deleted.
+  - share_auto_sync (boolean) — Whether republishing the artifact automatically syncs the public share.
   - share_enabled (boolean) — Whether anonymous public sharing is on. Omitted when false.
+  - share_expires_at (string) — Share expiration timestamp in Unix milliseconds; '0' means never expires. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - share_file_id (string) — Presented-file ID the public snapshot was materialized from. When 'share_enabled' is true and 'file_id' differs from 'share_file_id', the public snapshot is stale — call '/safari/artifact/gallery/share/sync' to refresh it.
+  - share_password (string) — Plaintext access password (populated on detail lookup only for callers with 'can_edit').
+  - share_password_enabled (boolean) — Whether the public share requires an access password.
   - shared_at (string) — Unix timestamp in milliseconds of the last share enable or snapshot sync. Present only while shared. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - shared_by (integer) — Person ID of the member who enabled sharing; a later snapshot sync does not change it. Present only while shared.
   - size (integer) (required) — File size in bytes.
@@ -666,5 +787,6 @@ func registerGeneratedArtifacts(root *cobra.Command) {
 	genAddLeaf(gSafari, genArtifactsWriteShareEnableCmd())
 	genAddLeaf(gSafari, genArtifactsWriteShareRevokeCmd())
 	genAddLeaf(gSafari, genArtifactsWriteShareSyncCmd())
+	genAddLeaf(gSafari, genArtifactsWriteShareUpdatePolicyCmd())
 	genAddLeaf(gSafari, genArtifactsWriteUpdateCmd())
 }

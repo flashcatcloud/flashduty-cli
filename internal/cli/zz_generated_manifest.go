@@ -27,6 +27,7 @@ var generatedOpIDs = []string{
 	"artifact-write-share-enable",
 	"artifact-write-share-revoke",
 	"artifact-write-share-sync",
+	"artifact-write-share-update-policy",
 	"artifact-write-update",
 	"audit-read-operation-list",
 	"audit-read-search",
