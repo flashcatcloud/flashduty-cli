@@ -27,6 +27,7 @@ Prereq: `SKILL.md` read. This is the **AI-SRE platform self-management** group: 
 | change your own model (new sessions without `--model` start on it; any member) | `model-update --my-model <model>` |
 | change Mate's reply / dispatched-task model (owner/admin; an omitted flag keeps its model, `""` restores the default) | `model-update --mate-model <model>` / `--mate-task-model <model>` |
 | send a message on a given model (new session, or switch an existing one from the next turn) | `send --model <model>` |
+| open a Mate: it answers from what it can read and runs investigations as tasks (each its own session); `watch` follows the tasks too, each line carries `session_id` | `send --mode mate` |
 | run an Automation rule immediately, outside its schedule | `automation-rule-run <rule-id>` |
 | manage Automation rules directly (create/update/delete/list/runs/…) | `automation-rule-*` / `automation-run-list` / `automation-template-list` — see **`reference/automation.md`** for the primary router |
 
@@ -470,6 +471,7 @@ Send a message to an AI SRE session
 - `--env-kind` string
 - `--file` stringArray
 - `--message-file` string
+- `--mode` string
 - `--model` string
 - `--session-id` string
 - `--team-id` int64
