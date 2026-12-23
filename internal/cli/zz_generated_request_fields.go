@@ -321,6 +321,19 @@ var declaredRequestFieldsBySDKType = map[string][]fieldPath{
 		{propSeg("file_id")},
 		{propSeg("title")},
 	},
+	"ArtifactShareEnableRequest": {
+		{propSeg("artifact_id")},
+		{propSeg("auto_sync")},
+		{propSeg("expires_in_sec")},
+		{propSeg("password")},
+	},
+	"ArtifactShareUpdatePolicyRequest": {
+		{propSeg("artifact_id")},
+		{propSeg("auto_sync")},
+		{propSeg("expires_in_sec")},
+		{propSeg("password")},
+		{propSeg("password_action")},
+	},
 	"ArtifactSignRequest": {
 		{propSeg("file_id")},
 		{propSeg("share_token")},

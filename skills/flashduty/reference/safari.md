@@ -124,7 +124,7 @@ Get file publish state
 ### artifact-gallery-get <artifact-id>
 Get artifact detail
 - `<artifact-id>` (positional, required) string — Artifact ID ('art_' prefix). Also the key of the public-share link.
-- response: single object (`data` unwrapped to the top level) — fields: artifact_id (string); can_edit (boolean); content_type (string); created_at (string); creator_name (string); file_id (string); is_mine (boolean); name (string); person_id (integer); pinned_at (string); public_url (string); session_id (string); session_title (string); share_enabled (boolean); share_file_id (string); shared_at (string); shared_by (integer); size (integer); team_id (integer); team_name (string); title (string); updated_at (string)
+- response: single object (`data` unwrapped to the top level) — fields: artifact_id (string); can_edit (boolean); content_type (string); created_at (string); creator_name (string); file_id (string); is_mine (boolean); name (string); person_id (integer); pinned_at (string); public_url (string); session_id (string); session_title (string); share_auto_sync (boolean); share_enabled (boolean); share_expires_at (string); share_file_id (string); share_password (string); share_password_enabled (boolean); shared_at (string); shared_by (integer); size (integer); team_id (integer); team_name (string); title (string); updated_at (string)
 
 ### artifact-gallery-list
 List artifacts
@@ -135,7 +135,7 @@ List artifacts
 - `--query` string — Case-insensitive substring match on the artifact title.
 - `--scope` string — Visibility scope. 'all' (default) lists the caller's own personal artifacts plus artifacts of every team the caller belongs to; 'personal' lists only the caller's own; 'team' lists only team-owned artifacts of the caller's teams. · enum: all | personal | team
 - `--team-ids` intSlice — Restrict to artifacts owned by these team IDs, intersected with the 'scope' filter. Non-positive IDs are ignored; teams the caller does not belong to return nothing, and personal artifacts are excluded whenever this is set.
-- response: `{items: [...], total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: artifact_id (string); can_edit (boolean); content_type (string); created_at (string); creator_name (string); file_id (string); is_mine (boolean); name (string); person_id (integer); pinned_at (string); public_url (string); session_id (string); session_title (string); share_enabled (boolean); share_file_id (string); shared_at (string); shared_by (integer); size (integer); team_id (integer); team_name (string); title (string); updated_at (string)
+- response: `{items: [...], total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: artifact_id (string); can_edit (boolean); content_type (string); created_at (string); creator_name (string); file_id (string); is_mine (boolean); name (string); person_id (integer); pinned_at (string); public_url (string); session_id (string); session_title (string); share_auto_sync (boolean); share_enabled (boolean); share_expires_at (string); share_file_id (string); share_password (string); share_password_enabled (boolean); shared_at (string); shared_by (integer); size (integer); team_id (integer); team_name (string); title (string); updated_at (string)
 
 ### artifact-gallery-publish-from-file <file-id>
 Publish file as artifact
@@ -145,8 +145,11 @@ Publish file as artifact
 
 ### artifact-gallery-share-enable <artifact-id>
 Enable public sharing
-- `<artifact-id>` (positional, required) string — Artifact ID ('art_' prefix). Also the key of the public-share link.
-- response: single object (`data` unwrapped to the top level) — fields: artifact_id (string); public_url (string); share_enabled (boolean); shared_at (string); shared_by (integer)
+- `<artifact-id>` (positional, required) string — Artifact ID ('art_' prefix). Also the key of the public-share link. (≥1 chars)
+- `--auto-sync` bool — Whether updating the artifact automatically syncs the public link; defaults to 'true' when omitted.
+- `--expires-in-sec` int64 — Optional expiration duration in seconds relative to now; 0 or omitted means never expires (max 365 days). (0-31536000)
+- `--password` string — Optional access password (4–32 characters). Omit for a passwordless public link. (4-32 chars)
+- response: single object (`data` unwrapped to the top level) — fields: artifact_id (string); public_url (string); share_auto_sync (boolean); share_enabled (boolean); share_expires_at (string); share_password (string); share_password_enabled (boolean); shared_at (string); shared_by (integer)
 
 ### artifact-gallery-share-revoke <artifact-id>
 Revoke public sharing
@@ -155,6 +158,15 @@ Revoke public sharing
 ### artifact-gallery-share-sync <artifact-id>
 Update shared snapshot
 - `<artifact-id>` (positional, required) string — Artifact ID ('art_' prefix). Also the key of the public-share link.
+- response: same shape as `artifact-gallery-share-enable <artifact-id>` above
+
+### artifact-gallery-share-update-policy <artifact-id>
+Update public share policy
+- `<artifact-id>` (positional, required) string — Artifact ID ('art_' prefix). (≥1 chars)
+- `--auto-sync` bool — Whether updating the artifact automatically syncs the public link; omitted keeps the existing setting. Changing this alone does not invalidate active viewer sessions.
+- `--expires-in-sec` int64 — New expiration duration in seconds relative to now; '0' clears expiration to permanent, omitted keeps the existing expiry. (0-31536000)
+- `--password` string — New access password (4–32 characters); required when 'password_action' is 'set'. (4-32 chars)
+- `--password-action` string — Password action: 'keep' (default), 'set' (set or rotate password), or 'clear' (remove password). · enum: keep | set | clear
 - response: same shape as `artifact-gallery-share-enable <artifact-id>` above
 
 ### artifact-gallery-update <artifact-id>
