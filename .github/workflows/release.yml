@@ -122,3 +122,30 @@ jobs:
           aws --endpoint-url="$ENDPOINT" s3 cp "$src_ps1" "s3://${BUCKET}/${ps1_key}" \
             --cache-control "public, max-age=300" \
             --content-type "text/plain; charset=utf-8"
+
+      - name: Set up Node.js for npm publish
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Publish npm wrapper package
+        working-directory: npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -eu
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "NPM_TOKEN not configured. Skipping npm publish."
+            exit 0
+          fi
+          pkg_version="${VERSION#v}"
+          npm version --no-git-tag-version --allow-same-version "${pkg_version}"
+          npm test
+          tag_flag=""
+          case "${pkg_version}" in
+            *-*) tag_flag="--tag prerelease" ;;
+          esac
+          # shellcheck disable=SC2086
+          npm publish --provenance ${tag_flag}
