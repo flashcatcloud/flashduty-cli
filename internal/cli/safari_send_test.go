@@ -24,6 +24,7 @@ type sendServer struct {
 	uploadBody   string
 	ackMode      string
 	createCalled map[string]any
+	turnInFlight bool
 }
 
 func newSendServer(t *testing.T, ackMode string) *sendServer {
@@ -49,6 +50,10 @@ func newSendServer(t *testing.T, ackMode string) *sendServer {
 			b, _ := io.ReadAll(f)
 			s.uploadName, s.uploadBody = hdr.Filename, string(b)
 			reply(map[string]any{"object_key": "attachments/a1/" + hdr.Filename, "mime": "text/plain", "filename": hdr.Filename, "size": len(b), "attachment_id": "a1"})
+		case "/safari/session/get":
+			reply(map[string]any{"events": []any{}, "pending_messages": []any{}, "session": map[string]any{
+				"session_id": "sess-7", "is_running": s.turnInFlight, "turn_in_flight": s.turnInFlight,
+			}})
 		case "/safari/session/message":
 			_ = json.NewDecoder(r.Body).Decode(&s.message)
 			sid, _ := s.message["session_id"].(string)
@@ -72,7 +77,7 @@ func TestSafariSendNewSessionAck(t *testing.T) {
 	saveAndResetGlobals(t)
 	s := newSendServer(t, "reply_only")
 
-	out, err := execCommand("safari", "send", "why is latency up?", "--team-id", "42", "--env-kind", "byoc", "--env-id", "env-9")
+	out, err := execCommand("safari", "send", "why is latency up?", "--team-id", "42", "--env-kind", "byoc", "--env-id", "env-9", "--model", "pro")
 	if err != nil {
 		t.Fatalf("send: %v", err)
 	}
@@ -89,7 +94,7 @@ func TestSafariSendNewSessionAck(t *testing.T) {
 	m := s.message
 	if m["query"] != "why is latency up?" || m["surface"] != "cli" || m["delivery_mode"] != "reply_only" ||
 		m["app_name"] != "ai-sre" || m["entry_kind"] != "api" || m["team_id"] != float64(42) ||
-		m["environment_kind"] != "byoc" || m["environment_id"] != "env-9" {
+		m["environment_kind"] != "byoc" || m["environment_id"] != "env-9" || m["model"] != "pro" {
 		t.Errorf("message body = %v", m)
 	}
 	if _, ok := m["session_id"]; ok {
@@ -107,11 +112,33 @@ func TestSafariSendExistingSessionOmitsNewSessionFields(t *testing.T) {
 	if m["session_id"] != "sess-7" {
 		t.Errorf("session_id = %v", m["session_id"])
 	}
+	if _, ok := m["model"]; ok {
+		t.Errorf("model must be omitted when --model is not given: %v", m)
+	}
 	if _, ok := m["app_name"]; ok {
 		t.Errorf("app_name must be omitted for an existing session: %v", m)
 	}
 	if _, ok := m["entry_kind"]; ok {
 		t.Errorf("entry_kind must be omitted for an existing session: %v", m)
+	}
+}
+
+func TestSafariSendSteersOnlyIntoARunningTurn(t *testing.T) {
+	for _, running := range []bool{true, false} {
+		t.Run(map[bool]string{true: "running", false: "idle"}[running], func(t *testing.T) {
+			saveAndResetGlobals(t)
+			s := newSendServer(t, "reply_only")
+			s.turnInFlight = running
+			if _, err := execCommand("safari", "send", "--session-id", "sess-7", "and the db?"); err != nil {
+				t.Fatalf("send: %v", err)
+			}
+			if strings.Join(s.paths, ",") != "/safari/session/get,/safari/session/message" {
+				t.Errorf("calls = %v", s.paths)
+			}
+			if got, _ := s.message["steering"].(bool); got != running {
+				t.Errorf("steering = %v, want %v (body %v)", s.message["steering"], running, s.message)
+			}
+		})
 	}
 }
 
@@ -124,22 +151,22 @@ func TestSafariSendFilesCreateSessionThenUploadThenMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := execCommand("safari", "send", "--file", path, "--team-id", "5", "see attached")
+	out, err := execCommand("safari", "send", "--file", path, "--team-id", "5", "--model", "max", "see attached")
 	if err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	if strings.Join(s.paths, ",") != "/safari/session/create,/safari/attachment/upload,/safari/session/message" {
 		t.Errorf("call order = %v", s.paths)
 	}
-	if s.createCalled["app_name"] != "ai-sre" || s.createCalled["entry_kind"] != "api" || s.createCalled["team_id"] != float64(5) {
+	if s.createCalled["app_name"] != "ai-sre" || s.createCalled["entry_kind"] != "api" || s.createCalled["team_id"] != float64(5) || s.createCalled["model"] != "max" {
 		t.Errorf("create body = %v", s.createCalled)
 	}
 	if s.uploadSess != "sess-new" || s.uploadName != "trace.txt" || s.uploadBody != "stack trace" {
 		t.Errorf("upload = %q %q %q", s.uploadSess, s.uploadName, s.uploadBody)
 	}
 	m := s.message
-	if m["session_id"] != "sess-new" {
-		t.Errorf("message session_id = %v", m["session_id"])
+	if m["session_id"] != "sess-new" || m["model"] != "max" {
+		t.Errorf("message body = %v", m)
 	}
 	if _, ok := m["app_name"]; ok {
 		t.Errorf("app_name must be omitted once the session exists: %v", m)
@@ -234,5 +261,39 @@ func TestSafariSendValidation(t *testing.T) {
 		if p == "/safari/session/message" {
 			t.Errorf("a rejected command must not reach the message endpoint: %v", s.paths)
 		}
+	}
+}
+
+func TestSafariSendMode(t *testing.T) {
+	saveAndResetGlobals(t)
+	s := newSendServer(t, "reply_only")
+	if _, err := execCommand("safari", "send", "--mode", "mate", "why is checkout slow"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if s.message["mode"] != "mate" {
+		t.Errorf("message body = %v", s.message)
+	}
+
+	saveAndResetGlobals(t)
+	s = newSendServer(t, "reply_only")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.txt")
+	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execCommand("safari", "send", "--file", path, "--mode", "mate", "see attached"); err != nil {
+		t.Fatalf("send with file: %v", err)
+	}
+	if s.createCalled["mode"] != "mate" {
+		t.Errorf("create body = %v", s.createCalled)
+	}
+
+	saveAndResetGlobals(t)
+	s = newSendServer(t, "reply_only")
+	if _, err := execCommand("safari", "send", "plain"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if _, ok := s.message["mode"]; ok {
+		t.Errorf("mode must be omitted when the flag is not given: %v", s.message)
 	}
 }

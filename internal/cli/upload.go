@@ -71,7 +71,7 @@ API: POST /enrichment/mapping/data/upload (mapping-data-write-upload)`,
 				defer func() { _ = file.Close() }()
 
 				tr := startTransfer(cmdContext(ctx.Cmd))
-				_, err = ctx.Client.AlertEnrichment.MappingDataWriteUpload(tr.ctx, &flashduty.MappingDataUploadRequest{
+				resp, err := ctx.Client.AlertEnrichment.MappingDataWriteUpload(tr.ctx, &flashduty.MappingDataUploadRequest{
 					SchemaID:           schemaID,
 					DoNotTruncateFirst: doNotTruncateFirst,
 					File:               tr.track(file),
@@ -80,8 +80,7 @@ API: POST /enrichment/mapping/data/upload (mapping-data-write-upload)`,
 				if err = tr.done(err); err != nil {
 					return err
 				}
-				ctx.WriteResult("OK: POST /enrichment/mapping/data/upload")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}

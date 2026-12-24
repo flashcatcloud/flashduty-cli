@@ -23,8 +23,9 @@ func newAlertCmd() *cobra.Command {
 }
 
 func newAlertListCmd() *cobra.Command {
-	var severity, channel, integration, since, until, fields, alertIDs, alertKeys string
+	var severity, integration, since, until, fields, alertIDs, alertKeys string
 	var active, recovered, muted, asc, byUpdatedAt bool
+	var channelIDs []int64
 	var limit, page int
 
 	cmd := &cobra.Command{
@@ -57,6 +58,7 @@ func newAlertListCmd() *cobra.Command {
 				req.ByUpdatedAt = byUpdatedAt
 				req.AlertIDs = parseStringSlice(alertIDs)
 				req.AlertKeys = parseStringSlice(alertKeys)
+				req.ChannelIDs = channelIDs
 
 				// Preserve legacy semantics: --active sends is_active=true,
 				// --recovered sends is_active=false, neither omits the filter.
@@ -68,14 +70,6 @@ func newAlertListCmd() *cobra.Command {
 
 				if muted {
 					req.EverMuted = flashduty.Bool(true)
-				}
-
-				if channel != "" {
-					channelIDs, err := parseIntSlice(channel)
-					if err != nil {
-						return fmt.Errorf("invalid --channel: %w", err)
-					}
-					req.ChannelIDs = channelIDs
 				}
 
 				if integration != "" {
@@ -118,7 +112,7 @@ func newAlertListCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&active, "active", false, "Show active only")
 	registerEnumFlag(cmd, "severity", severityEnum...)
 	cmd.Flags().BoolVar(&recovered, "recovered", false, "Show recovered only")
-	cmd.Flags().StringVar(&channel, "channel", "", "Comma-separated channel IDs")
+	channelIDsFlag(cmd, &channelIDs, "channel")
 	cmd.Flags().StringVar(&integration, "integration", "", "Comma-separated integration IDs")
 	cmd.Flags().BoolVar(&muted, "muted", false, "Show ever-muted only")
 	cmd.Flags().StringVar(&alertIDs, "alert-ids", "", "Comma-separated alert IDs to return")
@@ -321,8 +315,9 @@ func newAlertTimelineCmd() *cobra.Command {
 // containing backticks, $(...), or quotes must never be typed into a shell
 // argument. Everything else (positional alert IDs, --alert-ids, --incident-id,
 // --owner-id, --title, --data) mirrors the generated command byte-for-byte via
-// the same genAssembleBody/genBindBody request-building helpers, so this is a
-// pure flag-source swap, not a behavior change. Registering it here (curated
+// the same genAssembleBody/genBindBody request-building helpers; the one
+// addition is that a 6-char short incident id in incident_id resolves to the
+// full id, as on the incident commands (genResolveIncidentIDs). Registering it here (curated
 // commands are added before registerGenerated runs, see root.go) makes
 // genAddLeaf skip attaching the generated "merge" leaf under this same name.
 func newAlertMergeCmd() *cobra.Command {
@@ -385,6 +380,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_id"); err != nil {
+					return err
+				}
 				req := new(flashduty.AlertMergeRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -393,11 +391,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /alert/merge")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}

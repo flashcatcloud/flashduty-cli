@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"regexp"
 	"strconv"
@@ -18,6 +19,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/flashcatcloud/flashduty-cli/internal/config"
+	"github.com/flashcatcloud/flashduty-cli/internal/oauth"
 	"github.com/flashcatcloud/flashduty-cli/internal/output"
 	"github.com/flashcatcloud/flashduty-cli/internal/update"
 )
@@ -118,6 +120,7 @@ func init() {
 
 	rootCmd.AddCommand(newVersionCmd())
 	rootCmd.AddCommand(newLoginCmd())
+	rootCmd.AddCommand(newLogoutCmd())
 	rootCmd.AddCommand(newConfigCmd())
 	rootCmd.AddCommand(newIncidentCmd())
 	rootCmd.AddCommand(newChangeCmd())
@@ -175,6 +178,9 @@ func init() {
 
 	// Curated AI SRE chat commands (message/subscribe are not generated).
 	attachSafariChat(rootCmd)
+
+	// Curated IM self-chat list commands (Auth: service, excluded from public OpenAPI).
+	attachDatasourceSelfChats(rootCmd)
 }
 
 // Execute runs the root command as name, the command word the binary was
@@ -219,11 +225,22 @@ func renameCommandText(cmd *cobra.Command, name string) {
 
 // cliWord matches "flashduty" used as a command word: followed by a space, and
 // not part of a path, domain or longer identifier ("go-flashduty",
-// "~/.flashduty").
+// "~/.flashduty"). Every match contains cliWordLiteral.
 var cliWord = regexp.MustCompile(`(^|[^\w./~-])flashduty `)
 
+// cliWordLiteral is the fixed text every cliWord match contains.
+const cliWordLiteral = "flashduty "
+
 // renameCLI replaces every command-word "flashduty" in s with name.
+//
+// Text without cliWordLiteral cannot match, so it is returned as is. Running
+// under another name renames the whole command tree at startup, about 2MB of
+// help text of which only a few hundred strings mention the CLI; scanning all
+// of it with the regex cost tens of milliseconds per invocation.
 func renameCLI(s, name string) string {
+	if !strings.Contains(s, cliWordLiteral) {
+		return s
+	}
 	return cliWord.ReplaceAllString(s, "${1}"+strings.ReplaceAll(name, "$", "$$")+" ")
 }
 
@@ -232,23 +249,21 @@ func newClient() (*flashduty.Client, error) {
 	return newClientFn()
 }
 
-// defaultNewClient creates a real go-flashduty client from resolved config +
-// flag overrides. In broker mode (FLASHDUTY_CRED_FD set — runner-injected), it
-// routes all egress over the inherited control fd and sends a sentinel app_key
-// the broker overwrites with the real per-person key.
+// defaultNewClient creates a real go-flashduty client for the credential
+// resolveCredential picks. In broker mode (FLASHDUTY_CRED_FD set — runner-injected),
+// it routes all egress over the inherited control fd and sends a sentinel app_key
+// the broker overwrites with the real per-person key. A saved OAuth sign-in
+// goes through an oauth.Transport, which keeps its access token fresh.
 func defaultNewClient() (*flashduty.Client, error) {
-	cfg, err := loadResolvedConfig()
+	cred, err := resolveCredential()
 	if err != nil {
 		return nil, err
 	}
+	opts := clientOptions(cred.baseURL)
 
-	opts := []flashduty.Option{
-		flashduty.WithUserAgent("flashduty-cli/" + versionStr),
-		flashduty.WithLogger(&silentLogger{}),
-	}
-
-	appKey := cfg.AppKey
-	if fdStr := os.Getenv("FLASHDUTY_CRED_FD"); fdStr != "" {
+	switch cred.Kind {
+	case credBroker:
+		fdStr := os.Getenv("FLASHDUTY_CRED_FD")
 		fd, perr := strconv.Atoi(fdStr)
 		// fds 0/1/2 are stdio; the runner inherits the control end at fd 3+. A
 		// value below 3 means a misconfigured runner, not a real control fd —
@@ -261,32 +276,25 @@ func defaultNewClient() (*flashduty.Client, error) {
 			return nil, err
 		}
 		opts = append(opts, flashduty.WithHTTPClient(hc))
-		appKey = "broker-sentinel" // non-empty: go-flashduty rejects ""; broker overwrites it
-	} else if appKey == "" {
-		return nil, fmt.Errorf("no app key configured. Run 'flashduty login' or set FLASHDUTY_APP_KEY")
+		return flashduty.NewClient("broker-sentinel", opts...) // non-empty: go-flashduty rejects ""; broker overwrites it
+	case credOAuth:
+		opts = append(opts, flashduty.WithTransport(oauth.NewTransport(*cred.oauth, http.DefaultTransport)))
+		return flashduty.NewClientWithAccessToken(cred.oauth.AccessToken, opts...)
+	default:
+		return flashduty.NewClient(cred.appKey, opts...)
 	}
-
-	if cfg.BaseURL != "" && cfg.BaseURL != config.DefaultBaseURL {
-		opts = append(opts, flashduty.WithBaseURL(cfg.BaseURL))
-	}
-
-	return flashduty.NewClient(appKey, opts...)
 }
 
-func loadResolvedConfig() (*config.Config, error) {
-	cfg, err := config.Load()
-	if err != nil {
-		return nil, err
+// clientOptions are the options every CLI client is built with.
+func clientOptions(baseURL string) []flashduty.Option {
+	opts := []flashduty.Option{
+		flashduty.WithUserAgent(cliUserAgent()),
+		flashduty.WithLogger(&silentLogger{}),
 	}
-
-	if flagAppKey != "" {
-		cfg.AppKey = flagAppKey
+	if baseURL != "" && baseURL != config.DefaultBaseURL {
+		opts = append(opts, flashduty.WithBaseURL(baseURL))
 	}
-	if flagBaseURL != "" {
-		cfg.BaseURL = flagBaseURL
-	}
-
-	return cfg, nil
+	return opts
 }
 
 // ownsOutputFormat is a command annotation key. A command sets it to "true" to

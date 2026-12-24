@@ -30,8 +30,18 @@ func newConfigShowCmd() *cobra.Command {
 				displayKey = "(not set)"
 			}
 
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "app_key:  %s %s\n", displayKey, config.ConfigSource("app_key"))
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "base_url: %s %s\n", cfg.BaseURL, config.ConfigSource("base_url"))
+			w := cmd.OutOrStdout()
+			_, _ = fmt.Fprintf(w, "app_key:  %s %s\n", displayKey, config.ConfigSource("app_key"))
+			_, _ = fmt.Fprintf(w, "base_url: %s %s\n", cfg.BaseURL, config.ConfigSource("base_url"))
+			if cfg.OAuth != nil {
+				_, _ = fmt.Fprintf(w, "oauth:    signed in to %s\n", cfg.OAuth.BaseURL)
+			}
+			cred, err := resolveCredential()
+			if err != nil {
+				_, _ = fmt.Fprintf(w, "auth:     none (%v)\n", err)
+				return nil
+			}
+			_, _ = fmt.Fprintf(w, "auth:     %s\n", cred.describe())
 			return nil
 		},
 	}
@@ -46,14 +56,16 @@ func newConfigSetCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key, value := args[0], args[1]
 
-			cfg, err := config.Load()
+			cfg, err := config.Read()
 			if err != nil {
 				return err
 			}
 
 			switch key {
 			case "app_key":
+				// The config holds one credential: an App Key replaces a sign-in.
 				cfg.AppKey = value
+				cfg.OAuth = nil
 			case "base_url":
 				cfg.BaseURL = value
 			default:

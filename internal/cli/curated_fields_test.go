@@ -28,7 +28,6 @@ import (
 var curatedFieldRoutes = map[string]map[string]string{
 	"alert list": {
 		"alert_severity":   "--severity",
-		"channel_ids":      "--channel",
 		"integration_ids":  "--integration",
 		"start_time":       "--since",
 		"end_time":         "--until",
@@ -42,7 +41,6 @@ var curatedFieldRoutes = map[string]map[string]string{
 	},
 	"alert-event list": {
 		"severities":        "--severity",
-		"channel_ids":       "--channel",
 		"integration_ids":   "--integration",
 		"integration_types": "--integration-type",
 		"start_time":        "--since",
@@ -65,14 +63,16 @@ var curatedFieldRoutes = map[string]map[string]string{
 		"search_after_ctx": "omit: --page walks the cursor by re-sending each response's search_after_ctx",
 	},
 	"change list": {
-		"start_time":      "--since",
-		"end_time":        "--until",
-		"p":               "--page",
-		"channel_ids":     "--channel",
-		"integration_ids": "--integration",
-		"integration_id":  "omit: deprecated single-value alias of integration_ids, which --integration sets",
-		"data_source_id":  "omit: deprecated single-value alias of integration_ids, which --integration sets",
-		"data_source_ids": "omit: deprecated alias of integration_ids, which --integration sets",
+		"start_time":       "--since",
+		"end_time":         "--until",
+		"p":                "--page",
+		"integration_ids":  "--integration",
+		"integration_id":   "omit: deprecated single-value alias of integration_ids, which --integration sets",
+		"data_source_id":   "omit: deprecated single-value alias of integration_ids, which --integration sets",
+		"data_source_ids":  "omit: deprecated alias of integration_ids, which --integration sets",
+		"labels":           "--label",
+		"operators":        "omit: the server applies only the default = match today, so sending it changes nothing",
+		"search_after_ctx": "omit: cursor returned by the previous page; the curated list pages with --page and does not print the next-page cursor",
 	},
 	"channel list": {
 		"p":     "--page",
@@ -94,8 +94,8 @@ var curatedFieldRoutes = map[string]map[string]string{
 		"start_time":        "--since",
 		"end_time":          "--until",
 		"p":                 "--page",
-		"channel_ids":       "--channel",
 		"incident_severity": "--severity",
+		"integration_types": "--integration-type",
 		"search_after_ctx":  "omit: pagination cursor; the command pages with --page",
 	},
 	"incident create": {

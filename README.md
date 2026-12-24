@@ -15,58 +15,76 @@ English | [中文](README_zh.md)
 
 - **The whole public API.** Every public Flashduty API operation has a command, generated from the OpenAPI spec through the [go-flashduty](https://github.com/flashcatcloud/go-flashduty) SDK. Common workflows (incidents, alerts, on-call, status pages) also get hand-tuned commands with shorter flags and readable tables.
 - **Predictable names.** An API path maps directly to a command: `POST /incident/merge` is `flashduty incident merge`, and `POST /status-page/change/create` is `flashduty status-page change-create`.
-- **Built for scripts and agents.** Output as `table`, `json`, or `toon` (compact, fewer tokens). List pages are size-bounded and say so when reduced. `--fields` projects rows to the fields you need.
+- **Built for scripts and agents.** Output as `table`, `json`, or `toon` (compact, fewer tokens). Structured output carries every row and field the API returned. `--fields` projects rows to the fields you need.
 - **One binary.** macOS, Linux, and Windows on amd64 and arm64. `flashduty update` upgrades in place.
 
-## Installation
+## Setup
 
-### macOS / Linux
+| Item | Value |
+|---|---|
+| Install script | macOS, Linux: `https://static.flashduty.com/flashduty-cli/install.sh`. Windows (PowerShell): `https://static.flashduty.com/flashduty-cli/install.ps1` |
+| Install location | The directory of the `flashduty` already on `PATH`, else `/usr/local/bin`; when that needs a sudo password the script can't ask for, `~/.local/bin`. Windows: `~\.flashduty\bin`. See [Installer options](#installer-options) |
+| Manual download | [GitHub Releases](https://github.com/flashcatcloud/flashduty-cli/releases): extract the archive and put `flashduty` on `PATH` |
+| Sign in | `flashduty login --browser`: OAuth in a browser on the same machine (the sign-in returns to `127.0.0.1`); waits up to 5 minutes. Add `--no-browser` (or pass `--no-browser` alone) to print the sign-in URL without launching a browser automatically. `flashduty login --app-key`: type an APP key (console: My → APP Key) at a hidden prompt; use it on a server or over SSH. Plain `flashduty login` asks which, and needs a terminal |
+| Scripts and CI | Set `FLASHDUTY_APP_KEY` instead of logging in. Which credential wins: [Authentication and configuration](#authentication-and-configuration) |
+| Private deployment | `--base-url`, `FLASHDUTY_BASE_URL`, or `flashduty config set base_url <url>` (default `https://api.flashcat.cloud`); log in after setting it |
+
+### Install and sign in
 
 ```bash
-curl -sSL https://static.flashcat.cloud/flashduty-cli/install.sh | sh
+curl -sSL https://static.flashduty.com/flashduty-cli/install.sh | sh   # Windows: irm https://static.flashduty.com/flashduty-cli/install.ps1 | iex
+flashduty login
+flashduty whoami
 ```
 
-### Windows (PowerShell)
+To let an AI coding agent (Claude Code, Codex, Cursor, Gemini CLI, …) use the CLI, also install its `flashduty` skill for the agents detected on this machine (needs Node.js):
 
-```powershell
-irm https://static.flashcat.cloud/flashduty-cli/install.ps1 | iex
+```bash
+npx skills add flashcatcloud/flashduty-cli -y -g
 ```
 
-### Manual download
+### Ask your agent to set it up
 
-Download the archive for your platform from [GitHub Releases](https://github.com/flashcatcloud/flashduty-cli/releases), extract it, and put the binary on your `PATH`.
+Paste this into an agent that can run shell commands, such as Claude Code, Codex, or Cursor in agent mode:
 
-### Installer options
+```text
+Install the Flashduty CLI and its agent skill on this machine, then sign me in.
+1. Install the CLI. macOS/Linux: curl -sSL https://static.flashduty.com/flashduty-cli/install.sh | sh
+   Windows PowerShell: irm https://static.flashduty.com/flashduty-cli/install.ps1 | iex
+   If the installer says its directory is not on PATH, call flashduty by the full path it printed.
+2. Install the skill: npx skills add flashcatcloud/flashduty-cli -y -g
+3. Run flashduty login --browser. It opens my browser and waits up to 5 minutes while I sign in. Show me the URL it prints in case no browser opens. If your shell would time the command out sooner, run it in the background.
+4. Run flashduty whoami and tell me the account and member it shows.
+Never ask me to paste an APP key into this chat. If browser sign-in can't work here (no browser on this machine), ask me to run flashduty login --app-key in my own terminal and type the key there.
+```
+
+## Installer options
 
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `FLASHDUTY_VERSION` | Install a specific version (e.g. `v1.5.12`) | latest |
-| `FLASHDUTY_INSTALL_DIR` | Install directory | shell: the directory of the `flashduty` already on `PATH`, else `/usr/local/bin`; PowerShell: `~\.flashduty\bin` |
-| `MIRROR_URL` | Release asset mirror (must be `https://`) | `https://static.flashcat.cloud/flashduty-cli` |
+| `FLASHDUTY_INSTALL_DIR` | Install directory | see [Setup](#setup) |
+| `FLASHDUTY_NO_COMPLETION` | Set to `1` to skip shell completion setup (`install.sh`) | unset |
+| `INSTALLED_NAME` | Command name to install as, such as `fduty` | `flashduty` |
+| `MIRROR_URL` | Release asset mirror (must be `https://`) | `https://static.flashduty.com/flashduty-cli` |
 
 ## Quick start
 
 ```bash
-# 1. Authenticate with an APP key (console: My → APP Key)
-flashduty login
-flashduty whoami
-
-# 2. Work with incidents
+# Work with incidents
 flashduty incident list --since 24h --severity Critical
 flashduty incident info <incident_id>
 flashduty incident ack <incident_id>
 flashduty incident merge <target_id> --source <id1>,<id2>   # sources are closed and kept
 flashduty incident close <incident_id>
 
-# 3. Who is on call, and what changed?
+# Who is on call, and what changed?
 flashduty oncall who
 flashduty change list --since 2h
 
-# 4. Explore any area
+# Explore any area
 flashduty status-page --help
 ```
-
-How to create an APP key is described in the [API reference](https://docs.flashduty.com/en/openapi/introduction).
 
 ## Command groups
 
@@ -79,7 +97,7 @@ Run `flashduty <group> --help` for the commands in a group, and `flashduty <grou
 | RUM | `rum`, `sourcemap` |
 | AI SRE | `safari`, `session`, `automation` |
 | Platform | `account`, `member`, `person`, `team`, `role`, `audit` |
-| CLI | `login`, `whoami`, `config`, `update`, `version`, `completion` |
+| CLI | `login`, `logout`, `whoami`, `config`, `update`, `version`, `completion` |
 
 ### Integration scope
 
@@ -104,18 +122,23 @@ flashduty status-page change-create <page_id> --type incident \
 
 ## Authentication and configuration
 
+Each `flashduty login` replaces the credential saved before; `flashduty logout` removes it. A browser sign-in refreshes its access token automatically; when the refresh token can no longer be used, commands ask you to run `flashduty login` again.
+
 Credentials are resolved in this order:
 
 1. `--app-key` flag (hidden, for scripting)
 2. `FLASHDUTY_APP_KEY` environment variable
-3. `~/.flashduty/config.yaml`, written by `flashduty login` with `0600` permissions
+3. `~/.flashduty/config.yaml`, written by `flashduty login` with `0600` permissions: a browser sign-in or an APP key. A sign-in is only used against the base URL it was made for.
 
 ```yaml
-app_key: your_app_key
 base_url: https://api.flashcat.cloud
+app_key: your_app_key        # after flashduty login --app-key
+# or, after flashduty login:
+# oauth: {base_url: ..., token_endpoint: ..., access_token: ..., refresh_token: ..., expiry: ...}
 ```
 
 ```bash
+flashduty whoami                   # Identity and the credential in use
 flashduty config show              # Print current config (key masked)
 flashduty config set app_key KEY   # Set the APP key
 flashduty config set base_url URL  # Override the API endpoint
@@ -127,6 +150,8 @@ flashduty config set base_url URL  # Override the API endpoint
 | `FLASHDUTY_BASE_URL` | API endpoint (default `https://api.flashcat.cloud`) |
 | `FLASHDUTY_NO_UPDATE_CHECK=1` | Disable the daily background update check |
 | `FLASHDUTY_UPDATE_BASE_URL` | Mirror used by `flashduty update` and the update check |
+
+When an AI coding tool such as Claude Code, Codex, Cursor, Gemini CLI or Qwen Code runs the CLI, API requests add the tool's name to the User-Agent, for example `flashduty-cli/1.6.2 Coding-Agent/claude-code`. Only the name is sent, never prompts, files, paths or other content. It tells requests from AI tools apart from commands people type, which helps measure usage and troubleshoot. Any tool can name itself by setting `AI_AGENT`; nothing is added when no tool is detected.
 
 ## Global flags
 
@@ -145,7 +170,7 @@ flashduty config set base_url URL  # Override the API endpoint
 - **JSON** (`--json`): for `jq` and scripts, e.g. `flashduty incident list --json | jq '.[].title'`.
 - **TOON** (`--output-format toon`): [Token-Oriented Object Notation](https://github.com/toon-format/toon-go). It drops the keys JSON repeats on every row, so lists cost far fewer tokens. Use it when an LLM or agent reads the output.
 
-Every structured list page is capped at 16 KiB. A page that had to be reduced is reported on stderr, and list envelopes also carry `"truncated": true` in the payload. With `"emitted_rows": N`, only the first N rows were returned: re-request with a smaller `--limit` until the rows you hold reach `total`. Without it, every row is present but long values were clipped: narrow `--fields`.
+Structured output (`json`/`toon`) is never shortened: every row of the returned page and every field come back in full. Use `--fields` to keep only the fields you need. A list prints one page; when `total` or `has_next_page` says more exist, a stderr note says so and `--page` fetches the rest.
 
 Commands that query a time range print the window they actually sent on stderr, in the local timezone, e.g. `note: window 2026-10-08T14:00:00+08:00..2026-10-09T14:00:00+08:00 (1d, ended now)`. stdout stays pure `json`/`toon`. `incident list --progress Triggered,Processing` and `alert list --active` default to the last 30 days when `--since` is not given, since open records can be older than a day.
 

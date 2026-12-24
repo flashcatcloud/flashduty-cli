@@ -59,45 +59,33 @@ func TestTimeVarNames(t *testing.T) {
 	}
 }
 
-func TestTimeFlagAliases(t *testing.T) {
-	withTime := map[string]bool{"start_time": true, "end_time": true}
-
-	// The canonical pair gets the curated dialect's spellings.
-	aliases, collision := timeFlagAliases([]scalarField{
-		{Wire: "start_time", Kind: "int"},
-		{Wire: "end_time", Kind: "int"},
-		{Wire: "limit", Kind: "int"},
-	}, withTime)
-	if collision != "" || aliases["start_time"] != "since" || aliases["end_time"] != "until" {
-		t.Errorf("canonical pair: got aliases=%v collision=%q", aliases, collision)
+func TestTimeRangeWhere(t *testing.T) {
+	cases := []struct {
+		r    timeRange
+		want string
+	}{
+		{timeRange{Start: "start_time", End: "end_time"}, "--data or --start-time/--end-time"},
+		{timeRange{Start: "started_after_ms", End: "started_before_ms", Millis: true}, "--data or --started-after-ms/--started-before-ms"},
+		{timeRange{Container: "time", Start: "from_ms", End: "to_ms", Millis: true}, "--data"},
 	}
-
-	// A millisecond start_time (isTime false) is NOT aliased: it has no
-	// duration/date parsing for the alias to share.
-	aliases, collision = timeFlagAliases([]scalarField{{Wire: "start_time", Kind: "int"}}, map[string]bool{})
-	if collision != "" || len(aliases) != 0 {
-		t.Errorf("non-relative-time start_time: got aliases=%v collision=%q", aliases, collision)
+	for _, c := range cases {
+		if got := c.r.where(); got != c.want {
+			t.Errorf("%+v.where() = %q, want %q", c.r, got, c.want)
+		}
 	}
-
-	// Other time-flag names (start/end, *_at_seconds) are not start-time/end-time.
-	aliases, collision = timeFlagAliases([]scalarField{
-		{Wire: "start", Kind: "int"},
-		{Wire: "close_at_seconds", Kind: "int"},
-	}, map[string]bool{"start": true, "close_at_seconds": true})
-	if collision != "" || len(aliases) != 0 {
-		t.Errorf("other time flags: got aliases=%v collision=%q", aliases, collision)
+	want := `timeRange{Container: "time", Start: "from_ms", End: "to_ms", Millis: true, Where: "--data"}`
+	if got := (timeRange{Container: "time", Start: "from_ms", End: "to_ms", Millis: true}).literal(); got != want {
+		t.Errorf("literal() = %s, want %s", got, want)
 	}
+}
 
-	// Collision guard: a spec-defined since/until param suppresses aliasing for
-	// the whole command rather than shadowing the real flag.
+func TestHasSinceUntilField(t *testing.T) {
+	if hasSinceUntilField([]scalarField{{Wire: "start_time"}, {Wire: "limit"}}) {
+		t.Error("no since/until field reported as present")
+	}
 	for _, name := range []string{"since", "until"} {
-		aliases, collision = timeFlagAliases([]scalarField{
-			{Wire: "start_time", Kind: "int"},
-			{Wire: "end_time", Kind: "int"},
-			{Wire: name, Kind: "string"},
-		}, withTime)
-		if collision != name || aliases != nil {
-			t.Errorf("collision on %q: got aliases=%v collision=%q", name, aliases, collision)
+		if !hasSinceUntilField([]scalarField{{Wire: "start_time"}, {Wire: name}}) {
+			t.Errorf("spec field %q not detected", name)
 		}
 	}
 }

@@ -16,13 +16,12 @@ func genAlertsEventReadListCmd() *cobra.Command {
 	var fAsc bool
 	var fChannelIDs []int
 	var fEndTime string
-	var fUntil string
 	var fIntegrationIDs []int
 	var fIntegrationTypes []string
 	var fOrderby string
 	var fSeverities string
 	var fStartTime string
-	var fSince string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List raw alert events",
@@ -44,6 +43,8 @@ Request fields:
   --orderby string — Sort field; only 'event_time' is supported. [event_time]
   --severities string — Comma-separated filter on 'event_severity', e.g. 'Critical,Warning'. Meaningful values: 'Critical', 'Warning', 'Info'. Values are not validated; an unknown value (or 'Ok') matches nothing.
   --start-time string (required) — Start of the search window, Unix epoch seconds. Must be greater than 0. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
+  --since string — Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+  --until string — Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - has_next_page (boolean) — Whether a next page exists (probed by fetching limit+1 rows).
@@ -76,15 +77,14 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 		Example: `  flashduty alert-event list --data '{"end_time":1712707200,"limit":20,"severities":"Critical","start_time":1712620800}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
-				vEndTime, okEndTime, err := genParseTimeFlagAlias(cmd, "end-time", "until", fEndTime, fUntil)
+				vEndTime, okEndTime, err := genParseTimeFlag(cmd, "end-time", fEndTime)
 				if err != nil {
 					return err
 				}
-				vStartTime, okStartTime, err := genParseTimeFlagAlias(cmd, "start-time", "since", fStartTime, fSince)
+				vStartTime, okStartTime, err := genParseTimeFlag(cmd, "start-time", fStartTime)
 				if err != nil {
 					return err
 				}
-				genNoteWindow(cmd, vStartTime, vEndTime, okStartTime && okEndTime)
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
 					if cmd.Flags().Changed("page") {
 						body["p"] = fP
@@ -124,6 +124,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 				if err != nil {
 					return err
 				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start_time", End: "end_time", Millis: false, Where: "--data or --start-time/--end-time"}, fSince, fUntil); err != nil {
+					return err
+				}
 				req := new(flashduty.AlertEventGlobalListRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -141,14 +144,14 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Pagination cursor: leave empty for the first page, then pass the 'search_after_ctx' returned by the previous response.")
 	cmd.Flags().BoolVar(&fAsc, "asc", false, "Sort ascending when 'true'.")
 	cmd.Flags().IntSliceVar(&fChannelIDs, "channel-ids", nil, "Filter by channel IDs. At most 100 entries. Channels the caller cannot access are dropped; if none remain, the result is empty.")
-	cmd.Flags().StringVar(&fEndTime, "end-time", "", "End of the search window, Unix epoch seconds. Must be greater than 'start_time'; the span must not exceed 31 days. (required) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds. (alias: --until)")
-	cmd.Flags().StringVar(&fUntil, "until", "", "Alias for --end-time. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
+	cmd.Flags().StringVar(&fEndTime, "end-time", "", "End of the search window, Unix epoch seconds. Must be greater than 'start_time'; the span must not exceed 31 days. (required) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
 	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Filter by integration IDs.")
 	cmd.Flags().StringSliceVar(&fIntegrationTypes, "integration-types", nil, "Filter by integration types (plugin keys).")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field; only 'event_time' is supported. [event_time]")
 	cmd.Flags().StringVar(&fSeverities, "severities", "", "Comma-separated filter on 'event_severity', e.g. 'Critical,Warning'. Meaningful values: 'Critical', 'Warning', 'Info'. Values are not validated; an unknown value (or 'Ok') matches nothing.")
-	cmd.Flags().StringVar(&fStartTime, "start-time", "", "Start of the search window, Unix epoch seconds. Must be greater than 0. (required) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds. (alias: --since)")
-	cmd.Flags().StringVar(&fSince, "since", "", "Alias for --start-time. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
+	cmd.Flags().StringVar(&fStartTime, "start-time", "", "Start of the search window, Unix epoch seconds. Must be greater than 0. (required) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -283,6 +286,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
   - items (array<object>) — Alert feed records on the current page.
     - account_id (integer) (required) — ID of the account that owns the alert.
     - agent_session_id (string) — AI SRE session that produced the entry. Omitted when no agent wrote it.
+    - byline (string) — Timeline signature of an entry AI SRE wrote on a person's behalf: 'both' (the person and AI SRE, equally weighted), 'self' (the person only) or 'ai' (AI SRE only). Omitted for entries not written by AI SRE, and for AI SRE entries written before the setting existed, which read as 'both'.
     - created_at (string) (required) — Creation timestamp in Unix epoch milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - creator_id (integer) (required) — Member ID of the creator. 0 for system-generated entries.
     - deleted_at (string) — Soft-delete time, Unix epoch milliseconds. Omitted when not deleted. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
@@ -488,12 +492,11 @@ func genAlertsReadListCmd() *cobra.Command {
 	var fByUpdatedAt bool
 	var fChannelIDs []int
 	var fEndTime string
-	var fUntil string
 	var fEverMuted bool
 	var fIntegrationIDs []int
 	var fIsActive bool
 	var fStartTime string
-	var fSince string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List alerts",
@@ -507,8 +510,8 @@ Request fields:
   --page int — Page number, starting at 1. Used when 'search_after_ctx' is not provided; 'p * limit' must stay within 10,000 records. (min 0)
   --limit int — Page size. Max 100, default 20. (0-100)
   --search-after-ctx string — Opaque cursor from the previous response for the next page.
-  --alert-ids []string — Filter to specific alert IDs (ObjectID hex strings). Invalid IDs are ignored; if none are valid, the result is empty.
-  --alert-keys []string — Filter by alert deduplication keys.
+  --alert-ids []string — Filter to specific alert IDs (ObjectID hex strings). Invalid IDs are ignored; if none are valid, the result is empty. At most 100 items per request; split larger sets into several calls.
+  --alert-keys []string — Filter by alert deduplication keys. At most 100 items per request; split larger sets into several calls.
   --alert-severity string — Comma-separated filter on 'alert_severity', e.g. 'Critical,Warning'. Allowed values: 'Critical', 'Warning', 'Info', 'Ok'; other values return 'InvalidParameter'. 'Ok' matches nothing because 'alert_severity' is never 'Ok'.
   --asc bool — Sort ascending by 'start_time' when 'true'; default is descending.
   --by-updated-at bool — When 'true', also require the alert's 'updated_at' to fall within ['start_time', 'end_time'], in addition to the 'start_time' filter; the span must then not exceed 7 days.
@@ -518,6 +521,8 @@ Request fields:
   --integration-ids []int — Filter by integration IDs.
   --is-active bool — Filter by lifecycle: 'true' returns only firing alerts (status 'Critical'/'Warning'/'Info'), 'false' returns only recovered alerts (status 'Ok'). Omit or pass 'null' to return both.
   --start-time string (required) — Start of the search window, Unix epoch seconds, applied to the alert's 'start_time'. A value earlier than the account's data retention period is moved up to the retention start. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
+  --since string — Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+  --until string — Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - has_next_page (boolean) — 'true' when another page exists. Exact in both cursor mode ('search_after_ctx' sent) and page-number mode, including past the 1,000 cap of 'total'.
@@ -590,15 +595,14 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 		Example: `  flashduty alert list --data '{"end_time":1712707200,"is_active":true,"limit":20,"start_time":1712620800}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
-				vEndTime, okEndTime, err := genParseTimeFlagAlias(cmd, "end-time", "until", fEndTime, fUntil)
+				vEndTime, okEndTime, err := genParseTimeFlag(cmd, "end-time", fEndTime)
 				if err != nil {
 					return err
 				}
-				vStartTime, okStartTime, err := genParseTimeFlagAlias(cmd, "start-time", "since", fStartTime, fSince)
+				vStartTime, okStartTime, err := genParseTimeFlag(cmd, "start-time", fStartTime)
 				if err != nil {
 					return err
 				}
-				genNoteWindow(cmd, vStartTime, vEndTime, okStartTime && okEndTime)
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
 					if cmd.Flags().Changed("page") {
 						body["p"] = fP
@@ -647,6 +651,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 				if err != nil {
 					return err
 				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start_time", End: "end_time", Millis: false, Where: "--data or --start-time/--end-time"}, fSince, fUntil); err != nil {
+					return err
+				}
 				req := new(flashduty.AlertListRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -662,19 +669,19 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().Int64Var(&fP, "page", 0, "Page number, starting at 1. Used when 'search_after_ctx' is not provided; 'p * limit' must stay within 10,000 records. (min 0)")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Page size. Max 100, default 20. (0-100)")
 	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Opaque cursor from the previous response for the next page.")
-	cmd.Flags().StringSliceVar(&fAlertIDs, "alert-ids", nil, "Filter to specific alert IDs (ObjectID hex strings). Invalid IDs are ignored; if none are valid, the result is empty.")
-	cmd.Flags().StringSliceVar(&fAlertKeys, "alert-keys", nil, "Filter by alert deduplication keys.")
+	cmd.Flags().StringSliceVar(&fAlertIDs, "alert-ids", nil, "Filter to specific alert IDs (ObjectID hex strings). Invalid IDs are ignored; if none are valid, the result is empty. At most 100 items per request; split larger sets into several calls.")
+	cmd.Flags().StringSliceVar(&fAlertKeys, "alert-keys", nil, "Filter by alert deduplication keys. At most 100 items per request; split larger sets into several calls.")
 	cmd.Flags().StringVar(&fAlertSeverity, "alert-severity", "", "Comma-separated filter on 'alert_severity', e.g. 'Critical,Warning'. Allowed values: 'Critical', 'Warning', 'Info', 'Ok'; other values return 'InvalidParameter'. 'Ok' matches nothing because 'alert_severity' is never 'Ok'.")
 	cmd.Flags().BoolVar(&fAsc, "asc", false, "Sort ascending by 'start_time' when 'true'; default is descending.")
 	cmd.Flags().BoolVar(&fByUpdatedAt, "by-updated-at", false, "When 'true', also require the alert's 'updated_at' to fall within ['start_time', 'end_time'], in addition to the 'start_time' filter; the span must then not exceed 7 days.")
 	cmd.Flags().IntSliceVar(&fChannelIDs, "channel-ids", nil, "Filter by channel IDs.")
-	cmd.Flags().StringVar(&fEndTime, "end-time", "", "End of the search window, Unix epoch seconds. Must be greater than 'start_time'; the span must not exceed 31 days (7 days with 'by_updated_at'). A value before the start of the data retention period returns 'InvalidParameter'. (required) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds. (alias: --until)")
-	cmd.Flags().StringVar(&fUntil, "until", "", "Alias for --end-time. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
+	cmd.Flags().StringVar(&fEndTime, "end-time", "", "End of the search window, Unix epoch seconds. Must be greater than 'start_time'; the span must not exceed 31 days (7 days with 'by_updated_at'). A value before the start of the data retention period returns 'InvalidParameter'. (required) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
 	cmd.Flags().BoolVar(&fEverMuted, "ever-muted", false, "Filter by whether the alert has ever been silenced.")
 	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Filter by integration IDs.")
 	cmd.Flags().BoolVar(&fIsActive, "is-active", false, "Filter by lifecycle: 'true' returns only firing alerts (status 'Critical'/'Warning'/'Info'), 'false' returns only recovered alerts (status 'Ok'). Omit or pass 'null' to return both.")
-	cmd.Flags().StringVar(&fStartTime, "start-time", "", "Start of the search window, Unix epoch seconds, applied to the alert's 'start_time'. A value earlier than the account's data retention period is moved up to the retention start. (required) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds. (alias: --since)")
-	cmd.Flags().StringVar(&fSince, "since", "", "Alias for --start-time. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
+	cmd.Flags().StringVar(&fStartTime, "start-time", "", "Start of the search window, Unix epoch seconds, applied to the alert's 'start_time'. A value earlier than the account's data retention period is moved up to the retention start. (required) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -692,7 +699,7 @@ Return the details of several alerts by ID in one request, without pagination.
 API: POST /alert/list-by-ids (alert-read-list-by-ids)
 
 Request fields:
-  --alert-ids []string (required) — Alert IDs (ObjectID hex strings) to fetch. A malformed ID fails the request; IDs not found in the account are left out of the result.
+  --alert-ids []string (required) — Alert IDs (ObjectID hex strings) to fetch. A malformed ID fails the request; IDs not found in the account are left out of the result. At most 100 items per request; split larger sets into several calls.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - has_next_page (boolean) — 'true' when another page exists. Exact in both cursor mode ('search_after_ctx' sent) and page-number mode, including past the 1,000 cap of 'total'.
@@ -790,7 +797,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 			})
 		},
 	}
-	cmd.Flags().StringSliceVar(&fAlertIDs, "alert-ids", nil, "Alert IDs (ObjectID hex strings) to fetch. A malformed ID fails the request; IDs not found in the account are left out of the result. (required)")
+	cmd.Flags().StringSliceVar(&fAlertIDs, "alert-ids", nil, "Alert IDs (ObjectID hex strings) to fetch. A malformed ID fails the request; IDs not found in the account are left out of the result. At most 100 items per request; split larger sets into several calls. (required)")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -1053,7 +1060,7 @@ Move one or more alerts into an existing incident and close source incidents lef
 API: POST /alert/merge (alert-write-merge)
 
 Request fields:
-  --alert-ids []string (required) — Alert IDs to merge (ObjectID hex strings); obtain them from 'POST /alert/list'. Every ID must belong to the caller's account.
+  --alert-ids []string (required) — Alert IDs to merge (ObjectID hex strings); obtain them from 'POST /alert/list'. Every ID must belong to the caller's account. At most 100 items per request; split larger sets into several calls.
   --comment string — Optional comment recorded on the merge feed entry. At most 1024 characters. (≤1024 chars)
   --incident-id string (required) — Target incident ID (ObjectID hex string); obtain it from 'POST /incident/list'.
   --owner-id int — Member ID of the new owner for the target incident; obtain it from 'POST /member/list'.
@@ -1095,15 +1102,11 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /alert/merge")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
-	cmd.Flags().StringSliceVar(&fAlertIDs, "alert-ids", nil, "Alert IDs to merge (ObjectID hex strings); obtain them from 'POST /alert/list'. Every ID must belong to the caller's account. (required)")
+	cmd.Flags().StringSliceVar(&fAlertIDs, "alert-ids", nil, "Alert IDs to merge (ObjectID hex strings); obtain them from 'POST /alert/list'. Every ID must belong to the caller's account. At most 100 items per request; split larger sets into several calls. (required)")
 	cmd.Flags().StringVar(&fComment, "comment", "", "Optional comment recorded on the merge feed entry. At most 1024 characters. (≤1024 chars)")
 	cmd.Flags().StringVar(&fIncidentID, "incident-id", "", "Target incident ID (ObjectID hex string); obtain it from 'POST /incident/list'. (required)")
 	cmd.Flags().Int64Var(&fOwnerID, "owner-id", 0, "Member ID of the new owner for the target incident; obtain it from 'POST /member/list'.")
@@ -1166,11 +1169,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /alert/pipeline/upsert")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}

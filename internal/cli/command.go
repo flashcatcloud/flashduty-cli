@@ -21,6 +21,10 @@ type RunContext struct {
 	Writer  io.Writer
 	Printer output.Printer
 	Format  output.Format
+
+	// resolved holds one line per short incident id the arguments resolved
+	// to (see runIncidentCommand), for a confirmation prompt to show.
+	resolved []string
 }
 
 // Structured reports whether output should be a machine-readable dump (JSON or
@@ -295,8 +299,9 @@ func (ctx *RunContext) WriteResult(message string) {
 
 // WriteRaw writes a non-JSON response body (e.g. a CSV/file download surfaced
 // on Response.Raw by the *export endpoints) straight to the output writer, so
-// shell redirection (`> file.csv`) captures the bytes verbatim instead of the
-// canned "OK: POST ..." acknowledgment.
+// shell redirection (`> file.csv`) captures the bytes verbatim rather than the
+// no-payload acknowledgement those commands print when no bytes arrive (see
+// printRawOrNoPayload).
 func (ctx *RunContext) WriteRaw(body []byte) error {
 	_, err := ctx.Writer.Write(body)
 	return err

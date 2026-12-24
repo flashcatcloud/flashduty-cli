@@ -12,6 +12,7 @@ func genDataQueryQueryCmd() *cobra.Command {
 	var dataJSON string
 	var fEndTime int64
 	var fStartTime int64
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "data-query",
 		Short: "Query RUM data",
@@ -24,15 +25,19 @@ API: POST /rum/data/query (rum-read-data-query)
 Request fields:
   --end-time int (required) — End of the query window, Unix epoch milliseconds. Maximum 31-day span.
   --start-time int (required) — Start of the query window, Unix epoch milliseconds.
+  --since string — Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+  --until string — Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.
   queries (array<object>, via --data) (required) — Queries to execute concurrently. 1 to 10 queries are allowed.
-    - disable_sampling (boolean) — When 'true', the query always runs on the full data and the response never carries 'sampling'. When 'false' (default), the server may sample aggregate queries over large time windows.
-    - dql (string) — Optional RUM DQL filter. It is translated and 'AND'-ed into the 'WHERE' clause of 'sql'. A DQL parse error is reported in this query's 'error' entry.
+    - cumulative (boolean) — Set to 'true' to get a time series of a single 'COUNT' or 'SUM' as the increments of its running total: each bucket holds only what the bucket adds, so the running sum ends at the aggregate over the range. Requires 'format' 'time_series' and exactly one select field, 'COUNT(...)' or 'SUM(...)', with an alias; a statement with 'SELECT DISTINCT', 'GROUP BY', 'HAVING' or 'LIMIT' makes the whole request fail with 'InvalidParameter'. 'COUNT(DISTINCT x)' is accepted and counts each 'x' in its first bucket only. The query always runs unsampled, so the response carries no 'sampling'.
+    - devices_on (string) — Keeps a 'crash_ledger' query to the devices counted on that table over the same range: 'active_devices' keeps only devices with an active-device record ('device_key'), 'sessions' only devices with a session ('usr_anonymous_id'). Use it on a crash count that is divided by a device count so the numerator counts the same devices as the denominator. Only supported when 'sql' reads 'crash_ledger'; another table, or a value outside the two, fails that query with 'InvalidParameter'. [active_devices, sessions]
+    - disable_sampling (boolean) — When 'true', the query always runs on the full data and the response never carries 'sampling'. When 'false' (default), the server may sample aggregate queries over large time windows. A query that would otherwise be sampled can wait for the account's other unsampled queries; if it waits too long, its 'error' entry is set with code 'BadRequest'.
+    - dql (string) — Optional RUM DQL filter. It is translated and 'AND'-ed into the 'WHERE' clause of 'sql'. A lone '*' matches every event and filters nothing. A DQL parse error is reported in this query's 'error' entry. A value list in a filter ('field:(a OR b ...)') may hold at most 100 values.
     - format (string) (required) — Output format. 'table' returns rows; 'time_series' returns bucketed time-series rows. [time_series, table]
     - id (string) (required) — Client-supplied query ID. The same value is used as the key in the response object. (≤64 chars)
     - interval (integer) — Minimum time-bucket width in **milliseconds** for 'time_series' queries. Default 3600 (3.6 seconds). The effective width is the smallest step of a fixed ladder that is at least this value and at least the window length divided by 'max_points'; it is returned as 'interval'. Ignored for 'table' queries. (min 1)
     - max_points (integer) — Upper bound on the number of buckets for 'time_series' queries. Default 1226. The bucket width grows so that the window holds at most this many buckets. Ignored for 'table' queries. (min 1)
     - search_after_ctx (string) — Cursor from a previous response's 'search_after_ctx', to fetch the next page of the same 'table' query. Only used by non-aggregate queries with 'ORDER BY' and no 'OFFSET'. An invalid value makes this query fail.
-    - sql (string) (required) — RUM SQL 'SELECT' statement. 'FROM' names a scope table ('sessions', 'views', 'actions', 'errors', 'resources', 'long_tasks', 'vitals', 'issues', 'sourcemaps'); columns are 'field_key' values from 'POST /rum/field/list'. The server adds the account and time-range filters.
+    - sql (string) (required) — RUM SQL 'SELECT' statement. 'FROM' names a scope table ('sessions', 'views', 'actions', 'errors', 'resources', 'long_tasks', 'vitals', 'issues', 'sourcemaps'); columns are 'field_key' values from 'POST /rum/field/list'. The server adds the account and time-range filters. A value list in a filter ('field IN (...)') may hold at most 100 values.
     - time_zone (string) — IANA time zone name, such as 'Asia/Shanghai', used to align 'time_series' bucket boundaries to local time. Defaults to UTC alignment. Ignored for 'table' queries; an unknown name fails the request with 'InvalidParameter'.
 `,
 		Example: `  flashduty rum data-query --data '{"end_time":1712707200000,"queries":[{"format":"table","id":"errors_by_type","sql":"SELECT error_type, count(*) AS errors FROM errors GROUP BY error_type ORDER BY errors DESC LIMIT 10"}],"start_time":1712620800000}'`,
@@ -50,6 +55,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start_time", End: "end_time", Millis: true, Where: "--data or --start-time/--end-time"}, fSince, fUntil); err != nil {
+					return err
+				}
 				req := new(flashduty.RUMDataQueryRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -64,6 +72,8 @@ Request fields:
 	}
 	cmd.Flags().Int64Var(&fEndTime, "end-time", 0, "End of the query window, Unix epoch milliseconds. Maximum 31-day span. (required)")
 	cmd.Flags().Int64Var(&fStartTime, "start-time", 0, "Start of the query window, Unix epoch milliseconds. (required)")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end_time (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }

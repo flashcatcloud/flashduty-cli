@@ -25,6 +25,7 @@ Request fields:
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - account_id (integer) (required) — ID of the Flashduty account that owns the application.
+  - active_devices_enabled (boolean) (required) — Whether the console reports active devices, signed-in users and device rates from the 30-day device table instead of session-based UV. Read from the account-level rollout list, so every application of the same account reports the same value; 'false' keeps the session-based UV.
   - alerting (object) (required) — Alerting configuration of the application. Always an object.
     - channel_ids (array<integer>) — On-call channel IDs that receive the alerts; used only when 'delivery_mode' is 'oncall'. Kept as a draft in 'webhook' mode. Can be 'null' when never set.
     - delivery_mode (string) — Alert delivery channel: 'oncall' routes alert events through Flashduty On-call, 'webhook' POSTs them directly to 'webhook_url'. An empty value is treated as 'oncall', and on create/update it is persisted as the deployment default ('webhook' on RUM-only on-premises deployments, 'oncall' otherwise). Omitted when empty (legacy rows). [oncall, webhook]
@@ -50,8 +51,10 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - no_geo (boolean) (required) — If 'true', geographic location is not inferred from IP.
   - no_ip (boolean) (required) — If 'true', IP addresses are not collected.
   - repositories (array<object>) (required) — Linked source code repositories, in order; the first entry is the primary repository. Empty array when none are linked. Linking grants no access by itself: AI sessions can only read repositories granted to the account's GitHub App installations.
+    - paths (array<string>) — URL path prefixes of the pages this repository serves, for an application whose pages come from several repositories. A page belongs to the repository with the longest prefix that matches its path on a segment boundary ('/billing' matches '/billing' and '/billing/invoices', not '/billing-v2'); a page no prefix matches belongs to the primary repository. Each prefix starts with '/' and has no query, fragment, whitespace, backslash, or '.' / '..' segment; repeated and trailing slashes are removed. At most 20 per repository, up to 255 characters each, and a prefix can be set on only one repository. Omitted when empty.
     - repo (string) (required) — GitHub repository in 'owner/name' form.
     - subdir (string) — Directory holding the application inside the repository, relative to the repository root. '.' is the repository root; an empty value is saved as '.'.
+  - session_summary_enabled (boolean) (required) — Whether the console offers the AI session summary for this application's sessions. Read from the account-level feature switch, so every application of the same account reports the same value.
   - status (string) (required) — Application status: - 'enabled': the SDK 'client_token' is accepted and data is collected. Every application created through the API starts in this state. - 'disabled': the 'client_token' is rejected, so no new data is collected. No public operation sets this status. - 'deleted': soft-delete marker; deleted applications are filtered out of every response, so this value is never returned. [enabled, disabled, deleted]
   - team_id (integer) (required) — Owning team ID. Members of this team can edit the application and, when it is private, see it.
   - tracing (object) (required) — APM tracing integration configuration. Always an object; when tracing was never configured it is 'enabled: false' with empty 'open_type' and 'endpoint'.
@@ -113,6 +116,7 @@ Request fields:
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - items (array<object>) (required) — Applications found among the requested 'application_ids', in no guaranteed order. Empty array when none match.
     - account_id (integer) (required) — ID of the Flashduty account that owns the application.
+    - active_devices_enabled (boolean) (required) — Whether the console reports active devices, signed-in users and device rates from the 30-day device table instead of session-based UV. Read from the account-level rollout list, so every application of the same account reports the same value; 'false' keeps the session-based UV.
     - alerting (object) (required) — Alerting configuration of the application. Always an object.
       - channel_ids (array<integer>) — On-call channel IDs that receive the alerts; used only when 'delivery_mode' is 'oncall'. Kept as a draft in 'webhook' mode. Can be 'null' when never set.
       - delivery_mode (string) — Alert delivery channel: 'oncall' routes alert events through Flashduty On-call, 'webhook' POSTs them directly to 'webhook_url'. An empty value is treated as 'oncall', and on create/update it is persisted as the deployment default ('webhook' on RUM-only on-premises deployments, 'oncall' otherwise). Omitted when empty (legacy rows). [oncall, webhook]
@@ -138,8 +142,10 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - no_geo (boolean) (required) — If 'true', geographic location is not inferred from IP.
     - no_ip (boolean) (required) — If 'true', IP addresses are not collected.
     - repositories (array<object>) (required) — Linked source code repositories, in order; the first entry is the primary repository. Empty array when none are linked. Linking grants no access by itself: AI sessions can only read repositories granted to the account's GitHub App installations.
+      - paths (array<string>) — URL path prefixes of the pages this repository serves, for an application whose pages come from several repositories. A page belongs to the repository with the longest prefix that matches its path on a segment boundary ('/billing' matches '/billing' and '/billing/invoices', not '/billing-v2'); a page no prefix matches belongs to the primary repository. Each prefix starts with '/' and has no query, fragment, whitespace, backslash, or '.' / '..' segment; repeated and trailing slashes are removed. At most 20 per repository, up to 255 characters each, and a prefix can be set on only one repository. Omitted when empty.
       - repo (string) (required) — GitHub repository in 'owner/name' form.
       - subdir (string) — Directory holding the application inside the repository, relative to the repository root. '.' is the repository root; an empty value is saved as '.'.
+    - session_summary_enabled (boolean) (required) — Whether the console offers the AI session summary for this application's sessions. Read from the account-level feature switch, so every application of the same account reports the same value.
     - status (string) (required) — Application status: - 'enabled': the SDK 'client_token' is accepted and data is collected. Every application created through the API starts in this state. - 'disabled': the 'client_token' is rejected, so no new data is collected. No public operation sets this status. - 'deleted': soft-delete marker; deleted applications are filtered out of every response, so this value is never returned. [enabled, disabled, deleted]
     - team_id (integer) (required) — Owning team ID. Members of this team can edit the application and, when it is private, see it.
     - tracing (object) (required) — APM tracing integration configuration. Always an object; when tracing was never configured it is 'enabled: false' with empty 'open_type' and 'endpoint'.
@@ -216,6 +222,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
   - has_next_page (boolean) (required) — Whether more pages exist; 'true' when matching records remain beyond the current page.
   - items (array<object>) (required) — RUM applications on the current page. Empty array when nothing matches.
     - account_id (integer) (required) — ID of the Flashduty account that owns the application.
+    - active_devices_enabled (boolean) (required) — Whether the console reports active devices, signed-in users and device rates from the 30-day device table instead of session-based UV. Read from the account-level rollout list, so every application of the same account reports the same value; 'false' keeps the session-based UV.
     - alerting (object) (required) — Alerting configuration of the application. Always an object.
       - channel_ids (array<integer>) — On-call channel IDs that receive the alerts; used only when 'delivery_mode' is 'oncall'. Kept as a draft in 'webhook' mode. Can be 'null' when never set.
       - delivery_mode (string) — Alert delivery channel: 'oncall' routes alert events through Flashduty On-call, 'webhook' POSTs them directly to 'webhook_url'. An empty value is treated as 'oncall', and on create/update it is persisted as the deployment default ('webhook' on RUM-only on-premises deployments, 'oncall' otherwise). Omitted when empty (legacy rows). [oncall, webhook]
@@ -241,8 +248,10 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - no_geo (boolean) (required) — If 'true', geographic location is not inferred from IP.
     - no_ip (boolean) (required) — If 'true', IP addresses are not collected.
     - repositories (array<object>) (required) — Linked source code repositories, in order; the first entry is the primary repository. Empty array when none are linked. Linking grants no access by itself: AI sessions can only read repositories granted to the account's GitHub App installations.
+      - paths (array<string>) — URL path prefixes of the pages this repository serves, for an application whose pages come from several repositories. A page belongs to the repository with the longest prefix that matches its path on a segment boundary ('/billing' matches '/billing' and '/billing/invoices', not '/billing-v2'); a page no prefix matches belongs to the primary repository. Each prefix starts with '/' and has no query, fragment, whitespace, backslash, or '.' / '..' segment; repeated and trailing slashes are removed. At most 20 per repository, up to 255 characters each, and a prefix can be set on only one repository. Omitted when empty.
       - repo (string) (required) — GitHub repository in 'owner/name' form.
       - subdir (string) — Directory holding the application inside the repository, relative to the repository root. '.' is the repository root; an empty value is saved as '.'.
+    - session_summary_enabled (boolean) (required) — Whether the console offers the AI session summary for this application's sessions. Read from the account-level feature switch, so every application of the same account reports the same value.
     - status (string) (required) — Application status: - 'enabled': the SDK 'client_token' is accepted and data is collected. Every application created through the API starts in this state. - 'disabled': the 'client_token' is rejected, so no new data is collected. No public operation sets this status. - 'deleted': soft-delete marker; deleted applications are filtered out of every response, so this value is never returned. [enabled, disabled, deleted]
     - team_id (integer) (required) — Owning team ID. Members of this team can edit the application and, when it is private, see it.
     - tracing (object) (required) — APM tracing integration configuration. Always an object; when tracing was never configured it is 'enabled: false' with empty 'open_type' and 'endpoint'.
@@ -396,6 +405,8 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - activation (string) — How a change lands on a client that is already running: 'next_session' (the default, and what an empty value means) leaves running sessions untouched and applies the change to new sessions; 'immediate' ends the running session as soon as the change arrives so a new session starts under the new configuration. [next_session, immediate]
       - custom (object) — Free-form key/value map that SDKs hand to the host app verbatim; the platform does not interpret it. At most 5 keys, each key 1–64 bytes, each value valid JSON of at most 4 KB nested at most 3 levels, 16 KB in total. Anyone holding the public client token can read it. Omitted from responses when empty.
       - default (object) — Values every client receives unless a matching rule overrides them.
+        - crashBeaconEnabled (boolean) — Whether native SDKs send a crash beacon: a few hundred bytes sent while a foreground crash takes the process down, so the crash is counted even when the user never opens the app again. On by default in the SDKs; 'false' also makes the collector discard beacons it still receives. Unlike the session-scoped knobs below, a change applies as soon as the SDK receives it.
+        - crashBeaconTimeoutMs (integer) — How long the crashed thread waits for the crash beacon before the process dies, in milliseconds (500–2000). Omitted, the SDK uses 1000. (500-2000)
         - defaultPrivacyLevel (string) — How Session Replay masks a page by default: - 'mask': replaces text and hides input values. - 'mask-user-input': keeps page text but hides what users type. - 'allow': records the page as it is; content already uploaded cannot be masked later. [mask, mask-user-input, allow]
         - sessionOnError (boolean) — Keep sessions the session sample rate did not draw when they report an error; applies only to sessions that rate missed, so it does nothing alongside a rate of 100.
         - sessionReplayOnError (boolean) — The same switch for Session Replay: un-sampled sessions still record and upload their recording only when the session errors.
@@ -493,6 +504,8 @@ Request fields:
     - activation (string) — How a change lands on a client that is already running: 'next_session' (the default, and what an empty value means) leaves running sessions untouched and applies the change to new sessions; 'immediate' ends the running session as soon as the change arrives so a new session starts under the new configuration. [next_session, immediate]
     - custom (object) — Free-form key/value map that SDKs hand to the host app verbatim; the platform does not interpret it. At most 5 keys, each key 1–64 bytes, each value valid JSON of at most 4 KB nested at most 3 levels, 16 KB in total. Anyone holding the public client token can read it. Omitted from responses when empty.
     - default (object) — Values every client receives unless a matching rule overrides them.
+      - crashBeaconEnabled (boolean) — Whether native SDKs send a crash beacon: a few hundred bytes sent while a foreground crash takes the process down, so the crash is counted even when the user never opens the app again. On by default in the SDKs; 'false' also makes the collector discard beacons it still receives. Unlike the session-scoped knobs below, a change applies as soon as the SDK receives it.
+      - crashBeaconTimeoutMs (integer) — How long the crashed thread waits for the crash beacon before the process dies, in milliseconds (500–2000). Omitted, the SDK uses 1000. (500-2000)
       - defaultPrivacyLevel (string) — How Session Replay masks a page by default: - 'mask': replaces text and hides input values. - 'mask-user-input': keeps page text but hides what users type. - 'allow': records the page as it is; content already uploaded cannot be masked later. [mask, mask-user-input, allow]
       - sessionOnError (boolean) — Keep sessions the session sample rate did not draw when they report an error; applies only to sessions that rate missed, so it does nothing alongside a rate of 100.
       - sessionReplayOnError (boolean) — The same switch for Session Replay: un-sampled sessions still record and upload their recording only when the session errors.
@@ -504,6 +517,8 @@ Request fields:
     - rules (array<object>) — Targeting rules, evaluated in order; the first match wins. At most 20. Can be 'null' when the configuration was saved without rules.
       - match (object) (required) — Conditions on what the SDK reports in its config request, combined with AND and compared as exact strings. Keys are limited to 'env', 'app_version' and 'sdk'; values are 1–256 bytes. A key the SDK does not report never matches.
       - set (object) (required) — The SDK knobs a configuration can set. Every field is optional: a value absent from both rule and default is omitted from the SDK response, which tells the SDK to keep its init value.
+        - crashBeaconEnabled (boolean) — Whether native SDKs send a crash beacon: a few hundred bytes sent while a foreground crash takes the process down, so the crash is counted even when the user never opens the app again. On by default in the SDKs; 'false' also makes the collector discard beacons it still receives. Unlike the session-scoped knobs below, a change applies as soon as the SDK receives it.
+        - crashBeaconTimeoutMs (integer) — How long the crashed thread waits for the crash beacon before the process dies, in milliseconds (500–2000). Omitted, the SDK uses 1000. (500-2000)
         - defaultPrivacyLevel (string) — How Session Replay masks a page by default: - 'mask': replaces text and hides input values. - 'mask-user-input': keeps page text but hides what users type. - 'allow': records the page as it is; content already uploaded cannot be masked later. [mask, mask-user-input, allow]
         - sessionOnError (boolean) — Keep sessions the session sample rate did not draw when they report an error; applies only to sessions that rate missed, so it does nothing alongside a rate of 100.
         - sessionReplayOnError (boolean) — The same switch for Session Replay: un-sampled sessions still record and upload their recording only when the session errors.
@@ -514,6 +529,8 @@ Request fields:
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - hit_rule_index (integer) (required) — 0-based index into 'config.rules' of the first rule that matched, or '-1' when no rule matched (only 'default' applied) or the configuration is disabled or absent.
   - values (object) (required) — 'default' merged with the matching rule's 'set'. Fields set by neither are omitted; an empty object means the client keeps all its init values.
+    - crashBeaconEnabled (boolean) — Whether native SDKs send a crash beacon: a few hundred bytes sent while a foreground crash takes the process down, so the crash is counted even when the user never opens the app again. On by default in the SDKs; 'false' also makes the collector discard beacons it still receives. Unlike the session-scoped knobs below, a change applies as soon as the SDK receives it.
+    - crashBeaconTimeoutMs (integer) — How long the crashed thread waits for the crash beacon before the process dies, in milliseconds (500–2000). Omitted, the SDK uses 1000. (500-2000)
     - defaultPrivacyLevel (string) — How Session Replay masks a page by default: - 'mask': replaces text and hides input values. - 'mask-user-input': keeps page text but hides what users type. - 'allow': records the page as it is; content already uploaded cannot be masked later. [mask, mask-user-input, allow]
     - sessionOnError (boolean) — Keep sessions the session sample rate did not draw when they report an error; applies only to sessions that rate missed, so it does nothing alongside a rate of 100.
     - sessionReplayOnError (boolean) — The same switch for Session Replay: un-sampled sessions still record and upload their recording only when the session errors.
@@ -649,6 +666,8 @@ Request fields:
     - activation (string) — How a change lands on a client that is already running: 'next_session' (the default, and what an empty value means) leaves running sessions untouched and applies the change to new sessions; 'immediate' ends the running session as soon as the change arrives so a new session starts under the new configuration. [next_session, immediate]
     - custom (object) — Free-form key/value map that SDKs hand to the host app verbatim; the platform does not interpret it. At most 5 keys, each key 1–64 bytes, each value valid JSON of at most 4 KB nested at most 3 levels, 16 KB in total. Anyone holding the public client token can read it. Omitted from responses when empty.
     - default (object) — Values every client receives unless a matching rule overrides them.
+      - crashBeaconEnabled (boolean) — Whether native SDKs send a crash beacon: a few hundred bytes sent while a foreground crash takes the process down, so the crash is counted even when the user never opens the app again. On by default in the SDKs; 'false' also makes the collector discard beacons it still receives. Unlike the session-scoped knobs below, a change applies as soon as the SDK receives it.
+      - crashBeaconTimeoutMs (integer) — How long the crashed thread waits for the crash beacon before the process dies, in milliseconds (500–2000). Omitted, the SDK uses 1000. (500-2000)
       - defaultPrivacyLevel (string) — How Session Replay masks a page by default: - 'mask': replaces text and hides input values. - 'mask-user-input': keeps page text but hides what users type. - 'allow': records the page as it is; content already uploaded cannot be masked later. [mask, mask-user-input, allow]
       - sessionOnError (boolean) — Keep sessions the session sample rate did not draw when they report an error; applies only to sessions that rate missed, so it does nothing alongside a rate of 100.
       - sessionReplayOnError (boolean) — The same switch for Session Replay: un-sampled sessions still record and upload their recording only when the session errors.
@@ -660,6 +679,8 @@ Request fields:
     - rules (array<object>) — Targeting rules, evaluated in order; the first match wins. At most 20. Can be 'null' when the configuration was saved without rules.
       - match (object) (required) — Conditions on what the SDK reports in its config request, combined with AND and compared as exact strings. Keys are limited to 'env', 'app_version' and 'sdk'; values are 1–256 bytes. A key the SDK does not report never matches.
       - set (object) (required) — The SDK knobs a configuration can set. Every field is optional: a value absent from both rule and default is omitted from the SDK response, which tells the SDK to keep its init value.
+        - crashBeaconEnabled (boolean) — Whether native SDKs send a crash beacon: a few hundred bytes sent while a foreground crash takes the process down, so the crash is counted even when the user never opens the app again. On by default in the SDKs; 'false' also makes the collector discard beacons it still receives. Unlike the session-scoped knobs below, a change applies as soon as the SDK receives it.
+        - crashBeaconTimeoutMs (integer) — How long the crashed thread waits for the crash beacon before the process dies, in milliseconds (500–2000). Omitted, the SDK uses 1000. (500-2000)
         - defaultPrivacyLevel (string) — How Session Replay masks a page by default: - 'mask': replaces text and hides input values. - 'mask-user-input': keeps page text but hides what users type. - 'allow': records the page as it is; content already uploaded cannot be masked later. [mask, mask-user-input, allow]
         - sessionOnError (boolean) — Keep sessions the session sample rate did not draw when they report an error; applies only to sessions that rate missed, so it does nothing alongside a rate of 100.
         - sessionReplayOnError (boolean) — The same switch for Session Replay: un-sampled sessions still record and upload their recording only when the session errors.
@@ -807,6 +828,7 @@ Request fields:
       - name (string) (required) — Display name of the external system.
       - url (string) (required) — HTTP or HTTPS URL template. '${var}' tokens are resolved from the RUM event context.
   repositories (array<object>, via --data) — Source code repositories to link, in order; the first entry is the primary repository. At most 10 entries.
+    - paths (array<string>) — URL path prefixes of the pages this repository serves, for an application whose pages come from several repositories. A page belongs to the repository with the longest prefix that matches its path on a segment boundary ('/billing' matches '/billing' and '/billing/invoices', not '/billing-v2'); a page no prefix matches belongs to the primary repository. Each prefix starts with '/' and has no query, fragment, whitespace, backslash, or '.' / '..' segment; repeated and trailing slashes are removed. At most 20 per repository, up to 255 characters each, and a prefix can be set on only one repository. Omitted when empty.
     - repo (string) (required) — GitHub repository in 'owner/name' form.
     - subdir (string) — Directory holding the application inside the repository, relative to the repository root. '.' is the repository root; an empty value is saved as '.'.
   tracing (object, via --data) — Optional APM tracing integration configuration. Stored as empty ('enabled: false', empty 'open_type' and 'endpoint') when omitted.
@@ -911,11 +933,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /rum/application/delete")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -967,6 +985,7 @@ Request fields:
       - name (string) (required) — Display name of the external system.
       - url (string) (required) — HTTP or HTTPS URL template. '${var}' tokens are resolved from the RUM event context.
   repositories (array<object>, via --data) — Replaces the linked source code repositories when present; an empty array removes all links, and omitting the field leaves them unchanged. At most 10 entries.
+    - paths (array<string>) — URL path prefixes of the pages this repository serves, for an application whose pages come from several repositories. A page belongs to the repository with the longest prefix that matches its path on a segment boundary ('/billing' matches '/billing' and '/billing/invoices', not '/billing-v2'); a page no prefix matches belongs to the primary repository. Each prefix starts with '/' and has no query, fragment, whitespace, backslash, or '.' / '..' segment; repeated and trailing slashes are removed. At most 20 per repository, up to 255 characters each, and a prefix can be set on only one repository. Omitted when empty.
     - repo (string) (required) — GitHub repository in 'owner/name' form.
     - subdir (string) — Directory holding the application inside the repository, relative to the repository root. '.' is the repository root; an empty value is saved as '.'.
   tracing (object, via --data) — APM tracing integration configuration. When sent, it replaces the stored object and must carry a valid 'open_type' and 'endpoint'. Omit to leave unchanged.
@@ -1016,11 +1035,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /rum/application/update")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}

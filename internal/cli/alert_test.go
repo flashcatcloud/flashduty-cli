@@ -67,7 +67,7 @@ func TestCommandAlertListNoStatusFilterOmitsIsActive(t *testing.T) {
 
 // TestCommandAlertListIntegrationFlagReachesWire guards --integration on
 // `alert list`: a comma-separated value must parse via the shared
-// parseIntSlice helper (same as --channel) and forward as integration_ids on
+// parseIntSlice helper and forward as integration_ids on
 // /alert/list.
 func TestCommandAlertListIntegrationFlagReachesWire(t *testing.T) {
 	saveAndResetGlobals(t)
@@ -154,8 +154,8 @@ func TestCommandAlertMergeCommentFileReachesWireByteForByte(t *testing.T) {
 	if stub.lastBody["incident_id"] != "inc-1" {
 		t.Fatalf("[alert-merge-comment-file] expected incident_id %q, got %#v", "inc-1", stub.lastBody["incident_id"])
 	}
-	if !strings.Contains(out, "OK: POST /alert/merge") {
-		t.Fatalf("[alert-merge-comment-file] unexpected output:\n%s", out)
+	if got := strings.TrimRight(out, "\n"); got != gfStubNoPayloadLine {
+		t.Fatalf("[alert-merge-comment-file] default output must be exactly %q, got:\n%s", gfStubNoPayloadLine, out)
 	}
 }
 

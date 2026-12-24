@@ -1,6 +1,23 @@
 name: Build and Test
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "*.md"
+      - LICENSE
+      - .github/ISSUE_TEMPLATE/**
+      - .github/pull_request_template.md
+  pull_request:
+    paths-ignore:
+      - "*.md"
+      - LICENSE
+      - .github/ISSUE_TEMPLATE/**
+      - .github/pull_request_template.md
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -23,9 +40,6 @@ jobs:
         with:
           go-version-file: "go.mod"
 
-      - name: Download dependencies
-        run: go mod download
-
       - name: Run unit tests
         run: go test -race ./...
 
@@ -37,3 +51,28 @@ jobs:
       # which has no make).
       - name: Check skill command-cards
         run: go run ./internal/cmd/skilldoc check
+
+  npm:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run npm wrapper tests
+        working-directory: npm
+        run: npm test
+
+      - name: Verify npm pack contents
+        working-directory: npm
+        run: npm pack --dry-run

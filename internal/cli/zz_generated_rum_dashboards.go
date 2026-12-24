@@ -49,9 +49,10 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - top_panels (array<object>) (required) — Panels pinned above the sections.
         - datasource_ref (object) — Required for every panel kind except 'text', which must omit it.
         - description (string) — Panel description, at most 1024 characters. (≤1024 chars)
+        - formula (string) — Formula over the panel's queries, e.g. 'A / B', using their 'ref_id's. Allowed on 'time_series', 'stat' and 'table' only; the browser evaluates it and the panel shows only its result. Grammar: '+', '-', '*', '/', parentheses, numbers and one uppercase letter A–Z per query ref; at most 200 bytes; every ref must be a query of this panel; a 'table' or 'time_series' formula requires the same 'group_by' on every query. (≤200 chars)
         - grid (object) (required) — Panel position on the tab's 24-column grid. 'x + w' must not exceed 24. Panels in the same 'top_panels' list or the same section must not overlap.
         - id (string) (required) — Panel ID, a canonical UUIDv7, unique in the dashboard.
-        - queries (array<object>) (required) — Queries of the panel, each with a unique 'ref_id'. 'time_series' and 'top_list' take 1-26 queries, 'table', 'stat' and 'bar' exactly 1, 'text' none.
+        - queries (array<object>) (required) — Queries of the panel, each with a unique 'ref_id'. 'time_series' and 'top_list' take 1-26 queries; 'table' and 'stat' take 1-26 when the panel has a 'formula' and exactly 1 without one; 'bar' exactly 1; 'text' none.
         - title (string) (required) — Panel title, 1–189 characters.
         - viz_config (object) (required) — How a panel renders its queries. The 'kind' field selects one of six shapes: 'time_series', 'table', 'stat', 'bar', 'top_list', 'text'.
     - title (string) (required) — Dashboard title, 1–189 characters.
@@ -242,9 +243,10 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - top_panels (array<object>) (required) — Panels pinned above the sections.
         - datasource_ref (object) — Required for every panel kind except 'text', which must omit it.
         - description (string) — Panel description, at most 1024 characters. (≤1024 chars)
+        - formula (string) — Formula over the panel's queries, e.g. 'A / B', using their 'ref_id's. Allowed on 'time_series', 'stat' and 'table' only; the browser evaluates it and the panel shows only its result. Grammar: '+', '-', '*', '/', parentheses, numbers and one uppercase letter A–Z per query ref; at most 200 bytes; every ref must be a query of this panel; a 'table' or 'time_series' formula requires the same 'group_by' on every query. (≤200 chars)
         - grid (object) (required) — Panel position on the tab's 24-column grid. 'x + w' must not exceed 24. Panels in the same 'top_panels' list or the same section must not overlap.
         - id (string) (required) — Panel ID, a canonical UUIDv7, unique in the dashboard.
-        - queries (array<object>) (required) — Queries of the panel, each with a unique 'ref_id'. 'time_series' and 'top_list' take 1-26 queries, 'table', 'stat' and 'bar' exactly 1, 'text' none.
+        - queries (array<object>) (required) — Queries of the panel, each with a unique 'ref_id'. 'time_series' and 'top_list' take 1-26 queries; 'table' and 'stat' take 1-26 when the panel has a 'formula' and exactly 1 without one; 'bar' exactly 1; 'text' none.
         - title (string) (required) — Panel title, 1–189 characters.
         - viz_config (object) (required) — How a panel renders its queries. The 'kind' field selects one of six shapes: 'time_series', 'table', 'stat', 'bar', 'top_list', 'text'.
     - title (string) (required) — Dashboard title, 1–189 characters.
@@ -476,9 +478,10 @@ Request fields:
       - top_panels (array<object>) (required) — Panels pinned above the sections.
         - datasource_ref (object) — Required for every panel kind except 'text', which must omit it.
         - description (string) — Panel description, at most 1024 characters. (≤1024 chars)
+        - formula (string) — Formula over the panel's queries, e.g. 'A / B', using their 'ref_id's. Allowed on 'time_series', 'stat' and 'table' only; the browser evaluates it and the panel shows only its result. Grammar: '+', '-', '*', '/', parentheses, numbers and one uppercase letter A–Z per query ref; at most 200 bytes; every ref must be a query of this panel; a 'table' or 'time_series' formula requires the same 'group_by' on every query. (≤200 chars)
         - grid (object) (required) — Panel position on the tab's 24-column grid. 'x + w' must not exceed 24. Panels in the same 'top_panels' list or the same section must not overlap.
         - id (string) (required) — Panel ID, a canonical UUIDv7, unique in the dashboard.
-        - queries (array<object>) (required) — Queries of the panel, each with a unique 'ref_id'. 'time_series' and 'top_list' take 1-26 queries, 'table', 'stat' and 'bar' exactly 1, 'text' none.
+        - queries (array<object>) (required) — Queries of the panel, each with a unique 'ref_id'. 'time_series' and 'top_list' take 1-26 queries; 'table' and 'stat' take 1-26 when the panel has a 'formula' and exactly 1 without one; 'bar' exactly 1; 'text' none.
         - title (string) (required) — Panel title, 1–189 characters.
         - viz_config (object) (required) — How a panel renders its queries. The 'kind' field selects one of six shapes: 'time_series', 'table', 'stat', 'bar', 'top_list', 'text'.
     - title (string) (required) — Dashboard title, 1–189 characters.
@@ -530,9 +533,10 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - top_panels (array<object>) (required) — Panels pinned above the sections.
         - datasource_ref (object) — Required for every panel kind except 'text', which must omit it.
         - description (string) — Panel description, at most 1024 characters. (≤1024 chars)
+        - formula (string) — Formula over the panel's queries, e.g. 'A / B', using their 'ref_id's. Allowed on 'time_series', 'stat' and 'table' only; the browser evaluates it and the panel shows only its result. Grammar: '+', '-', '*', '/', parentheses, numbers and one uppercase letter A–Z per query ref; at most 200 bytes; every ref must be a query of this panel; a 'table' or 'time_series' formula requires the same 'group_by' on every query. (≤200 chars)
         - grid (object) (required) — Panel position on the tab's 24-column grid. 'x + w' must not exceed 24. Panels in the same 'top_panels' list or the same section must not overlap.
         - id (string) (required) — Panel ID, a canonical UUIDv7, unique in the dashboard.
-        - queries (array<object>) (required) — Queries of the panel, each with a unique 'ref_id'. 'time_series' and 'top_list' take 1-26 queries, 'table', 'stat' and 'bar' exactly 1, 'text' none.
+        - queries (array<object>) (required) — Queries of the panel, each with a unique 'ref_id'. 'time_series' and 'top_list' take 1-26 queries; 'table' and 'stat' take 1-26 when the panel has a 'formula' and exactly 1 without one; 'bar' exactly 1; 'text' none.
         - title (string) (required) — Panel title, 1–189 characters.
         - viz_config (object) (required) — How a panel renders its queries. The 'kind' field selects one of six shapes: 'time_series', 'table', 'stat', 'bar', 'top_list', 'text'.
     - title (string) (required) — Dashboard title, 1–189 characters.
@@ -702,9 +706,10 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - top_panels (array<object>) (required) — Panels pinned above the sections.
         - datasource_ref (object) — Required for every panel kind except 'text', which must omit it.
         - description (string) — Panel description, at most 1024 characters. (≤1024 chars)
+        - formula (string) — Formula over the panel's queries, e.g. 'A / B', using their 'ref_id's. Allowed on 'time_series', 'stat' and 'table' only; the browser evaluates it and the panel shows only its result. Grammar: '+', '-', '*', '/', parentheses, numbers and one uppercase letter A–Z per query ref; at most 200 bytes; every ref must be a query of this panel; a 'table' or 'time_series' formula requires the same 'group_by' on every query. (≤200 chars)
         - grid (object) (required) — Panel position on the tab's 24-column grid. 'x + w' must not exceed 24. Panels in the same 'top_panels' list or the same section must not overlap.
         - id (string) (required) — Panel ID, a canonical UUIDv7, unique in the dashboard.
-        - queries (array<object>) (required) — Queries of the panel, each with a unique 'ref_id'. 'time_series' and 'top_list' take 1-26 queries, 'table', 'stat' and 'bar' exactly 1, 'text' none.
+        - queries (array<object>) (required) — Queries of the panel, each with a unique 'ref_id'. 'time_series' and 'top_list' take 1-26 queries; 'table' and 'stat' take 1-26 when the panel has a 'formula' and exactly 1 without one; 'bar' exactly 1; 'text' none.
         - title (string) (required) — Panel title, 1–189 characters.
         - viz_config (object) (required) — How a panel renders its queries. The 'kind' field selects one of six shapes: 'time_series', 'table', 'stat', 'bar', 'top_list', 'text'.
     - title (string) (required) — Dashboard title, 1–189 characters.
@@ -812,9 +817,10 @@ Request fields:
       - top_panels (array<object>) (required) — Panels pinned above the sections.
         - datasource_ref (object) — Required for every panel kind except 'text', which must omit it.
         - description (string) — Panel description, at most 1024 characters. (≤1024 chars)
+        - formula (string) — Formula over the panel's queries, e.g. 'A / B', using their 'ref_id's. Allowed on 'time_series', 'stat' and 'table' only; the browser evaluates it and the panel shows only its result. Grammar: '+', '-', '*', '/', parentheses, numbers and one uppercase letter A–Z per query ref; at most 200 bytes; every ref must be a query of this panel; a 'table' or 'time_series' formula requires the same 'group_by' on every query. (≤200 chars)
         - grid (object) (required) — Panel position on the tab's 24-column grid. 'x + w' must not exceed 24. Panels in the same 'top_panels' list or the same section must not overlap.
         - id (string) (required) — Panel ID, a canonical UUIDv7, unique in the dashboard.
-        - queries (array<object>) (required) — Queries of the panel, each with a unique 'ref_id'. 'time_series' and 'top_list' take 1-26 queries, 'table', 'stat' and 'bar' exactly 1, 'text' none.
+        - queries (array<object>) (required) — Queries of the panel, each with a unique 'ref_id'. 'time_series' and 'top_list' take 1-26 queries; 'table' and 'stat' take 1-26 when the panel has a 'formula' and exactly 1 without one; 'bar' exactly 1; 'text' none.
         - title (string) (required) — Panel title, 1–189 characters.
         - viz_config (object) (required) — How a panel renders its queries. The 'kind' field selects one of six shapes: 'time_series', 'table', 'stat', 'bar', 'top_list', 'text'.
     - title (string) (required) — Dashboard title, 1–189 characters.

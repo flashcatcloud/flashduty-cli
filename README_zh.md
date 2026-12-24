@@ -15,58 +15,76 @@
 
 - **覆盖全部公开 API。** 每个公开的 Flashduty API 都有对应命令，由 OpenAPI 规范经 [go-flashduty](https://github.com/flashcatcloud/go-flashduty) SDK 生成。故障、告警、值班、状态页等常用流程另有手写命令，flag 更短，表格更易读。
 - **命令名可预测。** API 路径直接对应命令：`POST /incident/merge` 是 `flashduty incident merge`，`POST /status-page/change/create` 是 `flashduty status-page change-create`。
-- **适合脚本和 Agent。** 输出支持 `table`、`json`、`toon`（紧凑格式，更省 token）。列表分页有大小上限，被裁剪时会明确标出。`--fields` 只返回需要的字段。
+- **适合脚本和 Agent。** 输出支持 `table`、`json`、`toon`（紧凑格式，更省 token）。结构化输出包含 API 返回的全部行和字段。`--fields` 只返回需要的字段。
 - **单个二进制。** 支持 macOS、Linux、Windows 的 amd64 和 arm64。`flashduty update` 原地升级。
 
-## 安装
+## 接入
 
-### macOS / Linux
+| 项目 | 说明 |
+|---|---|
+| 安装脚本 | macOS、Linux：`https://static.flashduty.com/flashduty-cli/install.sh`。Windows（PowerShell）：`https://static.flashduty.com/flashduty-cli/install.ps1` |
+| 安装位置 | `PATH` 上已有 `flashduty` 所在目录，没有则 `/usr/local/bin`；该目录需要 sudo 密码而脚本无法询问时，装到 `~/.local/bin`。Windows：`~\.flashduty\bin`。见[安装选项](#安装选项) |
+| 手动下载 | [GitHub Releases](https://github.com/flashcatcloud/flashduty-cli/releases)：解压后把 `flashduty` 放到 `PATH` 中 |
+| 登录 | `flashduty login --browser`：在同一台机器的浏览器中用 OAuth 登录（登录完成后回跳到 `127.0.0.1`），最多等待 5 分钟；加 `--no-browser`（或单独传 `--no-browser`）仅打印登录链接而不自动拉起浏览器。`flashduty login --app-key`：在隐藏输入中键入 APP Key（控制台：我的 → APP Key），适用于服务器或 SSH。不带参数的 `flashduty login` 会询问用哪种，需要终端 |
+| 脚本与 CI | 设置 `FLASHDUTY_APP_KEY`，无需登录。凭据优先级见[认证与配置](#认证与配置) |
+| 私有化部署 | `--base-url`、`FLASHDUTY_BASE_URL` 或 `flashduty config set base_url <url>`（默认 `https://api.flashcat.cloud`），设置后再登录 |
+
+### 安装并登录
 
 ```bash
-curl -sSL https://static.flashcat.cloud/flashduty-cli/install.sh | sh
+curl -sSL https://static.flashduty.com/flashduty-cli/install.sh | sh   # Windows：irm https://static.flashduty.com/flashduty-cli/install.ps1 | iex
+flashduty login
+flashduty whoami
 ```
 
-### Windows (PowerShell)
+要让 AI 编程助手（Claude Code、Codex、Cursor、Gemini CLI 等）使用 CLI，再为本机检测到的助手安装 `flashduty` skill（需要 Node.js）：
 
-```powershell
-irm https://static.flashcat.cloud/flashduty-cli/install.ps1 | iex
+```bash
+npx skills add flashcatcloud/flashduty-cli -y -g
 ```
 
-### 手动下载
+### 让 Agent 代为安装
 
-从 [GitHub Releases](https://github.com/flashcatcloud/flashduty-cli/releases) 下载对应平台的压缩包，解压后把二进制放到 `PATH` 中。
+把下面这段话发给能执行 shell 命令的 Agent，如 Claude Code、Codex 或 Cursor 的 Agent 模式：
 
-### 安装选项
+```text
+帮我在这台机器上安装 Flashduty CLI 和它的 Agent skill，然后让我登录。
+1. 安装 CLI。macOS/Linux：curl -sSL https://static.flashduty.com/flashduty-cli/install.sh | sh
+   Windows PowerShell：irm https://static.flashduty.com/flashduty-cli/install.ps1 | iex
+   如果安装脚本提示安装目录不在 PATH 中，就用它打印的完整路径调用 flashduty。
+2. 安装 skill：npx skills add flashcatcloud/flashduty-cli -y -g
+3. 运行 flashduty login --browser。它会打开我的浏览器，最多等 5 分钟让我完成登录。把它打印的登录地址发给我，以防浏览器没有打开。如果你的 shell 会更早超时，就放到后台运行。
+4. 运行 flashduty whoami，告诉我显示的账户和成员。
+不要让我把 APP Key 粘贴到对话里。如果这里无法用浏览器登录（这台机器没有浏览器），请我在自己的终端运行 flashduty login --app-key，并在那里输入 Key。
+```
+
+## 安装选项
 
 | 变量 | 说明 | 默认值 |
 |------|------|--------|
 | `FLASHDUTY_VERSION` | 安装指定版本（如 `v1.5.12`） | 最新版 |
-| `FLASHDUTY_INSTALL_DIR` | 安装目录 | shell：`PATH` 上已有 `flashduty` 所在目录，没有则 `/usr/local/bin`；PowerShell：`~\.flashduty\bin` |
-| `MIRROR_URL` | 下载镜像地址（必须是 `https://`） | `https://static.flashcat.cloud/flashduty-cli` |
+| `FLASHDUTY_INSTALL_DIR` | 安装目录 | 见[接入](#接入) |
+| `FLASHDUTY_NO_COMPLETION` | 设为 `1` 以跳过 shell 补全安装（`install.sh`） | 未设置 |
+| `INSTALLED_NAME` | 安装后的命令名，如 `fduty` | `flashduty` |
+| `MIRROR_URL` | 下载镜像地址（必须是 `https://`） | `https://static.flashduty.com/flashduty-cli` |
 
 ## 快速上手
 
 ```bash
-# 1. 用 APP Key 登录（控制台：我的 → APP Key）
-flashduty login
-flashduty whoami
-
-# 2. 处理故障
+# 处理故障
 flashduty incident list --since 24h --severity Critical
 flashduty incident info <incident_id>
 flashduty incident ack <incident_id>
 flashduty incident merge <target_id> --source <id1>,<id2>   # 源故障默认关闭并保留
 flashduty incident close <incident_id>
 
-# 3. 谁在值班，最近有什么变更
+# 谁在值班，最近有什么变更
 flashduty oncall who
 flashduty change list --since 2h
 
-# 4. 浏览任意模块
+# 浏览任意模块
 flashduty status-page --help
 ```
-
-APP Key 的创建方法见 [API 参考](https://docs.flashduty.com/zh/openapi/introduction)。
 
 ## 命令分组
 
@@ -79,7 +97,7 @@ APP Key 的创建方法见 [API 参考](https://docs.flashduty.com/zh/openapi/in
 | RUM | `rum`、`sourcemap` |
 | AI SRE | `safari`、`session`、`automation` |
 | 平台 | `account`、`member`、`person`、`team`、`role`、`audit` |
-| CLI 自身 | `login`、`whoami`、`config`、`update`、`version`、`completion` |
+| CLI 自身 | `login`、`logout`、`whoami`、`config`、`update`、`version`、`completion` |
 
 ### 选择集成类型
 
@@ -104,18 +122,23 @@ flashduty status-page change-create <page_id> --type incident \
 
 ## 认证与配置
 
+每次 `flashduty login` 都会替换之前保存的凭据，`flashduty logout` 删除已保存的凭据。浏览器登录的访问令牌自动刷新；刷新令牌失效后，命令会提示重新运行 `flashduty login`。
+
 凭据按以下顺序读取：
 
 1. `--app-key` flag（隐藏，供脚本使用）
 2. `FLASHDUTY_APP_KEY` 环境变量
-3. `~/.flashduty/config.yaml`，由 `flashduty login` 写入，权限 `0600`
+3. `~/.flashduty/config.yaml`，由 `flashduty login` 写入，权限 `0600`：浏览器登录得到的令牌或 APP Key。令牌只发往登录时的 API 地址。
 
 ```yaml
-app_key: your_app_key
 base_url: https://api.flashcat.cloud
+app_key: your_app_key        # flashduty login --app-key 之后
+# 或者 flashduty login 之后：
+# oauth: {base_url: ..., token_endpoint: ..., access_token: ..., refresh_token: ..., expiry: ...}
 ```
 
 ```bash
+flashduty whoami                   # 当前身份和正在使用的凭据
 flashduty config show              # 打印当前配置（key 已脱敏）
 flashduty config set app_key KEY   # 设置 APP Key
 flashduty config set base_url URL  # 修改 API 地址
@@ -127,6 +150,8 @@ flashduty config set base_url URL  # 修改 API 地址
 | `FLASHDUTY_BASE_URL` | API 地址（默认 `https://api.flashcat.cloud`） |
 | `FLASHDUTY_NO_UPDATE_CHECK=1` | 关闭每天一次的后台更新检查 |
 | `FLASHDUTY_UPDATE_BASE_URL` | `flashduty update` 和更新检查使用的镜像地址 |
+
+CLI 由 AI 编码工具（如 Claude Code、Codex、Cursor、Gemini CLI、Qwen Code）调用时，API 请求的 User-Agent 会带上该工具的名字，例如 `flashduty-cli/1.6.2 Coding-Agent/claude-code`。只上报名字，不包含提示词、文件、路径或其他内容，用于区分 AI 工具发起的请求和人直接输入的命令，便于统计用量和排查问题。任何工具都可以通过设置 `AI_AGENT` 报上自己的名字；没有识别到工具时不附加任何内容。
 
 ## 全局 flag
 
@@ -145,7 +170,7 @@ flashduty config set base_url URL  # 修改 API 地址
 - **JSON**（`--json`）：给 `jq` 和脚本用，例如 `flashduty incident list --json | jq '.[].title'`。
 - **TOON**（`--output-format toon`）：[Token-Oriented Object Notation](https://github.com/toon-format/toon-go)。JSON 每行都重复字段名，TOON 不重复，列表输出的 token 少得多。LLM 或 Agent 读取输出时用它。
 
-每一页结构化列表最大 16 KiB。被裁剪的页会在 stderr 上提示，列表的返回体里也会带 `"truncated": true`。同时带 `"emitted_rows": N` 表示只返回了前 N 行：用更小的 `--limit` 重新请求，直到拿到的行数达到 `total`。不带 `emitted_rows` 表示行都在，但长字段被截断：用 `--fields` 缩小字段范围。
+结构化输出（`json`/`toon`）不做裁剪：返回页的每一行、每个字段都完整输出。只要部分字段时用 `--fields`。列表一次输出一页；`total` 或 `has_next_page` 表明还有更多时，stderr 会提示，用 `--page` 取后面的页。
 
 按时间范围查询的命令会在 stderr 上打印实际发出的时间窗口（本地时区），例如 `note: window 2026-10-08T14:00:00+08:00..2026-10-09T14:00:00+08:00 (1d, ended now)`；stdout 仍是纯 `json`/`toon`。`incident list --progress Triggered,Processing` 和 `alert list --active` 在没给 `--since` 时默认查最近 30 天，因为未关闭的记录可能早于一天。
 

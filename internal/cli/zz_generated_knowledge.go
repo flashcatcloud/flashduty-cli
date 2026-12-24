@@ -358,7 +358,9 @@ func genKnowledgePackReadListCmd() *cobra.Command {
 	var fP int64
 	var fLimit int64
 	var fSearchAfterCtx string
+	var fAsc bool
 	var fIncludeAccount bool
+	var fOrderby string
 	var fQuery string
 	var fScope string
 	var fTeamIDs []int
@@ -375,7 +377,9 @@ Request fields:
   --page int — Page number, 1-based. When both 'p' and 'limit' are omitted (or ≤ 0), all matching knowledge is returned without paging; when only 'limit' is set, 'p' defaults to 1.
   --limit int — Page size. Defaults to 20 when 'p' is set and 'limit' is omitted; no upper bound is enforced.
   --search-after-ctx string
+  --asc bool — Sort ascending when true, descending when false. Honored only together with 'orderby'; with no 'orderby' the default order applies.
   --include-account bool — Whether to include the account knowledge when 'scope' is 'all' or omitted. Defaults to 'true'.
+  --orderby string — Sort field; 'updated_at' (last edit) is the only key, since a pack has no name of its own. Omit to keep the default order — the account pack first, then teams by ID. [updated_at]
   --query string — Case-insensitive substring filter over knowledge ID, scope, scope ID, account ID and team name. Account knowledge also matches '账户'/'账号' and team knowledge also matches '团队'. Leading and trailing spaces are ignored. (≤128 chars)
   --scope string — Which scopes to return: - 'all' (default): account knowledge (unless 'include_account' is 'false') plus the visible team knowledge. - 'account': only the account knowledge; 'include_account' and 'team_ids' are ignored. - 'team': only team knowledge, optionally narrowed by 'team_ids'; 'include_account' is ignored. [all, account, team]
   --team-ids []int — Restrict team knowledge to these team IDs. IDs of teams the caller does not belong to are silently dropped — this applies to every caller, including owners and admins.
@@ -410,8 +414,14 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("search-after-ctx") {
 						body["search_after_ctx"] = fSearchAfterCtx
 					}
+					if cmd.Flags().Changed("asc") {
+						body["asc"] = fAsc
+					}
 					if cmd.Flags().Changed("include-account") {
 						body["include_account"] = fIncludeAccount
+					}
+					if cmd.Flags().Changed("orderby") {
+						body["orderby"] = fOrderby
 					}
 					if cmd.Flags().Changed("query") {
 						body["query"] = fQuery
@@ -442,7 +452,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().Int64Var(&fP, "page", 0, "Page number, 1-based. When both 'p' and 'limit' are omitted (or ≤ 0), all matching knowledge is returned without paging; when only 'limit' is set, 'p' defaults to 1.")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Page size. Defaults to 20 when 'p' is set and 'limit' is omitted; no upper bound is enforced.")
 	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Request field ")
+	cmd.Flags().BoolVar(&fAsc, "asc", false, "Sort ascending when true, descending when false. Honored only together with 'orderby'; with no 'orderby' the default order applies.")
 	cmd.Flags().BoolVar(&fIncludeAccount, "include-account", false, "Whether to include the account knowledge when 'scope' is 'all' or omitted. Defaults to 'true'.")
+	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field; 'updated_at' (last edit) is the only key, since a pack has no name of its own. Omit to keep the default order — the account pack first, then teams by ID. [updated_at]")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Case-insensitive substring filter over knowledge ID, scope, scope ID, account ID and team name. Account knowledge also matches '账户'/'账号' and team knowledge also matches '团队'. Leading and trailing spaces are ignored. (≤128 chars)")
 	cmd.Flags().StringVar(&fScope, "scope", "", "Which scopes to return: - 'all' (default): account knowledge (unless 'include_account' is 'false') plus the visible team knowledge. - 'account': only the account knowledge; 'include_account' and 'team_ids' are ignored. - 'team': only team knowledge, optionally narrowed by 'team_ids'; 'include_account' is ignored. [all, account, team]")
 	cmd.Flags().IntSliceVar(&fTeamIDs, "team-ids", nil, "Restrict team knowledge to these team IDs. IDs of teams the caller does not belong to are silently dropped — this applies to every caller, including owners and admins.")

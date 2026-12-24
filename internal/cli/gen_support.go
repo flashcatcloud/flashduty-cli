@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,8 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
+	"github.com/flashcatcloud/go-flashduty"
 	"github.com/spf13/cobra"
 
 	"github.com/flashcatcloud/flashduty-cli/internal/output"
@@ -218,10 +219,16 @@ func genFoldPositional(args []string, body map[string]any, wire, kind string) er
 // field from the body by its url wire-name. For POST structs the url pass is a
 // no-op, so existing behavior is unchanged.
 //
-// json.Unmarshal discards body fields the request struct has no field for, so a
-// --data field newer than this build's SDK would vanish before the request is
-// sent while the call still succeeds. Each such field is named on warn instead.
+// json.Unmarshal discards body fields the request struct has no field for.
+// When a caller supplies a field declared in this CLI's own schema that the
+// linked SDK struct cannot carry, genBindBody returns an error before any
+// request is sent so a partial update cannot silently drop the advertised field.
+// Genuinely unknown extra fields (not declared by this CLI) continue to warn.
 func genBindBody(warn io.Writer, body map[string]any, req any) error {
+	return genBindBodyWithDeclared(warn, body, req, declaredRequestFieldsForType(reflect.TypeOf(req)))
+}
+
+func genBindBodyWithDeclared(warn io.Writer, body map[string]any, req any, declared []fieldPath) error {
 	var missing []string
 	var inspect func(reflect.Type)
 	inspect = func(rt reflect.Type) {
@@ -277,32 +284,162 @@ func genBindBody(warn io.Writer, body map[string]any, req any) error {
 		return fmt.Errorf("failed to bind request: %w", err)
 	}
 	bindURLTagged(body, reflect.ValueOf(req))
-	if dropped := unboundFields(body, reflect.TypeOf(req), ""); len(dropped) > 0 {
+	if dropped := unboundFields(body, reflect.TypeOf(req), nil); len(dropped) > 0 {
+		if unsupported := unsupportedDeclaredFields(dropped, declared); len(unsupported) > 0 {
+			return fmt.Errorf("request field(s) %s are declared by this CLI schema but unsupported by the linked go-flashduty SDK; refusing to send a partial request",
+				strings.Join(unsupported, ", "))
+		}
 		_, _ = fmt.Fprintf(warn, "warning: --data fields not sent, unknown to this CLI version: %s\n",
-			strings.Join(dropped, ", "))
+			strings.Join(formatFieldPaths(dropped), ", "))
 	}
 	return nil
 }
 
+type fieldPathSegKind uint8
+
+const (
+	fieldSegProp fieldPathSegKind = iota
+	fieldSegMap
+	fieldSegElem
+)
+
+type fieldPathSeg struct {
+	kind fieldPathSegKind
+	name string
+}
+
+type fieldPath []fieldPathSeg
+
+func propSeg(name string) fieldPathSeg   { return fieldPathSeg{kind: fieldSegProp, name: name} }
+func mapSeg() fieldPathSeg               { return fieldPathSeg{kind: fieldSegMap} }
+func mapKeySeg(name string) fieldPathSeg { return fieldPathSeg{kind: fieldSegMap, name: name} }
+func elemSeg() fieldPathSeg              { return fieldPathSeg{kind: fieldSegElem} }
+
+func appendFieldSeg(prefix fieldPath, seg fieldPathSeg) fieldPath {
+	out := make(fieldPath, len(prefix)+1)
+	copy(out, prefix)
+	out[len(prefix)] = seg
+	return out
+}
+
+func compareFieldPaths(a, b fieldPath) int {
+	for i := 0; i < len(a) && i < len(b); i++ {
+		if c := cmp.Compare(a[i].kind, b[i].kind); c != 0 {
+			return c
+		}
+		if c := strings.Compare(a[i].name, b[i].name); c != 0 {
+			return c
+		}
+	}
+	return cmp.Compare(len(a), len(b))
+}
+
+func (p fieldPath) String() string {
+	var b strings.Builder
+	for i, seg := range p {
+		switch seg.kind {
+		case fieldSegElem:
+			b.WriteString("[]")
+		default:
+			if i > 0 {
+				b.WriteByte('.')
+			}
+			b.WriteString(seg.name)
+		}
+	}
+	return b.String()
+}
+
+func formatFieldPaths(paths []fieldPath) []string {
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = p.String()
+	}
+	return out
+}
+
+func declaredRequestFieldsForType(t reflect.Type) []fieldPath {
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == nil || t.Name() == "" {
+		return nil
+	}
+	return declaredRequestFieldsBySDKType[t.Name()]
+}
+
+func unsupportedDeclaredFields(dropped, declared []fieldPath) []string {
+	if len(declared) == 0 {
+		return nil
+	}
+	var out []string
+	for _, field := range dropped {
+		if matchesDeclaredFieldPath(field, declared) {
+			out = append(out, field.String())
+		}
+	}
+	return out
+}
+
+func matchesDeclaredFieldPath(dropped fieldPath, declared []fieldPath) bool {
+	for _, pattern := range declared {
+		if matchDeclaredFieldPath(pattern, dropped) {
+			return true
+		}
+	}
+	return false
+}
+
+// matchDeclaredFieldPath compares a schema-declared structured path pattern
+// against an unbound body path segment-by-segment. Struct property segments use
+// the same case-insensitive name matching rule as wireField / encoding/json;
+// mapSeg matches strictly one dynamic map-key segment (regardless of dots or
+// brackets inside that key) and never spans multiple segments or struct fields.
+func matchDeclaredFieldPath(pattern, actual fieldPath) bool {
+	if len(pattern) != len(actual) {
+		return false
+	}
+	for i := range pattern {
+		if pattern[i].kind != actual[i].kind {
+			return false
+		}
+		if pattern[i].kind == fieldSegProp && !wireFieldNameMatches(pattern[i].name, actual[i].name) {
+			return false
+		}
+	}
+	return true
+}
+
+// wireFieldNameMatches implements encoding/json's struct-property name matching
+// rule so wireField (binding) and matchDeclaredFieldPath (declaration checks)
+// always agree on field spelling.
+func wireFieldNameMatches(declared, actual string) bool {
+	return declared == actual || strings.EqualFold(declared, actual)
+}
+
 var jsonUnmarshalerType = reflect.TypeFor[json.Unmarshaler]()
 
-// unboundFields lists the paths in v (dotted, "[]" for array elements) that
-// json.Unmarshal into t discards because t has no field for them. Types that
-// decode themselves (json.RawMessage, time.Time) and interface/scalar targets
-// take whatever they are given, so nothing below them is reported.
-func unboundFields(v any, t reflect.Type, path string) []string {
+// unboundFields lists the structured paths in v (distinguishing struct
+// properties, dynamic map keys, and array elements) that json.Unmarshal into t
+// discards because t has no field for them. Types that decode themselves
+// (json.RawMessage, time.Time) and interface/scalar targets take whatever they
+// are given, so nothing below them is reported.
+func unboundFields(v any, t reflect.Type, prefix fieldPath) []fieldPath {
+	if t == nil {
+		return nil
+	}
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	if reflect.PointerTo(t).Implements(jsonUnmarshalerType) {
 		return nil
 	}
-	var out []string
+	var out []fieldPath
 	switch t.Kind() {
 	case reflect.Struct:
 		m, _ := v.(map[string]any)
 		for _, k := range slices.Sorted(maps.Keys(m)) {
-			p := joinFieldPath(path, k)
+			p := appendFieldSeg(prefix, propSeg(k))
 			ft, ok := wireField(t, k)
 			if !ok {
 				out = append(out, p)
@@ -313,15 +450,17 @@ func unboundFields(v any, t reflect.Type, path string) []string {
 	case reflect.Map:
 		m, _ := v.(map[string]any)
 		for _, k := range slices.Sorted(maps.Keys(m)) {
-			out = append(out, unboundFields(m[k], t.Elem(), joinFieldPath(path, k))...)
+			out = append(out, unboundFields(m[k], t.Elem(), appendFieldSeg(prefix, mapKeySeg(k)))...)
 		}
 	case reflect.Slice, reflect.Array:
 		items, _ := v.([]any)
 		for _, item := range items {
-			out = append(out, unboundFields(item, t.Elem(), path+"[]")...)
+			out = append(out, unboundFields(item, t.Elem(), appendFieldSeg(prefix, elemSeg()))...)
 		}
-		slices.Sort(out)
-		out = slices.Compact(out)
+		slices.SortFunc(out, compareFieldPaths)
+		out = slices.CompactFunc(out, func(a, b fieldPath) bool {
+			return compareFieldPaths(a, b) == 0
+		})
 	}
 	return out
 }
@@ -362,7 +501,7 @@ func wireField(t reflect.Type, key string) (reflect.Type, bool) {
 			if name == key {
 				return f.Type, true
 			}
-			if fold == nil && strings.EqualFold(name, key) {
+			if fold == nil && wireFieldNameMatches(name, key) {
 				fold = f.Type
 			}
 		}
@@ -433,14 +572,76 @@ func bindURLTagged(body map[string]any, rv reflect.Value) {
 	}
 }
 
+// noPayloadLine is the table-mode line for a call whose body carried
+// nothing: the mutation endpoints whose 200 envelope declares `data` as an
+// empty object, and an export/download endpoint that answered with zero bytes.
+// It replaces an echo of the request — the verb and path the caller had just
+// typed — which stated nothing the caller did not already know, yet read as a
+// description of a stored result that was never fetched.
+const noPayloadLine = "OK: the API returned no payload."
+
+// noPayloadLineFmt is noPayloadLine carrying the request id: the one
+// fact of such a call a caller cannot derive from its own arguments, and what
+// it has to quote when reporting a write that went wrong. The id can be
+// genuinely absent — a 200 with an empty body never parses an envelope, leaving
+// only the Flashcat-Request-Id header — which is why the no-id wording above
+// exists rather than printing "(request_id )".
+const noPayloadLineFmt = "OK: the API returned no payload (request_id %s)."
+
+// printRawOrNoPayload renders the response of a command whose SDK method
+// returns no typed data (methodInfo.HasData false, reflected at generation
+// time), which is every generated mutation plus the CSV/file downloads. Its two
+// names are its two outcomes, and which one applies is only knowable at
+// runtime: the SDK fills Response.Raw exactly when a 2xx body is not envelope
+// JSON, so a download's bytes land there while a mutation's empty envelope
+// leaves it nil.
+//
+// Non-empty Raw streams verbatim, so shell redirection (`> file.csv`) captures
+// a download byte for byte. Otherwise the call really did carry nothing, and the
+// output says so — the alternative being to print a sentence that contradicts
+// bytes the command is holding. Deciding that here rather than in each caller is
+// what keeps the claim and the response in step: a caller cannot forget the
+// check, and the acknowledgement cannot outrun what arrived.
+//
+// A command that does something else with a download's bytes — insight
+// incident-export counts its rows before writing them — keeps its own Raw
+// branch and calls printNoPayload directly for the empty case.
+func printRawOrNoPayload(ctx *RunContext, resp *flashduty.Response) error {
+	if resp != nil && len(resp.Raw) > 0 {
+		return ctx.WriteRaw(resp.Raw)
+	}
+	return printNoPayload(ctx, resp)
+}
+
+// printNoPayload states that a call carried nothing back, and reports the
+// request id when the server gave one. Structured mode emits that id as data
+// rather than a rendered sentence, so `--json` stays parseable; an absent id is
+// left out instead of invented as "".
+func printNoPayload(ctx *RunContext, resp *flashduty.Response) error {
+	ack := noPayloadAck{}
+	if resp != nil {
+		ack.RequestID = resp.RequestID
+	}
+	message := noPayloadLine
+	if ack.RequestID != "" {
+		message = fmt.Sprintf(noPayloadLineFmt, ack.RequestID)
+	}
+	return ctx.WriteResultJSON(ack, message)
+}
+
+// noPayloadAck is the structured form of the no-payload branch
+// above. It carries only what the API actually reported; there is no payload
+// field, because the absence of one is the statement. The toon tag is not
+// redundant with the json one: toon.Marshal reads only its own tag, so without
+// it TOON output would spell the field RequestID while JSON spelled it
+// request_id.
+type noPayloadAck struct {
+	RequestID string `json:"request_id,omitempty" toon:"request_id,omitempty"`
+}
+
 // printGenericResult renders a generated command's typed response. In
-// machine-readable mode (TOON/JSON) it marshals the whole value — which is what
-// the agent reads. A list-shaped response (a top-level array of objects, or an
-// items/docs/list page envelope whose other fields are scalar pagination
-// metadata) that overflows compactListOutputLimit is first bounded to the
-// leading rows that fit via boundProjectedList, with the reduction announced on
-// stderr; a payload that fits, and any detail-shaped single object, prints
-// untouched. In human (table) mode it derives an aligned table by reflection
+// machine-readable mode (TOON/JSON) it marshals the whole value, every row and
+// every field (narrowed only by an explicit --fields). In human (table) mode it derives an aligned table by reflection
 // (renderGenericTable), since generated commands carry no hand-written column
 // set; anything that isn't a list or object falls back to indented JSON.
 //
@@ -463,8 +664,8 @@ func printGenericResult(ctx *RunContext, data any, body map[string]any, defaults
 		if v, ok := derefValue(data); ok {
 			_, pg, isList = genericListPage(v, win)
 		}
-		// Size the payload as it will print: project first, then bound and
-		// print through the unprojecting printer so --fields runs once.
+		// Project here and print through the unprojecting printer so
+		// --fields runs once.
 		if fields := requestedFields(); len(fields) > 0 {
 			proj, err := projectOutput(ctx.Cmd, data, fields)
 			if err != nil {
@@ -479,7 +680,7 @@ func printGenericResult(ctx *RunContext, data any, body map[string]any, defaults
 				ctx = &projected
 			}
 		}
-		if err := printBoundedGenericResult(ctx, data); err != nil {
+		if err := ctx.Printer.Print(data, nil); err != nil {
 			return err
 		}
 		if isList {
@@ -556,104 +757,13 @@ func derefValue(data any) (reflect.Value, bool) {
 	return v, v.IsValid()
 }
 
-// printBoundedGenericResult is printGenericResult's structured-mode half. The
-// under-cap fast path is the pre-bound behavior verbatim — same printer call,
-// byte-identical output. Only an over-cap list payload detours through the
-// bounding machinery, and only there does the output change (fewer rows; a
-// rebuilt envelope, so key order is no longer the struct's field order).
-// A reduced list envelope also carries truncated/emitted_rows in the payload
-// itself, so a machine consumer sees the reduction without reading stderr.
-func printBoundedGenericResult(ctx *RunContext, data any) error {
-	encoded, err := marshalStructured(data)
-	if err != nil || len(encoded)+1 < compactListOutputLimit {
-		// Fits the budget (or cannot be measured, in which case the printer
-		// surfaces the same marshal error): emit untouched.
-		return ctx.Printer.Print(data, nil)
-	}
-
-	generic, err := genericStructured(data)
-	if err != nil {
-		return ctx.Printer.Print(data, nil)
-	}
-
-	switch value := generic.(type) {
-	case []any:
-		rows, ok := objectRows(value)
-		if !ok {
-			return ctx.Printer.Print(data, nil)
-		}
-		bounded, bound, err := boundProjectedList(rows, compactListOutputLimit, 0)
-		if err != nil {
-			return explainProjectionOverflow(ctx.Cmd, err)
-		}
-		// A bare array has nowhere to carry the marker the envelope branch
-		// adds; the stderr note is its only signal.
-		noteProjectionBound(ctx.Cmd, bound)
-		return ctx.Printer.Print(bounded, nil)
-	case map[string]any:
-		key, ok := listEnvelopeKey(value)
-		if !ok {
-			// Detail-shaped single object: never bounded, never errored — a
-			// shortened id or status would pass for a real value.
-			return ctx.Printer.Print(data, nil)
-		}
-		rows, ok := objectRows(value[key].([]any))
-		if !ok {
-			return ctx.Printer.Print(data, nil)
-		}
-		// The rows are first sized against the whole limit, but printed inside
-		// the envelope they share the budget with the pagination siblings (and,
-		// in indented JSON, sit one indent level deeper). Each re-fit sizes
-		// them against the limit minus the framing seen so far, growing that
-		// framing by each observed overflow until the whole payload fits.
-		framing := 0
-		for {
-			bounded, bound, err := boundProjectedList(rows, compactListOutputLimit, framing)
-			if err != nil {
-				return explainProjectionOverflow(ctx.Cmd, err)
-			}
-			value[key] = bounded
-			// In-payload, not just on stderr: scripts discard stderr, and
-			// the pagination siblings keep describing the server page, so a
-			// reduced page would otherwise read as complete. emitted_rows
-			// is set only when rows were withheld (a prefix was dropped),
-			// which is the case paging can repair; when instead long values
-			// were clipped, truncated rides alone — re-requesting cannot
-			// restore them, narrowing --fields can. Stamp both keys from this
-			// pass alone, so a key left over from an earlier re-fit cannot
-			// describe a reduction this payload does not carry.
-			if bound.reduced() {
-				value["truncated"] = true
-			} else {
-				delete(value, "truncated")
-			}
-			if len(bounded) < len(rows) {
-				value["emitted_rows"] = len(bounded)
-			} else {
-				delete(value, "emitted_rows")
-			}
-			out, err := marshalStructured(value)
-			if err != nil {
-				return err
-			}
-			if len(out)+1 < compactListOutputLimit {
-				noteProjectionBound(ctx.Cmd, bound)
-				return ctx.Printer.Print(value, nil)
-			}
-			framing += len(out) + 2 - compactListOutputLimit
-		}
-	default:
-		return ctx.Printer.Print(data, nil)
-	}
-}
-
 // genericStructured decodes data through its JSON encoding into plain
-// maps/slices/scalars, so the list-bounding machinery can walk rows of any SDK
+// maps/slices/scalars, so --fields projection can walk rows of any SDK
 // response type. Numbers decode as json.Number first (UseNumber) and are then
 // narrowed by narrowNumbers: decoding straight to float64 would round integer
-// IDs above 2^53 (channel_id, team_id, …) in the bounded output. Unset SDK
+// IDs above 2^53 (channel_id, team_id, …) in the projected output. Unset SDK
 // timestamps go in as null (NullUnsetInstants), matching what the printer
-// would have emitted for the unbounded payload.
+// would have emitted for the unprojected payload.
 func genericStructured(data any) (any, error) {
 	raw, err := json.Marshal(output.NullUnsetInstants(data))
 	if err != nil {
@@ -697,17 +807,16 @@ func narrowNumbers(value any) any {
 }
 
 // listEnvelopeKey reports whether value is a paginated list envelope — exactly
-// one array field named items/docs/list with only scalar siblings (total,
+// one array field named items/docs/list/environments with only scalar siblings (total,
 // has_next_page, search_after_ctx, …) — and returns the row array's key. It is
 // stricter than cligen's listEnvelope, which also accepts object or array
-// siblings: those cannot be shortened to fit the output limit (a calendar
-// year's days map alone exceeds it), so such a response prints whole, like a
-// detail object.
+// siblings: such a response is a richer record, and --fields projects it as a
+// single object.
 func listEnvelopeKey(value map[string]any) (string, bool) {
 	key := ""
 	for name, field := range value {
 		_, isArray := field.([]any)
-		if isArray && (name == "items" || name == "docs" || name == "list") {
+		if isArray && (name == "items" || name == "docs" || name == "list" || name == "environments") {
 			if key != "" {
 				return "", false // two candidate row arrays: not a flat list envelope
 			}
@@ -722,9 +831,9 @@ func listEnvelopeKey(value map[string]any) (string, bool) {
 	return key, key != ""
 }
 
-// objectRows converts a decoded JSON array to rows for boundProjectedList. ok
+// objectRows converts a decoded JSON array to rows for --fields projection. ok
 // is false when any element is not an object: an array of scalars has no row
-// fields to bound and prints unbounded instead.
+// fields to project.
 func objectRows(items []any) ([]map[string]any, bool) {
 	rows := make([]map[string]any, len(items))
 	for i, item := range items {
@@ -751,37 +860,6 @@ func genParseTimeFlag(cmd *cobra.Command, name, raw string) (val int64, ok bool,
 		return 0, false, fmt.Errorf("invalid --%s: %w", name, err)
 	}
 	return v, true, nil
-}
-
-// genParseTimeFlagAlias parses a relative-time flag that cligen emitted with an
-// alias spelling (generated --start-time ↔ --since, --end-time ↔ --until):
-//
-//   - exactly one spelling set → that spelling's value is used;
-//   - both spellings set to the same raw value → accepted silently;
-//   - both spellings set to different raw values → a loud conflict error, in
-//     the style of the CLI's other flag-conflict errors.
-//
-// The winning spelling's value then goes through genParseTimeFlag, so both
-// spellings accept the identical duration/date/Unix-seconds forms and a parse
-// error names the spelling the user actually typed.
-func genParseTimeFlagAlias(cmd *cobra.Command, name, alias, raw, aliasRaw string) (val int64, ok bool, err error) {
-	switch {
-	case cmd.Flags().Changed(name) && cmd.Flags().Changed(alias) && raw != aliasRaw:
-		return 0, false, fmt.Errorf("--%s and --%s disagree (%q vs %q); set only one spelling, or use the same value", alias, name, aliasRaw, raw)
-	case cmd.Flags().Changed(alias):
-		name, raw = alias, aliasRaw
-	}
-	return genParseTimeFlag(cmd, name, raw)
-}
-
-// genNoteWindow announces a generated verb's resolved --start-time/--end-time
-// window (see noteWindow), when both flags were given. A side left to --data
-// or to the server's default was not resolved by the CLI, so nothing is
-// announced rather than half a window.
-func genNoteWindow(cmd *cobra.Command, start, end int64, both bool) {
-	if both {
-		noteWindow(cmd.ErrOrStderr(), time.Unix(start, 0), time.Unix(end, 0), "")
-	}
 }
 
 // genGroup finds an existing subcommand named `name` under parent, or creates a

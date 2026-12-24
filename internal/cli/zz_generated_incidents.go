@@ -127,6 +127,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, readsIncidents, "incident_id"); err != nil {
+					return err
+				}
 				req := new(flashduty.GetWarRoomDefaultObserversRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -144,6 +147,73 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	return cmd
 }
 
+func genIncidentsReadSummaryCmd() *cobra.Command {
+	var dataJSON string
+	var fIncidentID string
+	var fNum string
+	cmd := &cobra.Command{
+		Use:   "summary",
+		Short: "Get incident summary",
+		Long: `Get incident summary.
+
+Get one incident's headline fields — number, title, severity, progress, channel and assignees — without its content.
+
+API: POST /incident/summary (incident-read-summary)
+
+Request fields:
+  --incident-id string — Incident ID (MongoDB ObjectID).
+  --num string — Short incident ID (the 6-character uppercased id shown in the UI). Not unique — resolves to the most recent match. Supply either incident_id or num.
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - alert_cnt (integer) (required) — Alerts of this incident that are active or recovered within its alert window.
+  - assignees (array<object>) (required) — Who the incident is assigned to right now: the resolved people when the assignment has been resolved (escalation layer, expanded teams), otherwise the directly named people. Ordered by person ID.
+    - person_id (integer) (required) — ID of the responder.
+    - person_name (string) (required) — Display name of the responder.
+  - channel_id (integer) (required) — Collaboration space (channel) the incident belongs to.
+  - channel_name (string) (required) — Channel display name; empty when the channel no longer exists.
+  - incident_id (string) (required) — Incident ID (MongoDB ObjectID hex).
+  - incident_severity (string) (required) — Configured incident severity. [Critical, Warning, Info, Ok]
+  - num (string) (required) — Short display identifier; not guaranteed unique.
+  - progress (string) (required) — Incident progress. 'Triggered' means fired and unacknowledged; 'Processing' means acknowledged and being handled; 'Closed' means resolved. [Triggered, Processing, Closed]
+  - start_time (string) (required) — Unix timestamp (seconds) when the incident started. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - title (string) (required) — Incident title.
+`,
+		Example: `  flashduty incident summary --data '{"incident_id":"69da451ef77b1b51f40e83ee"}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("incident-id") {
+						body["incident_id"] = fIncidentID
+					}
+					if cmd.Flags().Changed("num") {
+						body["num"] = fNum
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				if err := genResolveIncidentIDs(ctx, body, readsIncidents, "incident_id"); err != nil {
+					return err
+				}
+				req := new(flashduty.IncidentInfoRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.Incidents.ReadSummary(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Incidents", "ReadSummary"))
+			})
+		},
+	}
+	cmd.Flags().StringVar(&fIncidentID, "incident-id", "", "Incident ID (MongoDB ObjectID).")
+	cmd.Flags().StringVar(&fNum, "num", "", "Short incident ID (the 6-character uppercased id shown in the UI). Not unique — resolves to the most recent match. Supply either incident_id or num.")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
 func genIncidentsServiceDeskPlusRequestReadListCmd() *cobra.Command {
 	var dataJSON string
 	var fP int64
@@ -152,13 +222,12 @@ func genIncidentsServiceDeskPlusRequestReadListCmd() *cobra.Command {
 	var fAsc bool
 	var fChannelIDs []int
 	var fEndTime string
-	var fUntil string
 	var fIncidentID string
 	var fIntegrationID int64
 	var fRequestID string
 	var fStartTime string
-	var fSince string
 	var fStatus string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "sdp-request-list",
 		Short: "Get ServiceDeskPlus linked incidents",
@@ -180,6 +249,8 @@ Request fields:
   --request-id string — ServiceDeskPlus request ID. (≤64 chars)
   --start-time string — Window start, Unix seconds. Optional when 'incident_id' is provided. (min 0) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
   --status string — Filter by sync status: 'success' or 'failed'. [success, failed]
+  --since string — Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+  --until string — Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - has_next_page (boolean) (required) — True when more results are available.
@@ -200,15 +271,14 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 		Example: `  flashduty incident sdp-request-list --data '{"channel_ids":[12345],"end_time":1779600000,"limit":20,"start_time":1779513600,"status":"success"}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
-				vEndTime, okEndTime, err := genParseTimeFlagAlias(cmd, "end-time", "until", fEndTime, fUntil)
+				vEndTime, okEndTime, err := genParseTimeFlag(cmd, "end-time", fEndTime)
 				if err != nil {
 					return err
 				}
-				vStartTime, okStartTime, err := genParseTimeFlagAlias(cmd, "start-time", "since", fStartTime, fSince)
+				vStartTime, okStartTime, err := genParseTimeFlag(cmd, "start-time", fStartTime)
 				if err != nil {
 					return err
 				}
-				genNoteWindow(cmd, vStartTime, vEndTime, okStartTime && okEndTime)
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
 					if cmd.Flags().Changed("page") {
 						body["p"] = fP
@@ -248,6 +318,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 				if err != nil {
 					return err
 				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start_time", End: "end_time", Millis: false, Where: "--data or --start-time/--end-time"}, fSince, fUntil); err != nil {
+					return err
+				}
+				if err := genResolveIncidentIDs(ctx, body, readsIncidents, "incident_id"); err != nil {
+					return err
+				}
 				req := new(flashduty.ServiceDeskPlusRequestListRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -265,14 +341,14 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Pagination cursor: leave empty for the first page, then pass the 'search_after_ctx' returned by the previous response.")
 	cmd.Flags().BoolVar(&fAsc, "asc", false, "When 'true', sort by internal record ID ascending; otherwise descending.")
 	cmd.Flags().IntSliceVar(&fChannelIDs, "channel-ids", nil, "Channel IDs to filter by.")
-	cmd.Flags().StringVar(&fEndTime, "end-time", "", "Window end, Unix seconds. Must be greater than or equal to 'start_time'. Optional when 'incident_id' is provided. (min 0) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds. (alias: --until)")
-	cmd.Flags().StringVar(&fUntil, "until", "", "Alias for --end-time. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
+	cmd.Flags().StringVar(&fEndTime, "end-time", "", "Window end, Unix seconds. Must be greater than or equal to 'start_time'. Optional when 'incident_id' is provided. (min 0) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
 	cmd.Flags().StringVar(&fIncidentID, "incident-id", "", "Flashduty incident ID. When set, the time window can be omitted. (≤64 chars)")
 	cmd.Flags().Int64Var(&fIntegrationID, "integration-id", 0, "ServiceDeskPlus integration ID. (min 0)")
 	cmd.Flags().StringVar(&fRequestID, "request-id", "", "ServiceDeskPlus request ID. (≤64 chars)")
-	cmd.Flags().StringVar(&fStartTime, "start-time", "", "Window start, Unix seconds. Optional when 'incident_id' is provided. (min 0) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds. (alias: --since)")
-	cmd.Flags().StringVar(&fSince, "since", "", "Alias for --start-time. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
+	cmd.Flags().StringVar(&fStartTime, "start-time", "", "Window start, Unix seconds. Optional when 'incident_id' is provided. (min 0) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
 	cmd.Flags().StringVar(&fStatus, "status", "", "Filter by sync status: 'success' or 'failed'. [success, failed]")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -378,6 +454,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_ids"); err != nil {
+					return err
+				}
 				req := new(flashduty.AckIncidentRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -386,11 +465,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/ack")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -522,6 +597,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, readsIncidents, "incident_id"); err != nil {
+					return err
+				}
 				req := new(flashduty.ListIncidentAlertsRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -569,10 +647,11 @@ Request fields:
     - id (string) — Assignment ID generated by the server for each assignment; set by the server.
     - layer_idx (integer) — Zero-based escalation level within 'escalate_rule_id' ('0' = first level). Responders are taken from this level.
     - notify (object) — Override the notification channels used for this assignment.
-      - follow_preference (boolean) — 'true': notify each person through their personal notification preference. 'false': use 'personal_channels', which must then be non-empty. When omitted, 'personal_channels' must be set.
+      - follow_preference (boolean) — 'true': notify each person through their personal notification preference. 'false': use 'personal_channels', which must then be non-empty. When both are omitted, 'follow_preference' defaults to 'true', so an empty 'notify' object is accepted.
       - personal_channels (array<string>) — Channels used when 'follow_preference' is 'false': 'sms', 'voice', 'email', 'push' (mobile app push), or an IM app channel written as 'feishu_app:<integration_id>', 'dingtalk_app:<integration_id>', 'wecom_app:<integration_id>', 'slack_app:<integration_id>', or 'teams_app:<integration_id>'. Ignored when 'follow_preference' is 'true'.
       - template_id (string) — Notification template ID (MongoDB ObjectID).
     - person_ids (array<integer>) — Member IDs to assign directly.
+    - team_ids (array<integer>) — Team IDs to assign by (1–20). Each team is expanded to its members that are enabled and merged into 'person_ids' when the assignment runs, so a later membership change does not re-expand it; a selection whose teams hold no member of the account returns 'InvalidParameter', and the expanded responders are capped at 100 in total. Requests only: a stored assignment keeps the expanded members, so responses omit it.
     - type (string) — How the assignment happened: 'assign' first assignment; 'reassign' reassignment of an already assigned incident; 'escalate' moved by the escalation flow; 'reopen' reassignment after the incident was reopened; empty string in responses when the incident was never assigned. Omit it in requests and the server derives it. [assign, reassign, escalate, reopen]
 `,
 		Example: `  flashduty incident assign --data '{"assigned_to":{"person_ids":[2476444212131],"type":"assign"},"incident_id":"69da451ef77b1b51f40e83ee"}'`,
@@ -590,6 +669,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_id", "incident_ids"); err != nil {
+					return err
+				}
 				req := new(flashduty.AssignIncidentRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -598,11 +680,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/assign")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -658,6 +736,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_ids"); err != nil {
+					return err
+				}
 				req := new(flashduty.CommentIncidentRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -666,11 +747,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/comment")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -784,11 +861,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/comment-type/delete")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -881,11 +954,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/comment-type/reorder")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -943,11 +1012,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/comment-type/update")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -978,15 +1043,16 @@ Request fields:
   --description string — Incident description, up to 1024 characters. (≤1024 chars)
   --incident-severity string (required) — Incident severity: 'Info', 'Warning' or 'Critical' (most severe). [Info, Warning, Critical]
   --title string — Incident title, up to 512 characters. Required (non-blank) when the account has a create form. (≤512 chars)
-  assigned_to (object, via --data) — Who to assign. When omitted or empty, the channel's escalation rules decide (a standalone incident gets no responders); required when the account has a create form. 'person_ids', 'escalate_rule_id' and 'emails' can be combined — responders are the union. Assignment runs after creation, and its failure does not undo the incident.
+  assigned_to (object, via --data) — Who to assign. When omitted or empty, the channel's escalation rules decide (a standalone incident gets no responders); required when the account has a create form. 'person_ids', 'team_ids', 'escalate_rule_id' and 'emails' can be combined — responders are the union. Assignment runs after creation, and its failure does not undo the incident.
     - emails (array<string>) — Recipients to assign by email (1–100): resolved to account members and merged into 'person_ids'; emails with no matching member are ignored.
     - escalate_rule_id (string) — Escalation rule ID (MongoDB ObjectID); assigns the people at the rule's 'layer_idx' layer.
     - layer_idx (integer) — Zero-based escalation-rule layer to assign (default 0, the first layer). Used only with 'escalate_rule_id'; an out-of-range value leaves the incident without responders instead of failing the request.
     - notify (object) — Override the notification channels used for this assignment.
       - follow_preference (boolean) — When false, use 'personal_channels'; when true or omitted, use each responder's personal preference.
       - personal_channels (array<string>) — Channels to use when 'follow_preference' is false: 'sms', 'voice', 'email', 'push', or an IM app channel prefixed 'feishu_app:', 'dingtalk_app:', 'wecom_app:', 'slack_app:' or 'teams_app:'.
-      - template_id (string) — Notification template ID (MongoDB ObjectID).
+      - template_id (string) — Notification template ID (MongoDB ObjectID). Must exist in the account, otherwise the call fails with 'InvalidParameter'.
     - person_ids (array<integer>) — Member IDs to assign directly (1–100). Can be combined with 'escalate_rule_id'.
+    - team_ids (array<integer>) — Team IDs to assign by (1–20). Each team is expanded to its members that are enabled and merged into 'person_ids'; the responders are capped at 100 in total, and a selection whose teams hold no member of the account returns 'InvalidParameter'.
     - type (string) — Assignment type. Normally omitted: the server then sets 'assign', because a manual create is always a first assignment. A value you send is stored as-is. - 'assign': first assignment of the incident. - 'reassign': assignment replacing an earlier one. - 'escalate': assignment triggered by escalation to the next layer. - 'reopen': assignment restarted from the first layer after the incident is reopened. [assign, reassign, escalate, reopen]
   fields (object, via --data) — Custom field values keyed by field name. When a create form applies, only its visible fields are accepted.
   labels (object, via --data) — Labels to store on the created incident, up to 50 entries. Blank values are dropped. Spaces and selected punctuation in keys become '_'; keys and values are trimmed, and values are truncated at 8 KiB.
@@ -1071,6 +1137,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_id"); err != nil {
+					return err
+				}
 				req := new(flashduty.DoIncidentCustomActionRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -1120,6 +1189,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_ids"); err != nil {
+					return err
+				}
 				req := new(flashduty.DisableIncidentMergeRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -1128,11 +1200,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/disable-merge")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -1227,7 +1295,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - mute_mins (integer) — Mute duration in minutes once flapping is detected.
       - mute_reply (boolean) — Whether replies to this comment are muted.
       - notify (object) — Override the notification channels used for this assignment.
-        - follow_preference (boolean) — 'true': notify each person through their personal notification preference. 'false': use 'personal_channels', which must then be non-empty. When omitted, 'personal_channels' must be set.
+        - follow_preference (boolean) — 'true': notify each person through their personal notification preference. 'false': use 'personal_channels', which must then be non-empty. When both are omitted, 'follow_preference' defaults to 'true', so an empty 'notify' object is accepted.
         - personal_channels (array<string>) — Channels used when 'follow_preference' is 'false': 'sms', 'voice', 'email', 'push' (mobile app push), or an IM app channel written as 'feishu_app:<integration_id>', 'dingtalk_app:<integration_id>', 'wecom_app:<integration_id>', 'slack_app:<integration_id>', or 'teams_app:<integration_id>'. Ignored when 'follow_preference' is 'true'.
         - template_id (string) — Notification template ID (MongoDB ObjectID).
       - owner_id (integer) — Not set by incident merges, which never change the owner; present only on older entries.
@@ -1267,6 +1335,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
         - incident_id (string) — Incident ID (ObjectID hex string).
         - progress (string) — Incident progress: 'Triggered' not yet acknowledged; 'Processing' acknowledged and being handled; 'Closed' resolved. [Triggered, Processing, Closed]
         - title (string) — Incident title.
+      - team_ids (array<integer>) — Team IDs to assign by (1–20). Each team is expanded to its members that are enabled and merged into 'person_ids' when the assignment runs, so a later membership change does not re-expand it; a selection whose teams hold no member of the account returns 'InvalidParameter', and the expanded responders are capped at 100 in total. Requests only: a stored assignment keeps the expanded members, so responses omit it.
       - threshold (integer) — Storm threshold that was reached.
       - title (string) — Initial incident title.
       - titles (array<string>) — Titles of the converted work items.
@@ -1313,6 +1382,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genResolveIncidentIDs(ctx, body, readsIncidents, "incident_id"); err != nil {
 					return err
 				}
 				req := new(flashduty.ListIncidentFeedRequest)
@@ -1374,6 +1446,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_id"); err != nil {
+					return err
+				}
 				req := new(flashduty.ResetIncidentFieldRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -1382,11 +1457,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/field/reset")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -1495,10 +1566,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - id (string) — Assignment ID generated by the server for each assignment; set by the server.
     - layer_idx (integer) — Zero-based escalation level within 'escalate_rule_id' ('0' = first level). Responders are taken from this level.
     - notify (object) — Override the notification channels used for this assignment.
-      - follow_preference (boolean) — 'true': notify each person through their personal notification preference. 'false': use 'personal_channels', which must then be non-empty. When omitted, 'personal_channels' must be set.
+      - follow_preference (boolean) — 'true': notify each person through their personal notification preference. 'false': use 'personal_channels', which must then be non-empty. When both are omitted, 'follow_preference' defaults to 'true', so an empty 'notify' object is accepted.
       - personal_channels (array<string>) — Channels used when 'follow_preference' is 'false': 'sms', 'voice', 'email', 'push' (mobile app push), or an IM app channel written as 'feishu_app:<integration_id>', 'dingtalk_app:<integration_id>', 'wecom_app:<integration_id>', 'slack_app:<integration_id>', or 'teams_app:<integration_id>'. Ignored when 'follow_preference' is 'true'.
       - template_id (string) — Notification template ID (MongoDB ObjectID).
     - person_ids (array<integer>) — Member IDs to assign directly.
+    - team_ids (array<integer>) — Team IDs to assign by (1–20). Each team is expanded to its members that are enabled and merged into 'person_ids' when the assignment runs, so a later membership change does not re-expand it; a selection whose teams hold no member of the account returns 'InvalidParameter', and the expanded responders are capped at 100 in total. Requests only: a stored assignment keeps the expanded members, so responses omit it.
     - type (string) — How the assignment happened: 'assign' first assignment; 'reassign' reassignment of an already assigned incident; 'escalate' moved by the escalation flow; 'reopen' reassignment after the incident was reopened; empty string in responses when the incident was never assigned. Omit it in requests and the server derives it. [assign, reassign, escalate, reopen]
   - channel_id (integer) (required) — Channel ID. 0 for standalone incidents.
   - channel_name (string) (required) — Channel display name.
@@ -1596,6 +1668,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, readsIncidents, "incident_id"); err != nil {
+					return err
+				}
 				req := new(flashduty.IncidentInfoRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -1625,11 +1700,12 @@ func genIncidentsListCmd() *cobra.Command {
 	var fCloserIDs []int
 	var fCreatorIDs []int
 	var fEndTime string
-	var fUntil string
 	var fEverMuted bool
 	var fHasUnfinishedWorkItem bool
 	var fIncidentIDs []string
 	var fIncidentSeverity string
+	var fIntegrationIDs []int
+	var fIntegrationTypes []string
 	var fIsMyChannel bool
 	var fIsMyTeam bool
 	var fIsRare bool
@@ -1639,8 +1715,8 @@ func genIncidentsListCmd() *cobra.Command {
 	var fQuery string
 	var fResponderIDs []int
 	var fStartTime string
-	var fSince string
 	var fTeamIDs []int
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List incidents",
@@ -1662,18 +1738,22 @@ Request fields:
   --end-time string (required) — Window end, Unix seconds. Must be greater than 'start_time' and within 31 days. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
   --ever-muted bool — When true, include only incidents that were ever silenced.
   --has-unfinished-work-item bool — When true, include only incidents that still have an action item or follow-up that is neither 'done' nor 'cancelled'. 'false' applies no filter.
-  --incident-ids []string — Restrict to the given incident IDs.
+  --incident-ids []string — Restrict to the given incident IDs. At most 100 items per request; split larger sets into several calls.
   --incident-severity string — Comma-separated severities to match, for example 'Critical,Warning'. Values: 'Critical' most severe, 'Warning', 'Info' least severe.
+  --integration-ids []int — Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive.
+  --integration-types []string — Keep only incidents holding an alert from any of these integration types (plugin keys, e.g. 'prometheus', 'aliyun.cm'); any listed value matches. Omit to skip this filter.
   --is-my-channel bool — When true, restrict to incidents in channels the user personally owns.
   --is-my-team bool — When true, restrict to incidents in channels owned by the user's teams.
   --is-rare bool — When true, include only outlier (rare) incidents.
   --is-snoozed bool — When true, include only snoozed incidents.
-  --nums []string — Filter by incident short numbers (the numbers shown before incident titles in the console).
+  --nums []string — Filter by incident short numbers (the numbers shown before incident titles in the console). At most 100 items per request; split larger sets into several calls.
   --progress string — Comma-separated progress states to match, for example 'Triggered,Processing'. Values: 'Triggered' not yet acknowledged; 'Processing' acknowledged and being handled; 'Closed' resolved. Omit to match every state.
-  --query string — Full-text search query.
+  --query string — Free-text search over incident titles, numbers and IDs. Every word must appear in the title and the last word may match as a prefix, so a word still being typed still matches; a word with a symbol, such as 'cs001&002' or '10.0.0.1:8080', must also appear as written; the exact 'num' (6 letters or digits) or a 24-character incident ID also matches. '|' separates up to 5 alternatives, and an incident matching any one of them is returned: 'east|west' returns both; within an alternative every word is still required. At most 200 characters. When set, 'total' is not counted: it is the number of rows read through the end of this page, one more when there is a next page, and paging continues with 'search_after_ctx'; an offset page reads at most the first 1,000 results. (≤200 chars)
   --responder-ids []int — Filter by responder member IDs; obtain member IDs from 'POST /member/list'.
   --start-time string (required) — Start of the time window (Unix timestamp in seconds). The window with 'end_time' may span at most 31 days and filters by incident start time. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
   --team-ids []int — Team IDs; resolved to channels via channel ownership.
+  --since string — Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+  --until string — Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - has_next_page (boolean) (required) — Whether another page exists. Reflects the real data with both 'p'/'limit' and 'search_after_ctx' paging, including past the 1,000 cap of 'total'. Always 'false' for 'POST /incident/list-by-ids'.
@@ -1756,10 +1836,11 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - id (string) — Assignment ID generated by the server for each assignment; set by the server.
       - layer_idx (integer) — Zero-based escalation level within 'escalate_rule_id' ('0' = first level). Responders are taken from this level.
       - notify (object) — Override the notification channels used for this assignment.
-        - follow_preference (boolean) — 'true': notify each person through their personal notification preference. 'false': use 'personal_channels', which must then be non-empty. When omitted, 'personal_channels' must be set.
+        - follow_preference (boolean) — 'true': notify each person through their personal notification preference. 'false': use 'personal_channels', which must then be non-empty. When both are omitted, 'follow_preference' defaults to 'true', so an empty 'notify' object is accepted.
         - personal_channels (array<string>) — Channels used when 'follow_preference' is 'false': 'sms', 'voice', 'email', 'push' (mobile app push), or an IM app channel written as 'feishu_app:<integration_id>', 'dingtalk_app:<integration_id>', 'wecom_app:<integration_id>', 'slack_app:<integration_id>', or 'teams_app:<integration_id>'. Ignored when 'follow_preference' is 'true'.
         - template_id (string) — Notification template ID (MongoDB ObjectID).
       - person_ids (array<integer>) — Member IDs to assign directly.
+      - team_ids (array<integer>) — Team IDs to assign by (1–20). Each team is expanded to its members that are enabled and merged into 'person_ids' when the assignment runs, so a later membership change does not re-expand it; a selection whose teams hold no member of the account returns 'InvalidParameter', and the expanded responders are capped at 100 in total. Requests only: a stored assignment keeps the expanded members, so responses omit it.
       - type (string) — How the assignment happened: 'assign' first assignment; 'reassign' reassignment of an already assigned incident; 'escalate' moved by the escalation flow; 'reopen' reassignment after the incident was reopened; empty string in responses when the incident was never assigned. Omit it in requests and the server derives it. [assign, reassign, escalate, reopen]
     - channel_id (integer) (required) — Channel ID. 0 for standalone incidents.
     - channel_name (string) (required) — Channel display name.
@@ -1843,15 +1924,14 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 		Example: `  flashduty incident list --data '{"channel_ids":[2551105804131],"end_time":1712000000,"incident_severity":"Critical,Warning","limit":20,"p":1,"progress":"Triggered,Processing","start_time":1711900800}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
-				vEndTime, okEndTime, err := genParseTimeFlagAlias(cmd, "end-time", "until", fEndTime, fUntil)
+				vEndTime, okEndTime, err := genParseTimeFlag(cmd, "end-time", fEndTime)
 				if err != nil {
 					return err
 				}
-				vStartTime, okStartTime, err := genParseTimeFlagAlias(cmd, "start-time", "since", fStartTime, fSince)
+				vStartTime, okStartTime, err := genParseTimeFlag(cmd, "start-time", fStartTime)
 				if err != nil {
 					return err
 				}
-				genNoteWindow(cmd, vStartTime, vEndTime, okStartTime && okEndTime)
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
 					if cmd.Flags().Changed("page") {
 						body["p"] = fP
@@ -1892,6 +1972,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("incident-severity") {
 						body["incident_severity"] = fIncidentSeverity
 					}
+					if cmd.Flags().Changed("integration-ids") {
+						body["integration_ids"] = fIntegrationIDs
+					}
+					if cmd.Flags().Changed("integration-types") {
+						body["integration_types"] = fIntegrationTypes
+					}
 					if cmd.Flags().Changed("is-my-channel") {
 						body["is_my_channel"] = fIsMyChannel
 					}
@@ -1927,6 +2013,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 				if err != nil {
 					return err
 				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start_time", End: "end_time", Millis: false, Where: "--data or --start-time/--end-time"}, fSince, fUntil); err != nil {
+					return err
+				}
+				if err := genResolveIncidentIDs(ctx, body, readsIncidents, "incident_ids"); err != nil {
+					return err
+				}
 				req := new(flashduty.ListIncidentsRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -1947,23 +2039,25 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().IntSliceVar(&fChannelIDs, "channel-ids", nil, "Channel IDs to filter by. Use 0 for standalone (global) incidents.")
 	cmd.Flags().IntSliceVar(&fCloserIDs, "closer-ids", nil, "Closer member IDs. Use 0 for automatically closed incidents.")
 	cmd.Flags().IntSliceVar(&fCreatorIDs, "creator-ids", nil, "Creator member IDs. Use 0 for automatically created incidents.")
-	cmd.Flags().StringVar(&fEndTime, "end-time", "", "Window end, Unix seconds. Must be greater than 'start_time' and within 31 days. (required) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds. (alias: --until)")
-	cmd.Flags().StringVar(&fUntil, "until", "", "Alias for --end-time. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
+	cmd.Flags().StringVar(&fEndTime, "end-time", "", "Window end, Unix seconds. Must be greater than 'start_time' and within 31 days. (required) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
 	cmd.Flags().BoolVar(&fEverMuted, "ever-muted", false, "When true, include only incidents that were ever silenced.")
 	cmd.Flags().BoolVar(&fHasUnfinishedWorkItem, "has-unfinished-work-item", false, "When true, include only incidents that still have an action item or follow-up that is neither 'done' nor 'cancelled'. 'false' applies no filter.")
-	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Restrict to the given incident IDs.")
+	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Restrict to the given incident IDs. At most 100 items per request; split larger sets into several calls.")
 	cmd.Flags().StringVar(&fIncidentSeverity, "incident-severity", "", "Comma-separated severities to match, for example 'Critical,Warning'. Values: 'Critical' most severe, 'Warning', 'Info' least severe.")
+	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Keep only incidents holding an alert from any of these integrations. At most 100 entries, and every ID must be positive.")
+	cmd.Flags().StringSliceVar(&fIntegrationTypes, "integration-types", nil, "Keep only incidents holding an alert from any of these integration types (plugin keys, e.g. 'prometheus', 'aliyun.cm'); any listed value matches. Omit to skip this filter.")
 	cmd.Flags().BoolVar(&fIsMyChannel, "is-my-channel", false, "When true, restrict to incidents in channels the user personally owns.")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "When true, restrict to incidents in channels owned by the user's teams.")
 	cmd.Flags().BoolVar(&fIsRare, "is-rare", false, "When true, include only outlier (rare) incidents.")
 	cmd.Flags().BoolVar(&fIsSnoozed, "is-snoozed", false, "When true, include only snoozed incidents.")
-	cmd.Flags().StringSliceVar(&fNums, "nums", nil, "Filter by incident short numbers (the numbers shown before incident titles in the console).")
+	cmd.Flags().StringSliceVar(&fNums, "nums", nil, "Filter by incident short numbers (the numbers shown before incident titles in the console). At most 100 items per request; split larger sets into several calls.")
 	cmd.Flags().StringVar(&fProgress, "progress", "", "Comma-separated progress states to match, for example 'Triggered,Processing'. Values: 'Triggered' not yet acknowledged; 'Processing' acknowledged and being handled; 'Closed' resolved. Omit to match every state.")
-	cmd.Flags().StringVar(&fQuery, "query", "", "Full-text search query.")
+	cmd.Flags().StringVar(&fQuery, "query", "", "Free-text search over incident titles, numbers and IDs. Every word must appear in the title and the last word may match as a prefix, so a word still being typed still matches; a word with a symbol, such as 'cs001&002' or '10.0.0.1:8080', must also appear as written; the exact 'num' (6 letters or digits) or a 24-character incident ID also matches. '|' separates up to 5 alternatives, and an incident matching any one of them is returned: 'east|west' returns both; within an alternative every word is still required. At most 200 characters. When set, 'total' is not counted: it is the number of rows read through the end of this page, one more when there is a next page, and paging continues with 'search_after_ctx'; an offset page reads at most the first 1,000 results. (≤200 chars)")
 	cmd.Flags().IntSliceVar(&fResponderIDs, "responder-ids", nil, "Filter by responder member IDs; obtain member IDs from 'POST /member/list'.")
-	cmd.Flags().StringVar(&fStartTime, "start-time", "", "Start of the time window (Unix timestamp in seconds). The window with 'end_time' may span at most 31 days and filters by incident start time. (required) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds. (alias: --since)")
-	cmd.Flags().StringVar(&fSince, "since", "", "Alias for --start-time. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
+	cmd.Flags().StringVar(&fStartTime, "start-time", "", "Start of the time window (Unix timestamp in seconds). The window with 'end_time' may span at most 31 days and filters by incident start time. (required) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
 	cmd.Flags().IntSliceVar(&fTeamIDs, "team-ids", nil, "Team IDs; resolved to channels via channel ownership.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -1981,7 +2075,7 @@ Retrieve multiple incidents by their IDs in a single request.
 API: POST /incident/list-by-ids (incidentListByIds)
 
 Request fields:
-  --incident-ids []string (required) — Incident IDs to query; obtain them from 'POST /incident/list'.
+  --incident-ids []string (required) — Incident IDs to query, at most 100 per call; obtain them from 'POST /incident/list'.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - has_next_page (boolean) (required) — Whether another page exists. Reflects the real data with both 'p'/'limit' and 'search_after_ctx' paging, including past the 1,000 cap of 'total'. Always 'false' for 'POST /incident/list-by-ids'.
@@ -2064,10 +2158,11 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - id (string) — Assignment ID generated by the server for each assignment; set by the server.
       - layer_idx (integer) — Zero-based escalation level within 'escalate_rule_id' ('0' = first level). Responders are taken from this level.
       - notify (object) — Override the notification channels used for this assignment.
-        - follow_preference (boolean) — 'true': notify each person through their personal notification preference. 'false': use 'personal_channels', which must then be non-empty. When omitted, 'personal_channels' must be set.
+        - follow_preference (boolean) — 'true': notify each person through their personal notification preference. 'false': use 'personal_channels', which must then be non-empty. When both are omitted, 'follow_preference' defaults to 'true', so an empty 'notify' object is accepted.
         - personal_channels (array<string>) — Channels used when 'follow_preference' is 'false': 'sms', 'voice', 'email', 'push' (mobile app push), or an IM app channel written as 'feishu_app:<integration_id>', 'dingtalk_app:<integration_id>', 'wecom_app:<integration_id>', 'slack_app:<integration_id>', or 'teams_app:<integration_id>'. Ignored when 'follow_preference' is 'true'.
         - template_id (string) — Notification template ID (MongoDB ObjectID).
       - person_ids (array<integer>) — Member IDs to assign directly.
+      - team_ids (array<integer>) — Team IDs to assign by (1–20). Each team is expanded to its members that are enabled and merged into 'person_ids' when the assignment runs, so a later membership change does not re-expand it; a selection whose teams hold no member of the account returns 'InvalidParameter', and the expanded responders are capped at 100 in total. Requests only: a stored assignment keeps the expanded members, so responses omit it.
       - type (string) — How the assignment happened: 'assign' first assignment; 'reassign' reassignment of an already assigned incident; 'escalate' moved by the escalation flow; 'reopen' reassignment after the incident was reopened; empty string in responses when the incident was never assigned. Omit it in requests and the server derives it. [assign, reassign, escalate, reopen]
     - channel_id (integer) (required) — Channel ID. 0 for standalone incidents.
     - channel_name (string) (required) — Channel display name.
@@ -2164,6 +2259,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, readsIncidents, "incident_ids"); err != nil {
+					return err
+				}
 				req := new(flashduty.ListIncidentsByIDsRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -2176,7 +2274,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 			})
 		},
 	}
-	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Incident IDs to query; obtain them from 'POST /incident/list'. (required)")
+	cmd.Flags().StringSliceVar(&fIncidentIDs, "incident-ids", nil, "Incident IDs to query, at most 100 per call; obtain them from 'POST /incident/list'. (required)")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -2237,6 +2335,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "source_incident_ids", "target_incident_id"); err != nil {
+					return err
+				}
 				req := new(flashduty.MergeIncidentsRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -2245,11 +2346,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/merge")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -2360,10 +2457,11 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - id (string) — Assignment ID generated by the server for each assignment; set by the server.
       - layer_idx (integer) — Zero-based escalation level within 'escalate_rule_id' ('0' = first level). Responders are taken from this level.
       - notify (object) — Override the notification channels used for this assignment.
-        - follow_preference (boolean) — 'true': notify each person through their personal notification preference. 'false': use 'personal_channels', which must then be non-empty. When omitted, 'personal_channels' must be set.
+        - follow_preference (boolean) — 'true': notify each person through their personal notification preference. 'false': use 'personal_channels', which must then be non-empty. When both are omitted, 'follow_preference' defaults to 'true', so an empty 'notify' object is accepted.
         - personal_channels (array<string>) — Channels used when 'follow_preference' is 'false': 'sms', 'voice', 'email', 'push' (mobile app push), or an IM app channel written as 'feishu_app:<integration_id>', 'dingtalk_app:<integration_id>', 'wecom_app:<integration_id>', 'slack_app:<integration_id>', or 'teams_app:<integration_id>'. Ignored when 'follow_preference' is 'true'.
         - template_id (string) — Notification template ID (MongoDB ObjectID).
       - person_ids (array<integer>) — Member IDs to assign directly.
+      - team_ids (array<integer>) — Team IDs to assign by (1–20). Each team is expanded to its members that are enabled and merged into 'person_ids' when the assignment runs, so a later membership change does not re-expand it; a selection whose teams hold no member of the account returns 'InvalidParameter', and the expanded responders are capped at 100 in total. Requests only: a stored assignment keeps the expanded members, so responses omit it.
       - type (string) — How the assignment happened: 'assign' first assignment; 'reassign' reassignment of an already assigned incident; 'escalate' moved by the escalation flow; 'reopen' reassignment after the incident was reopened; empty string in responses when the incident was never assigned. Omit it in requests and the server derives it. [assign, reassign, escalate, reopen]
     - channel_id (integer) (required) — Channel ID. 0 for standalone incidents.
     - channel_name (string) (required) — Channel display name.
@@ -2462,6 +2560,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, readsIncidents, "incident_id"); err != nil {
+					return err
+				}
 				req := new(flashduty.ListPastIncidentsRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -2519,11 +2620,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/post-mortem/delete")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -2626,6 +2723,7 @@ func genIncidentsPostMortemListCmd() *cobra.Command {
 	var fOrderBy string
 	var fStatus string
 	var fTeamIDs []int
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "post-mortem-list",
 		Short: "List post-mortems",
@@ -2646,6 +2744,8 @@ Request fields:
   --order-by string — Sort field: 'created_at_seconds' creation time, 'updated_at_seconds' last update time. [created_at_seconds, updated_at_seconds]
   --status string — Optional status filter: 'drafting' returns only drafts, 'published' returns only published post-mortems. When omitted, post-mortems in all statuses are returned. [drafting, published]
   --team-ids []int — Team IDs to restrict the query to.
+  --since string — Window start, written to created_at_start_seconds (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --created-at-start-seconds/--created-at-end-seconds also sets is an error.
+  --until string — Window end, written to created_at_end_seconds (Unix seconds); same forms as --since, plus '+2h' for the future.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - has_next_page (boolean) (required) — True when more results are available beyond this page.
@@ -2716,6 +2816,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 				if err != nil {
 					return err
 				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "created_at_start_seconds", End: "created_at_end_seconds", Millis: false, Where: "--data or --created-at-start-seconds/--created-at-end-seconds"}, fSince, fUntil); err != nil {
+					return err
+				}
 				req := new(flashduty.ListPostMortemsRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -2738,6 +2841,8 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().StringVar(&fOrderBy, "order-by", "", "Sort field: 'created_at_seconds' creation time, 'updated_at_seconds' last update time. [created_at_seconds, updated_at_seconds]")
 	cmd.Flags().StringVar(&fStatus, "status", "", "Optional status filter: 'drafting' returns only drafts, 'published' returns only published post-mortems. When omitted, post-mortems in all statuses are returned. [drafting, published]")
 	cmd.Flags().IntSliceVar(&fTeamIDs, "team-ids", nil, "Team IDs to restrict the query to.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to created_at_start_seconds (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --created-at-start-seconds/--created-at-end-seconds also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to created_at_end_seconds (Unix seconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -2773,6 +2878,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_ids"); err != nil {
+					return err
+				}
 				req := new(flashduty.RemoveIncidentRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -2781,11 +2889,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/remove")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -2830,6 +2934,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_ids"); err != nil {
+					return err
+				}
 				req := new(flashduty.ReopenIncidentRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -2838,11 +2945,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/reopen")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -2913,6 +3016,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_id"); err != nil {
+					return err
+				}
 				req := new(flashduty.UpdateIncidentFieldsRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -2921,11 +3027,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/reset")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -2996,6 +3098,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_ids"); err != nil {
+					return err
+				}
 				req := new(flashduty.ResolveIncidentRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -3004,11 +3109,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/resolve")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -3025,8 +3126,9 @@ func genIncidentsResponderAddCmd() *cobra.Command {
 	var dataJSON string
 	var fIncidentID string
 	var fPersonIDs []int
+	var fTeamIDs []int
 	cmd := &cobra.Command{
-		Use:   "responder-add <person-id> [<id2>...]",
+		Use:   "responder-add <incident-id>",
 		Short: "Add incident responder",
 		Long: `Add incident responder.
 
@@ -3036,18 +3138,19 @@ API: POST /incident/responder/add (incidentResponderAdd)
 
 Request fields:
   --incident-id string (required) — Incident ID (MongoDB ObjectID).
-  --person-ids []int (required) — Member IDs to add as responders. IDs that are already responders, or that do not exist in the account, are skipped.
+  --person-ids []int — Member IDs to add as responders (at most 100). IDs that are already responders, or that do not exist in the account, are skipped.
+  --team-ids []int — Team IDs whose members are added as responders (at most 20). Each team is expanded to its enabled members, merged with 'person_ids', and the result is capped at 100 responders.
   notify (object, via --data) — Notification settings for the newly added responders. Defaults to '{"follow_preference": true}'.
-    - follow_preference (boolean) — 'true': notify each person through their personal notification preference. 'false': use 'personal_channels', which must then be non-empty. When omitted, 'personal_channels' must be set.
+    - follow_preference (boolean) — 'true': notify each person through their personal notification preference. 'false': use 'personal_channels', which must then be non-empty. When both are omitted, 'follow_preference' defaults to 'true', so an empty 'notify' object is accepted.
     - personal_channels (array<string>) — Channels used when 'follow_preference' is 'false': 'sms', 'voice', 'email', 'push' (mobile app push), or an IM app channel written as 'feishu_app:<integration_id>', 'dingtalk_app:<integration_id>', 'wecom_app:<integration_id>', 'slack_app:<integration_id>', or 'teams_app:<integration_id>'. Ignored when 'follow_preference' is 'true'.
     - template_id (string) — Notification template ID, as returned by the notification template endpoints. Must exist in the account; otherwise the call fails with 'InvalidParameter'.
 `,
-		Args:    requireBodyFieldOrArgs("person_ids", "person-ids"),
+		Args:    requireBodyFieldOrExactArg("incident_id", "incident-id"),
 		Example: `  flashduty incident responder-add --data '{"incident_id":"69da451ef77b1b51f40e83ee","person_ids":[2476444212131,2476444212132]}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
-					if err := genFoldPositional(args, body, "person_ids", "intslice"); err != nil {
+					if err := genFoldPositional(args, body, "incident_id", "string"); err != nil {
 						return err
 					}
 					if cmd.Flags().Changed("incident-id") {
@@ -3056,9 +3159,15 @@ Request fields:
 					if cmd.Flags().Changed("person-ids") {
 						body["person_ids"] = fPersonIDs
 					}
+					if cmd.Flags().Changed("team-ids") {
+						body["team_ids"] = fTeamIDs
+					}
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_id"); err != nil {
 					return err
 				}
 				req := new(flashduty.AddIncidentResponderRequest)
@@ -3069,16 +3178,13 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/responder/add")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
 	cmd.Flags().StringVar(&fIncidentID, "incident-id", "", "Incident ID (MongoDB ObjectID). (required)")
-	cmd.Flags().IntSliceVar(&fPersonIDs, "person-ids", nil, "Member IDs to add as responders. IDs that are already responders, or that do not exist in the account, are skipped. (required)")
+	cmd.Flags().IntSliceVar(&fPersonIDs, "person-ids", nil, "Member IDs to add as responders (at most 100). IDs that are already responders, or that do not exist in the account, are skipped.")
+	cmd.Flags().IntSliceVar(&fTeamIDs, "team-ids", nil, "Team IDs whose members are added as responders (at most 20). Each team is expanded to its enabled members, merged with 'person_ids', and the result is capped at 100 responders.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -3119,6 +3225,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_ids"); err != nil {
+					return err
+				}
 				req := new(flashduty.SnoozeIncidentRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -3127,11 +3236,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/snooze")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -3172,6 +3277,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_ids"); err != nil {
+					return err
+				}
 				req := new(flashduty.UnackIncidentRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -3180,11 +3288,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/unack")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -3224,6 +3328,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_ids"); err != nil {
+					return err
+				}
 				req := new(flashduty.WakeIncidentRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -3232,11 +3339,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/wake")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -3290,6 +3393,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_id"); err != nil {
 					return err
 				}
 				req := new(flashduty.CreateWarRoomRequest)
@@ -3354,6 +3460,9 @@ Request fields:
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_id"); err != nil {
+					return err
+				}
 				req := new(flashduty.DeleteWarRoomRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -3362,11 +3471,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/war-room/delete")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -3492,6 +3597,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, readsIncidents, "incident_id"); err != nil {
+					return err
+				}
 				req := new(flashduty.ListWarRoomsRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -3575,6 +3683,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_id"); err != nil {
 					return err
 				}
 				req := new(flashduty.BindWorkItemPostMortemRequest)
@@ -3888,6 +3999,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 				if err != nil {
 					return err
 				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_id"); err != nil {
+					return err
+				}
 				req := new(flashduty.CreateWorkItemRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -4080,6 +4194,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genResolveIncidentIDs(ctx, body, readsIncidents, "incident_id"); err != nil {
 					return err
 				}
 				req := new(flashduty.ListWorkItemRequest)
@@ -4483,11 +4600,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/post-mortem/template/delete")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -4565,6 +4678,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genResolveIncidentIDs(ctx, body, writesIncidents, "incident_ids"); err != nil {
 					return err
 				}
 				req := new(flashduty.InitPostMortemRequest)
@@ -4657,11 +4773,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/post-mortem/basics/reset")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -4719,11 +4831,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/post-mortem/follow-ups/reset")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -4777,11 +4885,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/post-mortem/status/reset")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -4835,11 +4939,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /incident/post-mortem/title/reset")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -4938,6 +5038,7 @@ func registerGeneratedIncidents(root *cobra.Command) {
 	gIncident := genGroup(root, "incident", "On-call/Incidents API")
 	genAddLeaf(gIncident, genIncidentsPostMortemWriteResetContentCmd())
 	genAddLeaf(gIncident, genIncidentsReadGetWarRoomDefaultObserversCmd())
+	genAddLeaf(gIncident, genIncidentsReadSummaryCmd())
 	genAddLeaf(gIncident, genIncidentsServiceDeskPlusRequestReadListCmd())
 	genAddLeaf(gIncident, genIncidentsWriteAddWarRoomMemberCmd())
 	genAddLeaf(gIncident, genIncidentsAckCmd())

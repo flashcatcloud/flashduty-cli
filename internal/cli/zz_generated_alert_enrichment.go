@@ -343,7 +343,7 @@ API: POST /enrichment/upsert (enrichment-write-upsert)
 
 Request fields:
   --integration-id int (required) — Integration ID to configure enrichment rules for.
-  rules (array<object>, via --data) (required) — Ordered rule list that replaces the integration's whole rule set; send '[]' to remove all rules. Rules run in this order.
+  rules (array<object>, via --data) (required) — Ordered rule list that replaces the integration's whole rule set; send '[]' to remove all rules. Rules run in this order. At most 100 items per request; split larger sets into several calls.
     - if (array<object>) — Optional AND-filter list; the rule is skipped unless every filter matches. 'null' when the rule has no condition. Filter keys come from the alert/change event vocabulary (e.g. 'title', 'labels.severity').
       - key (string) (required) — Event key to match on: 'title', 'description', 'labels.<name>' or another alert/change event key. A 'labels.<name>' key must use a valid label name. (≥1 chars)
       - oper (string) (required) — Match operator. - 'IN': matches when the key's value matches any of 'vals'. A key missing from the event never matches. - 'NOTIN': matches when the value matches none of 'vals'. A key missing from the event always matches. [IN, NOTIN]
@@ -386,11 +386,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /enrichment/upsert")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -421,7 +417,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - default_value (any) (required) — Default value. Type depends on 'field_type': 'bool' for checkbox; 'string' for single_select/text; 'string[]' for multi_select; may be 'null' if no default.
   - deleted_at (string) — Deletion timestamp, Unix seconds. Only present for soft-deleted fields. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - description (string) (required) — Optional free-text description. (≤499 chars)
-  - display_name (string) (required) — Human-readable name shown in the UI. (≤39 chars)
+  - display_name (string) (required) — Human-readable name shown in the UI. (≤40 chars)
   - field_id (string) (required) — Field ID — 24-character hex ObjectID.
   - field_name (string) (required) — Machine name used in incident payloads under 'fields.<field_name>'. Immutable. (≤39 chars)
   - field_type (string) (required) — Field type. | Value | Meaning | |---|---| | 'checkbox' | Checkbox; value is a bool, options are not supported. | | 'multi_select' | Multi-select; value is a string array, each element must be one of options. | | 'single_select' | Single-select; value is a string from options. | | 'text' | Free text; value is a string. | [checkbox, multi_select, single_select, text]
@@ -429,6 +425,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - status (string) (required) — Field status: 'enabled' (active), 'disabled' (set only via internal helpers, not via the API), or 'deleted' (soft-deleted). '/field/list' excludes 'deleted'; '/field/info' may return it. [enabled, disabled, deleted]
   - updated_at (string) (required) — Last update timestamp, Unix seconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - updated_by (integer) (required) — Last updater member ID.
+  - usage (array<string>) (required) — Objects the field is offered on: 'incident', 'change', or both. A field created without 'usage' reads as '["incident"]'. [incident, change]
   - value_type (string) (required) — Value type. 'checkbox' is always 'bool'; 'single_select'/'multi_select'/'text' are always 'string'. 'float' is reserved and never occurs today. [string, bool, float]
 `,
 		Args:    requireBodyFieldOrExactArg("field_id", "field-id"),
@@ -483,7 +480,7 @@ Request fields:
   --asc bool — Sort ascending when 'true'; descending otherwise.
   --creator-id int — Filter by creator member ID. Omit or send 'null' to skip.
   --orderby string — Sort key. Defaults to 'created_at' when omitted. [created_at, updated_at]
-  --query string — Regex filter matched against 'field_name' only. An invalid regex is auto-escaped to a literal substring match.
+  --query string — Case-insensitive keyword search over 'field_name' only. The text is split into words, and the name must contain every word, also inside a longer word; a word with a symbol must appear as written, and the text is never a regular expression. '|' separates up to 5 alternatives, and a field matching any one of them is returned. At most 200 characters.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - items (array<object>) (required) — All non-deleted custom fields for the account. No pagination.
@@ -493,7 +490,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - default_value (any) (required) — Default value. Type depends on 'field_type': 'bool' for checkbox; 'string' for single_select/text; 'string[]' for multi_select; may be 'null' if no default.
     - deleted_at (string) — Deletion timestamp, Unix seconds. Only present for soft-deleted fields. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - description (string) (required) — Optional free-text description. (≤499 chars)
-    - display_name (string) (required) — Human-readable name shown in the UI. (≤39 chars)
+    - display_name (string) (required) — Human-readable name shown in the UI. (≤40 chars)
     - field_id (string) (required) — Field ID — 24-character hex ObjectID.
     - field_name (string) (required) — Machine name used in incident payloads under 'fields.<field_name>'. Immutable. (≤39 chars)
     - field_type (string) (required) — Field type. | Value | Meaning | |---|---| | 'checkbox' | Checkbox; value is a bool, options are not supported. | | 'multi_select' | Multi-select; value is a string array, each element must be one of options. | | 'single_select' | Single-select; value is a string from options. | | 'text' | Free text; value is a string. | [checkbox, multi_select, single_select, text]
@@ -501,6 +498,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - status (string) (required) — Field status: 'enabled' (active), 'disabled' (set only via internal helpers, not via the API), or 'deleted' (soft-deleted). '/field/list' excludes 'deleted'; '/field/info' may return it. [enabled, disabled, deleted]
     - updated_at (string) (required) — Last update timestamp, Unix seconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - updated_by (integer) (required) — Last updater member ID.
+    - usage (array<string>) (required) — Objects the field is offered on: 'incident', 'change', or both. A field created without 'usage' reads as '["incident"]'. [incident, change]
     - value_type (string) (required) — Value type. 'checkbox' is always 'bool'; 'single_select'/'multi_select'/'text' are always 'string'. 'float' is reserved and never occurs today. [string, bool, float]
 `,
 		Example: `  flashduty field list --data '{"asc":false,"orderby":"updated_at","query":"severity"}'`,
@@ -539,7 +537,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().BoolVar(&fAsc, "asc", false, "Sort ascending when 'true'; descending otherwise.")
 	cmd.Flags().Int64Var(&fCreatorID, "creator-id", 0, "Filter by creator member ID. Omit or send 'null' to skip.")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort key. Defaults to 'created_at' when omitted. [created_at, updated_at]")
-	cmd.Flags().StringVar(&fQuery, "query", "", "Regex filter matched against 'field_name' only. An invalid regex is auto-escaped to a literal substring match.")
+	cmd.Flags().StringVar(&fQuery, "query", "", "Case-insensitive keyword search over 'field_name' only. The text is split into words, and the name must contain every word, also inside a longer word; a word with a symbol must appear as written, and the text is never a regular expression. '|' separates up to 5 alternatives, and a field matching any one of them is returned. At most 200 characters.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -551,6 +549,7 @@ func genAlertEnrichmentFieldWriteCreateCmd() *cobra.Command {
 	var fFieldName string
 	var fFieldType string
 	var fOptions []string
+	var fUsage []string
 	var fValueType string
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -563,10 +562,11 @@ API: POST /field/create (field-write-create)
 
 Request fields:
   --description string — Optional free-text description. (≤499 chars)
-  --display-name string (required) — Human-readable name. Must be unique within the account. (≤39 chars)
+  --display-name string (required) — Human-readable name. Must be unique within the account. (≤40 chars)
   --field-name string (required) — Machine name: 1–39 characters of '[a-zA-Z0-9_]', starting with a letter or underscore. Immutable after creation. (≤39 chars)
   --field-type string (required) — Field type, immutable after creation. | Value | Meaning | |---|---| | 'text' | Free text; 'value_type' must be 'string', no 'options'. | | 'single_select' | Single choice from 'options'; 'value_type' must be 'string'. | | 'multi_select' | Multiple choices from 'options'; 'value_type' must be 'string'. | | 'checkbox' | Boolean checkbox; 'value_type' must be 'bool', no 'options'. | [checkbox, multi_select, single_select, text]
   --options []string — Required and non-empty for 'single_select'/'multi_select' (unique strings, each 1–200 chars). Must be omitted or empty for 'checkbox'/'text'.
+  --usage []string — Objects the field is offered on: 'incident', 'change', or both. Omit for incidents only. When sent, it must name at least one value, without duplicates. [incident, change]
   --value-type string (required) — Value type. 'checkbox' requires 'bool'; all other types require 'string'. Immutable after creation. 'float' is a reserved value currently rejected for every 'field_type'. [string, bool, float]
   default_value (any, via --data) — Optional default value. Type must match 'field_type': 'bool' for checkbox; one of 'options' for single_select; subset of 'options' for multi_select; string ≤3000 chars for text.
 
@@ -593,6 +593,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("options") {
 						body["options"] = fOptions
 					}
+					if cmd.Flags().Changed("usage") {
+						body["usage"] = fUsage
+					}
 					if cmd.Flags().Changed("value-type") {
 						body["value_type"] = fValueType
 					}
@@ -614,10 +617,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 		},
 	}
 	cmd.Flags().StringVar(&fDescription, "description", "", "Optional free-text description. (≤499 chars)")
-	cmd.Flags().StringVar(&fDisplayName, "display-name", "", "Human-readable name. Must be unique within the account. (required) (≤39 chars)")
+	cmd.Flags().StringVar(&fDisplayName, "display-name", "", "Human-readable name. Must be unique within the account. (required) (≤40 chars)")
 	cmd.Flags().StringVar(&fFieldName, "field-name", "", "Machine name: 1–39 characters of '[a-zA-Z0-9_]', starting with a letter or underscore. Immutable after creation. (required) (≤39 chars)")
 	cmd.Flags().StringVar(&fFieldType, "field-type", "", "Field type, immutable after creation. | Value | Meaning | |---|---| | 'text' | Free text; 'value_type' must be 'string', no 'options'. | | 'single_select' | Single choice from 'options'; 'value_type' must be 'string'. | | 'multi_select' | Multiple choices from 'options'; 'value_type' must be 'string'. | | 'checkbox' | Boolean checkbox; 'value_type' must be 'bool', no 'options'. | (required) [checkbox, multi_select, single_select, text]")
 	cmd.Flags().StringSliceVar(&fOptions, "options", nil, "Required and non-empty for 'single_select'/'multi_select' (unique strings, each 1–200 chars). Must be omitted or empty for 'checkbox'/'text'.")
+	cmd.Flags().StringSliceVar(&fUsage, "usage", nil, "Objects the field is offered on: 'incident', 'change', or both. Omit for incidents only. When sent, it must name at least one value, without duplicates. [incident, change]")
 	cmd.Flags().StringVar(&fValueType, "value-type", "", "Value type. 'checkbox' requires 'bool'; all other types require 'string'. Immutable after creation. 'float' is a reserved value currently rejected for every 'field_type'. (required) [string, bool, float]")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
@@ -662,11 +666,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /field/delete")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -681,6 +681,7 @@ func genAlertEnrichmentFieldWriteUpdateCmd() *cobra.Command {
 	var fDisplayName string
 	var fFieldID string
 	var fOptions []string
+	var fUsage []string
 	cmd := &cobra.Command{
 		Use:   "update <field-id>",
 		Short: "Update field",
@@ -692,9 +693,10 @@ API: POST /field/update (field-write-update)
 
 Request fields:
   --description string — New description. Always written: omitting it clears the description.
-  --display-name string — New display name (max 39 characters); must stay unique among non-deleted fields. Always written. (≤39 chars)
+  --display-name string — New display name (max 40 characters); must stay unique among non-deleted fields. Always written. (≤40 chars)
   --field-id string (required) — Field ID — 24-character hex ObjectID.
   --options []string — Replacement options list. Must obey the same per-type rules as create. Note: the update always overwrites 'display_name', 'description', 'options', and 'default_value' with the submitted values, so for 'single_select'/'multi_select' fields a non-empty 'options' list must be sent on every update.
+  --usage []string — Objects the field is offered on: 'incident', 'change', or both. Omit to keep the current value. When sent, it must name at least one value, without duplicates. [incident, change]
   default_value (any, via --data) — New default value; its type must match the field's 'field_type'. Always written: omitting it clears the default.
 `,
 		Args:    requireBodyFieldOrExactArg("field_id", "field-id"),
@@ -717,6 +719,9 @@ Request fields:
 					if cmd.Flags().Changed("options") {
 						body["options"] = fOptions
 					}
+					if cmd.Flags().Changed("usage") {
+						body["usage"] = fUsage
+					}
 					return nil
 				})
 				if err != nil {
@@ -730,18 +735,15 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /field/update")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
 	cmd.Flags().StringVar(&fDescription, "description", "", "New description. Always written: omitting it clears the description.")
-	cmd.Flags().StringVar(&fDisplayName, "display-name", "", "New display name (max 39 characters); must stay unique among non-deleted fields. Always written. (≤39 chars)")
+	cmd.Flags().StringVar(&fDisplayName, "display-name", "", "New display name (max 40 characters); must stay unique among non-deleted fields. Always written. (≤40 chars)")
 	cmd.Flags().StringVar(&fFieldID, "field-id", "", "Field ID — 24-character hex ObjectID. (required)")
 	cmd.Flags().StringSliceVar(&fOptions, "options", nil, "Replacement options list. Must obey the same per-type rules as create. Note: the update always overwrites 'display_name', 'description', 'options', and 'default_value' with the submitted values, so for 'single_select'/'multi_select' fields a non-empty 'options' list must be sent on every update.")
+	cmd.Flags().StringSliceVar(&fUsage, "usage", nil, "Objects the field is offered on: 'incident', 'change', or both. Omit to keep the current value. When sent, it must name at least one value, without duplicates. [incident, change]")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -768,7 +770,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - creator_id (integer) (required) — Creator member ID.
   - deleted_at (string) — Deletion time, Unix seconds. Omitted when the API has not been soft-deleted. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - description (string) (required) — Free-text description (at most 500 characters); an empty string when none was given.
-  - headers (object) (required) — Request headers sent with every call, returned in plain text to callers who can edit the API (the account owner or an admin, the API's creator, or a member of its team). 'null' when none are configured or the caller cannot edit the API.
+  - headers (object) (required) — Request headers sent with every call, returned to callers who can edit the API (the account owner or an admin, the API's creator, or a member of its team), with the values of security-sensitive names masked as '******'. 'null' when none are configured or the caller cannot edit the API. Sensitive names are 'authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-api-key', 'www-authenticate', 'proxy-authenticate', and any name containing 'token', 'secret', 'key', 'pass', 'auth', 'cookie', 'credential', 'bearer' or 'signature'.
   - insecure_skip_verify (boolean) (required) — Whether TLS verification is skipped.
   - retry_count (integer) (required) — Number of retries after a failed call: '0' or '1'.
   - status (string) (required) — API status: 'enabled' or 'deleted' (soft-deleted). The list endpoint excludes 'deleted' items; the info endpoint may return them. [enabled, deleted]
@@ -830,7 +832,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - creator_id (integer) (required) — Creator member ID.
     - deleted_at (string) — Deletion time, Unix seconds. Omitted when the API has not been soft-deleted. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - description (string) (required) — Free-text description (at most 500 characters); an empty string when none was given.
-    - headers (object) (required) — Request headers sent with every call, returned in plain text to callers who can edit the API (the account owner or an admin, the API's creator, or a member of its team). 'null' when none are configured or the caller cannot edit the API.
+    - headers (object) (required) — Request headers sent with every call, returned to callers who can edit the API (the account owner or an admin, the API's creator, or a member of its team), with the values of security-sensitive names masked as '******'. 'null' when none are configured or the caller cannot edit the API. Sensitive names are 'authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-api-key', 'www-authenticate', 'proxy-authenticate', and any name containing 'token', 'secret', 'key', 'pass', 'auth', 'cookie', 'credential', 'bearer' or 'signature'.
     - insecure_skip_verify (boolean) (required) — Whether TLS verification is skipped.
     - retry_count (integer) (required) — Number of retries after a failed call: '0' or '1'.
     - status (string) (required) — API status: 'enabled' or 'deleted' (soft-deleted). The list endpoint excludes 'deleted' items; the info endpoint may return them. [enabled, deleted]
@@ -987,11 +989,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /enrichment/mapping/api/delete")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -1028,7 +1026,7 @@ Request fields:
   --team-id int — New owning team ID from 'POST /team/list'; '0' removes the team. Omit to keep.
   --timeout int — New whole-request timeout in seconds (1–3). Omit to keep. (1-3)
   --url string — New 'http'/'https' endpoint (max 500 characters); in SaaS the host must not resolve to an internal IP. Omit to keep. (≤500 chars)
-  headers (object, via --data) — Replaces the whole header map when sent; send '{}' to remove all headers. Omit to keep. In SaaS, sensitive header names (see '/enrichment/mapping/api/create') are rejected; keys are at most 1,024 characters and values at most 4,096.
+  headers (object, via --data) — Replaces the whole header map when sent; send '{}' to remove all headers. Omit to keep. In SaaS, sensitive header names (see '/enrichment/mapping/api/create') are rejected; keys are at most 1,024 characters and values at most 4,096. Send a stored value back as '******' to keep it unchanged; a masked value with no stored counterpart is rejected. When 'url' changes the endpoint's scheme, host, port or user info, sensitive headers must be re-entered — omitting 'headers' or sending any masked value then returns 'InvalidParameter'.
 `,
 		Args:    requireBodyFieldOrExactArg("api_id", "api-id"),
 		Example: `  flashduty enrichment mapping-api-update --data '{"api_id":"665f1a2b3c4d5e6f7a8b9c02","retry_count":1,"timeout":3}'`,
@@ -1075,11 +1073,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /enrichment/mapping/api/update")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -1134,11 +1128,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /enrichment/mapping/data/download")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -1281,11 +1271,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /enrichment/mapping/data/delete")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -1334,11 +1320,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /enrichment/mapping/data/truncate")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -1621,11 +1603,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /enrichment/mapping/schema/delete")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -1688,11 +1666,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /enrichment/mapping/schema/update")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}

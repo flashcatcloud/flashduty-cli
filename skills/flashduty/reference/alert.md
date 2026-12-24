@@ -4,7 +4,7 @@ Prereq: `SKILL.md` read. Read verbs are free. `merge` is **irreversible** (alert
 
 ## Route here when
 
-"告警 / 告警事件 / 去重 / 合并到故障 / 告警流水线 / alert noise / dedup / severity filter / alert pipeline" → **alert**, NOT `incident` (incident = the actionable layer above alerts). Key ID: **`alert_id` (ObjectID hex string)** — get it from `alert list` output or from `incident alerts <incident-id>` (incident domain). Pipeline verbs need an **`integration_id` (int)** from the channel/integration domain.
+"告警 / 告警事件 / 去重 / 合并到故障 / 告警流水线 / alert noise / dedup / severity filter / alert pipeline" → **alert**, NOT `incident` (incident = the actionable layer above alerts). Key ID: **`alert_id` (ObjectID hex string)** — get it from `alert list` output or from `incident alerts <incident-id> --output-format toon` (incident domain; the default output is an overview without alert ids). Pipeline verbs need an **`integration_id` (int)** from the channel/integration domain.
 
 ## Intent → verb
 
@@ -34,18 +34,18 @@ flashduty alert get <alert-id> --output-format toon
 flashduty alert events <alert-id> --output-format toon
 # 4. view state transitions (mute/severity changes/operator actions)
 flashduty alert feed <alert-id> --output-format toon
-# 5. for a time-window view across alerts, alert-event list is compact by default
-flashduty alert-event list --channel <channel-id> --since 1h --limit 30 --output-format toon
+# 5. for a time-window view across alerts, use alert-event list
+flashduty alert-event list --channel-ids <channel-id> --since 1h --limit 30 --output-format toon
 ```
 
-Structured `alert-event list` output stays below 16 KiB: when the requested page would overflow, only the leading rows that fit are emitted — every value intact — and a stderr note says how many of the rows were emitted, so heed it before assuming the page is complete (narrow `--fields` or lower `--limit` to fit more rows per page). A trailing `...` on a value, with a stderr note naming the clipped fields, appears only when one row alone exceeds the budget — heed it before matching on that value, because the clipped text is what a `jq` filter sees. In json/toon mode rows default to the compact projection `event_id,alert_id,event_severity,event_status,event_time,title` (a stderr note says so when it applies); any other response field is one `--fields` away — a key missing from the output means it wasn't selected, not that the server omits it.
+In json/toon mode `alert-event list` prints full event records; pass `--fields event_id,alert_id,event_severity,event_status,event_time,title` to keep only those columns.
 
 ## Hot flow — merge noisy alerts into an existing incident
 
 ```bash
 # 1. find active critical alerts in the last 4 hours
 flashduty alert list --severity Critical --active --since 4h --output-format toon
-# 2. merge (IRREVERSIBLE) — alert IDs are POSITIONAL; --incident-id is a flag
+# 2. merge (IRREVERSIBLE) — alert IDs are POSITIONAL; --incident-id is a flag (full id, or the 6-char num within 30 days)
 # comment text comes from a file, never an inline shell argument (see incident.md's comment workflow)
 printf '%s' 'Related disk alerts' > /tmp/merge-comment.txt
 flashduty alert merge <alert-id1> <alert-id2> --incident-id <incident-id> --comment-file /tmp/merge-comment.txt
@@ -82,7 +82,7 @@ List alert activity feed
 - `--page` int64 — Page number, starting at 1. (min 1)
 - `--search-after-ctx` string
 - `--types` stringSlice — Filter by feed type codes — see the 'type' field of the response items for the full list (e.g. 'a_new', 'a_comm', 'a_merge').
-- response: `{items: [...], has_next_page}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: account_id (integer); agent_session_id (string); created_at (string); creator_id (integer); deleted_at (string); detail (object); ref_id (string); type (string); updated_at (string); via (string)
+- response: `{items: [...], has_next_page}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: account_id (integer); agent_session_id (string); byline (string); created_at (string); creator_id (integer); deleted_at (string); detail (object); ref_id (string); type (string); updated_at (string); via (string)
 
 ### get <alert_id>
 Get alert detail
@@ -100,7 +100,7 @@ List alerts
 - `--alert-keys` string
 - `--asc` bool
 - `--by-updated-at` bool
-- `--channel` string
+- `--channel-ids` int64Slice
 - `--fields` string
 - `--integration` string
 - `--limit` int
@@ -114,7 +114,7 @@ List alerts
 
 ### list-by-ids <alert-id> [<id2>...]
 List alerts by IDs
-- `<alert-ids>` (positional, required) stringSlice — Alert IDs (ObjectID hex strings) to fetch. A malformed ID fails the request; IDs not found in the account are left out of the result.
+- `<alert-ids>` (positional, required) stringSlice — Alert IDs (ObjectID hex strings) to fetch. A malformed ID fails the request; IDs not found in the account are left out of the result. At most 100 items per request; split larger sets into several calls.
 - response: `{items: [...], has_next_page, search_after_ctx, total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: account_id (integer); alert_id (string); alert_key (string); alert_severity (string); alert_status (string); channel_id (integer); channel_name (string); channel_status (string); created_at (string); data_source_id (integer); data_source_name (string); data_source_ref_id (string); data_source_type (string); deleted_at (string); description (string); detail_url (string); end_time (string); event_cnt (integer); events (array<object>); ever_muted (boolean); images (array<object>); incident (object); integration_id (integer); integration_name (string); integration_ref_id (string); integration_type (string); labels (object); last_time (string); responder_email (string); responder_name (string); start_time (string); title (string); title_rule (string); updated_at (string)
 
 ### merge <alert-id> [<id2>...]
@@ -150,7 +150,7 @@ Create or update alert pipeline
 View alert timeline
 - `--limit` int
 - `--page` int
-- response: TOP-LEVEL array — pipe `--json | jq '.[]'` (NOT `.items[]`) — fields: account_id (integer); agent_session_id (string); created_at (string); creator_id (integer); deleted_at (string); detail (object); ref_id (string); type (string); updated_at (string); via (string)
+- response: TOP-LEVEL array — pipe `--json | jq '.[]'` (NOT `.items[]`) — fields: account_id (integer); agent_session_id (string); byline (string); created_at (string); creator_id (integer); deleted_at (string); detail (object); ref_id (string); type (string); updated_at (string); via (string)
 
 <!-- GENERATED:alert END -->
 
@@ -221,7 +221,7 @@ pipeline rule is not, and a typo just renders `<no value>` into the title.
 - **All alert verbs are positional except `list` and the two-ID `merge` flag.** Every verb with `<alert-id>` in its `use` form takes that ID as the first bare argument — do NOT pass `--alert-id`. The single exception: `merge` takes the first alert ID positionally AND requires `--incident-id` as a flag (two different IDs, different roles).
 - **`alert get` vs `alert info`, `alert events` vs `alert-event list`:** both pairs exist; prefer `get`/`events` (shorter, no extra flag); `info`/`event-list` accept `--alert-id` as a flag override for scripting.
 - **No server-side title filter on `list`.** To search by title, use `--json` and pipe to `jq`: `flashduty alert list --json | jq '.[] | select(.title | test("disk";"i"))'`
-- **`list`'s structured output has no `total`/page metadata** — its `--json`/`toon` response is a bare TOP-LEVEL array (see the `list` fence entry above), not a `{items, total}` wrapper. To count matches, project the narrowest field with `--fields` and count elements, or use a wrapper-style verb whose fence shows `total` (e.g. `list-by-ids`). Don't paginate page 1/2/3... just to count alerts — narrow the query instead (`--active`, `--recovered`, `--severity`, `--channel`, `--since`).
+- **`list`'s structured output has no `total`/page metadata** — its `--json`/`toon` response is a bare TOP-LEVEL array (see the `list` fence entry above), not a `{items, total}` wrapper. To count matches, project the narrowest field with `--fields` and count elements, or use a wrapper-style verb whose fence shows `total` (e.g. `list-by-ids`). Don't paginate page 1/2/3... just to count alerts — narrow the query instead (`--active`, `--recovered`, `--severity`, `--channel-ids`, `--since`).
 - **Use `--fields` when hunting IDs, not full rows.** If the task is "find alert IDs / titles / channels / severities", project only those fields first, then drill into one alert with `get` / `events`. Dumping every field for 100 alerts wastes tokens and hides the one row you need.
 - **`list` time window cap is 31 days**; `--limit` max is 100. For broader queries use `insight` domain.
 - **`pipeline-upsert` fully replaces** the existing pipeline — always fetch current config with `pipeline-info` first and include unchanged rules in the new body.
@@ -231,7 +231,7 @@ pipeline rule is not, and a typo just renders `<no value>` into the title.
 
 ```bash
 # Find active Critical alerts in a specific channel and view the noisiest one
-flashduty alert list --severity Critical --active --channel 98765 --since 2h --output-format toon
+flashduty alert list --severity Critical --active --channel-ids 98765 --since 2h --output-format toon
 flashduty alert get <alert-id> --output-format toon
 flashduty alert events <alert-id> --output-format toon
 ```

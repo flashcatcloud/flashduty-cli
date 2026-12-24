@@ -8,6 +8,125 @@ import (
 	flashduty "github.com/flashcatcloud/go-flashduty"
 )
 
+func genChangesInfoCmd() *cobra.Command {
+	var dataJSON string
+	var fChangeID string
+	var fChangeKey string
+	var fIntegrationID int64
+	cmd := &cobra.Command{
+		Use:   "info",
+		Short: "Get change detail",
+		Long: `Get change detail.
+
+Return one change with all of its events, by change ID or by integration and change key.
+
+API: POST /change/info (change-read-info)
+
+Request fields:
+  --change-id string — Change ID, a 24-character hex string.
+  --change-key string — Change key within that integration; use together with 'integration_id'.
+  --integration-id int — Integration that reported the change; use together with 'change_key'. (min 1)
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - account_id (integer) (required) — Account this change belongs to.
+  - actual_start_time (string) (required) — Unix timestamp in seconds when the change actually started: the event time of its earliest event in a started status ('Processing', 'Done', 'Failed'); '0' when it never started. 'start_time' is the first write, which for a planned change is long before execution. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - backout_plan (string) (required) — Rollback plan of the change, as Markdown; empty when not filled.
+  - can_edit (boolean) (required) — Whether the caller may edit this change: admins may edit every change, members only those of their own collaboration spaces, and a change with no collaboration space ('channel_id' 0) is read-only for members.
+  - change_id (string) (required) — Change ID, a MongoDB ObjectID hex string.
+  - change_key (string) (required) — Stable key that groups events belonging to the same change.
+  - change_status (string) (required) — Current lifecycle status of the change. | Value | Meaning | |---|---| | 'Planned' | Planned, not started. | | 'Ready' | Ready for execution. | | 'Processing' | Being executed. | | 'Canceled' | Canceled. | | 'Done' | Completed. | | 'Failed' | Failed. | [Planned, Ready, Processing, Canceled, Done, Failed]
+  - channel_id (integer) (required) — Collaboration channel this change is routed to.
+  - channel_name (string) (required) — Name of the collaboration channel; an empty string when the change is not routed to a channel ('channel_id' 0 or an unknown ID). A channel deleted after the change was routed keeps its name.
+  - channel_status (string) (required) — Status of the collaboration channel: 'enabled', 'disabled', or 'deleted'. An empty string when the change is not routed to a channel ('channel_id' 0 or an unknown ID); 'deleted' marks a channel that was deleted after the change was routed to it. [enabled, disabled, deleted]
+  - checklist (array<object>) (required) — Execution checklist of the change; replaced as a whole by a console edit, and by a push whenever it carries one. Empty when the change has none.
+    - at (integer) — Unix timestamp in seconds when the item was ticked; omitted when the item is not ticked.
+    - by (string) — Display name of the member who ticked it; omitted when the item is not ticked.
+    - done (boolean) — Whether the item has been ticked off.
+    - text (string) (required) — Checklist item text.
+  - creator (any) (required) — Actor of the change's first event, 'null' when the change has no event or the actor resolves to nothing.
+  - description (string) (required) — Change description.
+  - end_time (string) (required) — Unix timestamp in seconds when the change ended. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - events (array<object>) — Every event of the change, oldest first.
+    - account_id (integer) (required) — Account this change event belongs to.
+    - actor (any) (required) — Member or integration that wrote this event; 'null' when the ID resolves to nothing.
+    - backout_plan (string) (required) — Backout plan carried by this event, as Markdown; empty when the event does not set one.
+    - change_key (string) (required) — Stable key that groups events belonging to the same change.
+    - change_status (string) (required) — Lifecycle status of the change event, reported by the change source as execution progresses. | Value | Meaning | |---|---| | 'Planned' | Planned, not started. | | 'Ready' | Ready for execution. | | 'Processing' | Being executed. | | 'Canceled' | Canceled. | | 'Done' | Completed. | | 'Failed' | Failed. | [Planned, Ready, Processing, Canceled, Done, Failed]
+    - channel_id (integer) (required) — Collaboration channel this change event is routed to.
+    - checklist (array<object>) (required) — Checklist carried by this event; a non-nil list (even empty) replaces the change's stored checklist.
+      - at (integer) — Unix timestamp in seconds when the item was ticked; omitted when the item is not ticked.
+      - by (string) — Display name of the member who ticked it; omitted when the item is not ticked.
+      - done (boolean) — Whether the item has been ticked off.
+      - text (string) (required) — Checklist item text.
+    - created_at (string) (required) — Unix timestamp in seconds when the change event was created. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - deleted_at (string) — Unix timestamp in seconds when the change event was deleted. Omitted when not deleted. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - description (string) (required) — Change event description.
+    - diff (object) — Fields this event changed, mapping each field name to its before and after value; omitted when the event changed nothing.
+    - event_id (string) (required) — Change event ID, a MongoDB ObjectID hex string.
+    - event_time (string) (required) — Unix timestamp in seconds when the change event occurred. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - fields (object) (required) — Custom field values carried by this event, keyed by field name; merged into the change's stored values by key.
+    - impact (string) (required) — Impact carried by this event, as Markdown; empty when the event does not set one.
+    - integration_id (integer) (required) — Integration that reported this change event.
+    - labels (object) (required) — Key-value labels attached to the change event.
+    - link (string) (required) — External link to the source change record.
+    - operator (string) (required) — Operator carried by this event; empty when the event does not set one.
+    - planned_end_time (string) (required) — Planned end carried by this event, Unix timestamp (seconds); '0' when the event does not set one. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - planned_start_time (string) (required) — Planned start carried by this event, Unix timestamp (seconds); '0' when the event does not set one. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - title (string) (required) — Change event title.
+    - updated_at (string) (required) — Unix timestamp in seconds when the change event was last updated. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - fields (object) (required) — Values of the account's custom change fields, keyed by field name; empty when none are filled.
+  - impact (string) (required) — Impact of the change, as Markdown; empty when not filled.
+  - integration_id (integer) (required) — Integration that reported this change.
+  - integration_name (string) (required) — Name of the reporting integration.
+  - is_console (boolean) (required) — Whether the change was written through the account's built-in console integration rather than pushed by an external integration.
+  - labels (object) (required) — Key-value labels attached to the change; 'null' when it has none.
+  - last_time (string) (required) — Unix timestamp in seconds of the most recent change activity. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - link (string) (required) — External link to the source change record.
+  - next_statuses (array<string>) — Statuses a console write may move this change to from its current status. 'Canceled' moves nowhere, so the field is omitted; 'Done' and 'Failed' can be reopened to 'Processing'. Only 'POST /change/info' fills it, so it is omitted from list responses. [Planned, Ready, Processing, Canceled, Done, Failed]
+  - notify_target (any) (required) — Group the change's notifications go to: the first notification policy of the change form that matches the change's collaboration space. 'null' when none matches.
+  - operator (string) (required) — Person performing the change, as a member email or a free-form name; empty when not filled.
+  - planned_end_time (string) (required) — Unix timestamp in seconds of the planned end; '0' when no plan was given, and never earlier than 'planned_start_time'. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - planned_start_time (string) (required) — Unix timestamp in seconds of the planned start; '0' when no plan was given. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - start_time (string) (required) — Unix timestamp in seconds when the change started. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - title (string) (required) — Change title.
+`,
+		Example: `  flashduty change info --data '{"change_id":"664a1b2c3d4e5f6a7b8c9d0e"}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("change-id") {
+						body["change_id"] = fChangeID
+					}
+					if cmd.Flags().Changed("change-key") {
+						body["change_key"] = fChangeKey
+					}
+					if cmd.Flags().Changed("integration-id") {
+						body["integration_id"] = fIntegrationID
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				req := new(flashduty.ChangeInfoRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.Changes.Info(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Changes", "Info"))
+			})
+		},
+	}
+	cmd.Flags().StringVar(&fChangeID, "change-id", "", "Change ID, a 24-character hex string.")
+	cmd.Flags().StringVar(&fChangeKey, "change-key", "", "Change key within that integration; use together with 'integration_id'.")
+	cmd.Flags().Int64Var(&fIntegrationID, "integration-id", 0, "Integration that reported the change; use together with 'change_key'. (min 1)")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
 func genChangesListCmd() *cobra.Command {
 	var dataJSON string
 	var fP int64
@@ -18,14 +137,16 @@ func genChangesListCmd() *cobra.Command {
 	var fDataSourceID int64
 	var fDataSourceIDs []int
 	var fEndTime string
-	var fUntil string
 	var fIncludeEvents bool
 	var fIntegrationID int64
 	var fIntegrationIDs []int
+	var fIsMyChannel bool
+	var fOperators []string
 	var fOrderby string
 	var fQuery string
 	var fStartTime string
-	var fSince string
+	var fStatuses []string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List changes",
@@ -38,7 +159,7 @@ API: POST /change/list (change-read-list)
 Request fields:
   --page int — Page number, starting at 1. Defaults to 1. (min 1)
   --limit int — Number of items per page, 1-100. Defaults to 10. (1-100)
-  --search-after-ctx string
+  --search-after-ctx string — Opaque cursor from a previous search page. Set it (with the same 'query') to fetch the next page; a search pages by this cursor and returns no 'total'.
   --asc bool — Sort in ascending order when true; default is descending.
   --channel-ids []int — Filter by channel IDs.
   --data-source-id int — Deprecated: use 'integration_ids' instead. Single integration ID to filter by. (min 1)
@@ -47,62 +168,93 @@ Request fields:
   --include-events bool — Include the underlying change events for each change when true.
   --integration-id int — Deprecated: use 'integration_ids' instead. Single integration ID to filter by. (min 1)
   --integration-ids []int — Filter by reporting integration IDs. At least 1 entry when provided.
+  --is-my-channel bool — Keep only changes in the caller's own collaboration spaces (the channels of their teams plus the channels they created), as the incident list does. Changes with no collaboration space belong to no team and are left out.
+  --operators []string — If given, used by the title and change-key match for the accounts that have signed up for it; today only the default '=' semantics applies, so sending it does not change the result.
   --orderby string — Sort field: 'start_time' or 'last_time'. Defaults to 'start_time'. [start_time, last_time]
-  --query string — Case-insensitive substring or regular-expression match over the change title, change_key, and description. An invalid regular expression falls back to a literal match.
+  --query string — Free-text search over change titles, change_key and IDs. Every word must appear in the title and the last word may match as a prefix; a word with a symbol, such as 'cs001&002', must also appear as written. A value equal to a change_key or a 24-character change ID also matches. '|' separates up to 5 alternatives, and a change matching any one of them is returned; within an alternative every word is still required. At most 200 characters.
   --start-time string (required) — Start of the query window, Unix seconds. Required in practice: it must be less than 'end_time', and the window can span at most 31 days. A change matches when its [start_time, last_time] range overlaps the window. (min 0) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
-  filters (array<object>, via --data) — Structured filters ANDed onto the query (e.g. on labels). Keys prefixed with 'incident' are ignored. Supported keys are 'labels.<name>', 'title', 'description', 'change_key', 'change_status' and 'link'; keys are not validated, so any other key matches nothing under 'IN' and everything under 'NOTIN'. 'oper' is case-insensitive and a condition with empty 'vals' is dropped.
-    - key (string) (required) — Field to match. Which built-in keys are allowed depends on the rule type and is listed on the field that holds the conditions; any 'labels.<name>' key (for example 'labels.env') is always accepted. An unknown key returns 'InvalidParameter'. When the alert or incident has no value for the key, 'IN' does not match and 'NOTIN' matches.
-    - oper (string) (required) — Match operator, case-sensitive. 'IN': matches when the field value matches any entry in 'vals'. 'NOTIN': matches when it matches none of them. [IN, NOTIN]
-    - vals (array<string>) (required) — Values to compare, at least one. Each entry is matched as: an exact string; a wildcard pattern when it contains '*' or '?' (must match the whole value); a regular expression when wrapped in slashes, such as '/^db-/' (may match anywhere in the value); an IP range written 'cidr:<network>', such as 'cidr:203.0.113.0/24'; or a numeric comparison 'num:<op>:<number>' with 'lt', 'le', 'gt' or 'ge', such as 'num:gt:90'.
+  --statuses []string — Keep only changes whose 'change_status' is one of these values. Omit to keep every status. [Planned, Ready, Processing, Canceled, Done, Failed]
+  --since string — Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
+  --until string — Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.
+  labels (object, via --data) — Exact label matches, keyed by label name. Each value is either a single value or an array of accepted values; a change matches when every named label carries one of the accepted values.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - has_next_page (boolean) (required) — Whether more pages are available after this one.
   - items (array<object>) (required) — Changes on the current page.
     - account_id (integer) (required) — Account this change belongs to.
+    - actual_start_time (string) (required) — Unix timestamp in seconds when the change actually started: the event time of its earliest event in a started status ('Processing', 'Done', 'Failed'); '0' when it never started. 'start_time' is the first write, which for a planned change is long before execution. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - backout_plan (string) (required) — Rollback plan of the change, as Markdown; empty when not filled.
+    - can_edit (boolean) (required) — Whether the caller may edit this change: admins may edit every change, members only those of their own collaboration spaces, and a change with no collaboration space ('channel_id' 0) is read-only for members.
     - change_id (string) (required) — Change ID, a MongoDB ObjectID hex string.
     - change_key (string) (required) — Stable key that groups events belonging to the same change.
     - change_status (string) (required) — Current lifecycle status of the change. | Value | Meaning | |---|---| | 'Planned' | Planned, not started. | | 'Ready' | Ready for execution. | | 'Processing' | Being executed. | | 'Canceled' | Canceled. | | 'Done' | Completed. | | 'Failed' | Failed. | [Planned, Ready, Processing, Canceled, Done, Failed]
     - channel_id (integer) (required) — Collaboration channel this change is routed to.
-    - channel_name (string) (required) — Name of the collaboration channel; an empty string when the change is not routed to an existing channel.
-    - channel_status (string) (required) — Status of the collaboration channel: 'enabled' or 'disabled'; an empty string when the change is not routed to an existing channel. [enabled, disabled]
+    - channel_name (string) (required) — Name of the collaboration channel; an empty string when the change is not routed to a channel ('channel_id' 0 or an unknown ID). A channel deleted after the change was routed keeps its name.
+    - channel_status (string) (required) — Status of the collaboration channel: 'enabled', 'disabled', or 'deleted'. An empty string when the change is not routed to a channel ('channel_id' 0 or an unknown ID); 'deleted' marks a channel that was deleted after the change was routed to it. [enabled, disabled, deleted]
+    - checklist (array<object>) (required) — Execution checklist of the change; replaced as a whole by a console edit, and by a push whenever it carries one. Empty when the change has none.
+      - at (integer) — Unix timestamp in seconds when the item was ticked; omitted when the item is not ticked.
+      - by (string) — Display name of the member who ticked it; omitted when the item is not ticked.
+      - done (boolean) — Whether the item has been ticked off.
+      - text (string) (required) — Checklist item text.
+    - creator (any) (required) — Actor of the change's first event, 'null' when the change has no event or the actor resolves to nothing.
     - description (string) (required) — Change description.
     - end_time (string) (required) — Unix timestamp in seconds when the change ended. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - events (array<object>) — Raw change events reported by the integration that make up this change. Present only when 'include_events' is 'true'.
       - account_id (integer) (required) — Account this change event belongs to.
+      - actor (any) (required) — Member or integration that wrote this event; 'null' when the ID resolves to nothing.
+      - backout_plan (string) (required) — Backout plan carried by this event, as Markdown; empty when the event does not set one.
       - change_key (string) (required) — Stable key that groups events belonging to the same change.
       - change_status (string) (required) — Lifecycle status of the change event, reported by the change source as execution progresses. | Value | Meaning | |---|---| | 'Planned' | Planned, not started. | | 'Ready' | Ready for execution. | | 'Processing' | Being executed. | | 'Canceled' | Canceled. | | 'Done' | Completed. | | 'Failed' | Failed. | [Planned, Ready, Processing, Canceled, Done, Failed]
       - channel_id (integer) (required) — Collaboration channel this change event is routed to.
+      - checklist (array<object>) (required) — Checklist carried by this event; a non-nil list (even empty) replaces the change's stored checklist.
+        - at (integer) — Unix timestamp in seconds when the item was ticked; omitted when the item is not ticked.
+        - by (string) — Display name of the member who ticked it; omitted when the item is not ticked.
+        - done (boolean) — Whether the item has been ticked off.
+        - text (string) (required) — Checklist item text.
       - created_at (string) (required) — Unix timestamp in seconds when the change event was created. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - deleted_at (string) — Unix timestamp in seconds when the change event was deleted. Omitted when not deleted. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - description (string) (required) — Change event description.
+      - diff (object) — Fields this event changed, mapping each field name to its before and after value; omitted when the event changed nothing.
       - event_id (string) (required) — Change event ID, a MongoDB ObjectID hex string.
       - event_time (string) (required) — Unix timestamp in seconds when the change event occurred. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+      - fields (object) (required) — Custom field values carried by this event, keyed by field name; merged into the change's stored values by key.
+      - impact (string) (required) — Impact carried by this event, as Markdown; empty when the event does not set one.
       - integration_id (integer) (required) — Integration that reported this change event.
       - labels (object) (required) — Key-value labels attached to the change event.
       - link (string) (required) — External link to the source change record.
+      - operator (string) (required) — Operator carried by this event; empty when the event does not set one.
+      - planned_end_time (string) (required) — Planned end carried by this event, Unix timestamp (seconds); '0' when the event does not set one. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+      - planned_start_time (string) (required) — Planned start carried by this event, Unix timestamp (seconds); '0' when the event does not set one. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - title (string) (required) — Change event title.
       - updated_at (string) (required) — Unix timestamp in seconds when the change event was last updated. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - fields (object) (required) — Values of the account's custom change fields, keyed by field name; empty when none are filled.
+    - impact (string) (required) — Impact of the change, as Markdown; empty when not filled.
     - integration_id (integer) (required) — Integration that reported this change.
     - integration_name (string) (required) — Name of the reporting integration.
+    - is_console (boolean) (required) — Whether the change was written through the account's built-in console integration rather than pushed by an external integration.
     - labels (object) (required) — Key-value labels attached to the change; 'null' when it has none.
     - last_time (string) (required) — Unix timestamp in seconds of the most recent change activity. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - link (string) (required) — External link to the source change record.
+    - next_statuses (array<string>) — Statuses a console write may move this change to from its current status. 'Canceled' moves nowhere, so the field is omitted; 'Done' and 'Failed' can be reopened to 'Processing'. Only 'POST /change/info' fills it, so it is omitted from list responses. [Planned, Ready, Processing, Canceled, Done, Failed]
+    - operator (string) (required) — Person performing the change, as a member email or a free-form name; empty when not filled.
+    - planned_end_time (string) (required) — Unix timestamp in seconds of the planned end; '0' when no plan was given, and never earlier than 'planned_start_time'. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - planned_start_time (string) (required) — Unix timestamp in seconds of the planned start; '0' when no plan was given. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - start_time (string) (required) — Unix timestamp in seconds when the change started. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - title (string) (required) — Change title.
+  - search_after_ctx (string) — Cursor for the next page of a search ('query' set); omitted for a plain windowed list.
   - total (integer) (required) — Total number of matching changes.
 `,
 		Example: `  flashduty change list --data '{"asc":false,"end_time":1717046400,"include_events":false,"integration_ids":[362],"limit":10,"orderby":"start_time","p":1,"start_time":1716960000}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
-				vEndTime, okEndTime, err := genParseTimeFlagAlias(cmd, "end-time", "until", fEndTime, fUntil)
+				vEndTime, okEndTime, err := genParseTimeFlag(cmd, "end-time", fEndTime)
 				if err != nil {
 					return err
 				}
-				vStartTime, okStartTime, err := genParseTimeFlagAlias(cmd, "start-time", "since", fStartTime, fSince)
+				vStartTime, okStartTime, err := genParseTimeFlag(cmd, "start-time", fStartTime)
 				if err != nil {
 					return err
 				}
-				genNoteWindow(cmd, vStartTime, vEndTime, okStartTime && okEndTime)
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
 					if cmd.Flags().Changed("page") {
 						body["p"] = fP
@@ -137,6 +289,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("integration-ids") {
 						body["integration_ids"] = fIntegrationIDs
 					}
+					if cmd.Flags().Changed("is-my-channel") {
+						body["is_my_channel"] = fIsMyChannel
+					}
+					if cmd.Flags().Changed("operators") {
+						body["operators"] = fOperators
+					}
 					if cmd.Flags().Changed("orderby") {
 						body["orderby"] = fOrderby
 					}
@@ -146,9 +304,15 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if okStartTime {
 						body["start_time"] = vStartTime
 					}
+					if cmd.Flags().Changed("statuses") {
+						body["statuses"] = fStatuses
+					}
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start_time", End: "end_time", Millis: false, Where: "--data or --start-time/--end-time"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.ListChangeRequest)
@@ -165,25 +329,275 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	}
 	cmd.Flags().Int64Var(&fP, "page", 0, "Page number, starting at 1. Defaults to 1. (min 1)")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Number of items per page, 1-100. Defaults to 10. (1-100)")
-	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Request field ")
+	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Opaque cursor from a previous search page. Set it (with the same 'query') to fetch the next page; a search pages by this cursor and returns no 'total'.")
 	cmd.Flags().BoolVar(&fAsc, "asc", false, "Sort in ascending order when true; default is descending.")
 	cmd.Flags().IntSliceVar(&fChannelIDs, "channel-ids", nil, "Filter by channel IDs.")
 	cmd.Flags().Int64Var(&fDataSourceID, "data-source-id", 0, "Deprecated: use 'integration_ids' instead. Single integration ID to filter by. (min 1)")
 	cmd.Flags().IntSliceVar(&fDataSourceIDs, "data-source-ids", nil, "Deprecated: use 'integration_ids' instead. At least 1 entry when provided.")
-	cmd.Flags().StringVar(&fEndTime, "end-time", "", "End of the query window, Unix seconds. Required in practice; see 'start_time'. (required) (min 0) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds. (alias: --until)")
-	cmd.Flags().StringVar(&fUntil, "until", "", "Alias for --end-time. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
+	cmd.Flags().StringVar(&fEndTime, "end-time", "", "End of the query window, Unix seconds. Required in practice; see 'start_time'. (required) (min 0) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
 	cmd.Flags().BoolVar(&fIncludeEvents, "include-events", false, "Include the underlying change events for each change when true.")
 	cmd.Flags().Int64Var(&fIntegrationID, "integration-id", 0, "Deprecated: use 'integration_ids' instead. Single integration ID to filter by. (min 1)")
 	cmd.Flags().IntSliceVar(&fIntegrationIDs, "integration-ids", nil, "Filter by reporting integration IDs. At least 1 entry when provided.")
+	cmd.Flags().BoolVar(&fIsMyChannel, "is-my-channel", false, "Keep only changes in the caller's own collaboration spaces (the channels of their teams plus the channels they created), as the incident list does. Changes with no collaboration space belong to no team and are left out.")
+	cmd.Flags().StringSliceVar(&fOperators, "operators", nil, "If given, used by the title and change-key match for the accounts that have signed up for it; today only the default '=' semantics applies, so sending it does not change the result.")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field: 'start_time' or 'last_time'. Defaults to 'start_time'. [start_time, last_time]")
-	cmd.Flags().StringVar(&fQuery, "query", "", "Case-insensitive substring or regular-expression match over the change title, change_key, and description. An invalid regular expression falls back to a literal match.")
-	cmd.Flags().StringVar(&fStartTime, "start-time", "", "Start of the query window, Unix seconds. Required in practice: it must be less than 'end_time', and the window can span at most 31 days. A change matches when its [start_time, last_time] range overlaps the window. (required) (min 0) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds. (alias: --since)")
-	cmd.Flags().StringVar(&fSince, "since", "", "Alias for --start-time. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
+	cmd.Flags().StringVar(&fQuery, "query", "", "Free-text search over change titles, change_key and IDs. Every word must appear in the title and the last word may match as a prefix; a word with a symbol, such as 'cs001&002', must also appear as written. A value equal to a change_key or a 24-character change ID also matches. '|' separates up to 5 alternatives, and a change matching any one of them is returned; within an alternative every word is still required. At most 200 characters.")
+	cmd.Flags().StringVar(&fStartTime, "start-time", "", "Start of the query window, Unix seconds. Required in practice: it must be less than 'end_time', and the window can span at most 31 days. A change matches when its [start_time, last_time] range overlaps the window. (required) (min 0) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
+	cmd.Flags().StringSliceVar(&fStatuses, "statuses", nil, "Keep only changes whose 'change_status' is one of these values. Omit to keep every status. [Planned, Ready, Processing, Canceled, Done, Failed]")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
+func genChangesCreateCmd() *cobra.Command {
+	var dataJSON string
+	var fBackoutPlan string
+	var fChangeStatus string
+	var fChannelID int64
+	var fDescription string
+	var fImpact string
+	var fLink string
+	var fOperator string
+	var fPlannedEndTime int64
+	var fPlannedStartTime int64
+	var fTitle string
+	cmd := &cobra.Command{
+		Use:   "create",
+		Short: "Create change",
+		Long: `Create change.
+
+Create a change in a collaboration space. The change is recorded as written by the caller, and its change key is generated by the platform.
+
+API: POST /change/create (change-write-create)
+
+Request fields:
+  --backout-plan string — Rollback plan of the change, as Markdown.
+  --change-status string — Initial status. Defaults to 'Planned'. | Value | Meaning | |---|---| | 'Planned' | Planned, not started. | | 'Ready' | Ready for execution. | | 'Processing' | Being executed. | | 'Canceled' | Canceled. | | 'Done' | Completed. | | 'Failed' | Failed. | [Planned, Ready, Processing, Canceled, Done, Failed]
+  --channel-id int (required) — Collaboration space the change belongs to. Can't be changed later. (min 1)
+  --description string — Change description.
+  --impact string — Impact of the change, as Markdown.
+  --link string — External link to the change record: an absolute 'http' or 'https' URL, or empty.
+  --operator string — Person performing the change, as a member email or a free-form name.
+  --planned-end-time int — Planned end, Unix timestamp in seconds or milliseconds; not earlier than 'planned_start_time'. (min 0)
+  --planned-start-time int — Planned start, Unix timestamp in seconds or milliseconds. (min 0)
+  --title string (required) — Change title, non-empty. (≥1 chars)
+  checklist (array<object>, via --data) — Execution checklist. 'by' and 'at' are ignored; an item with 'done: true' is recorded as ticked by the caller.
+    - at (integer) — Unix timestamp in seconds when the item was ticked; omitted when the item is not ticked.
+    - by (string) — Display name of the member who ticked it; omitted when the item is not ticked.
+    - done (boolean) — Whether the item has been ticked off.
+    - text (string) (required) — Checklist item text.
+  fields (object, via --data) — Custom field values, keyed by field name. Each key must be an enabled custom field available to changes.
+  labels (object, via --data) — Key-value labels. Keys outside '[a-zA-Z_][a-zA-Z0-9_]*' are stored with spaces and punctuation replaced by '_'.
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - change_id (string) (required) — ID of the new change, a 24-character hex string.
+  - change_key (string) (required) — Change key generated by the platform, 'CHG-<yyyyMMdd>-<4 characters>'.
+`,
+		Example: `  flashduty change create --data '{"backout_plan":"Roll back the deployment to v3.1.4.","change_status":"Planned","channel_id":5001,"checklist":[{"done":false,"text":"Notify the support team"},{"done":false,"text":"Verify error rate after rollout"}],"description":"Rolling upgrade of payment-service in the production cluster.","fields":{"risk_level":"medium"},"impact":"Payments may be retried for up to 30 seconds per pod.","labels":{"env":"prod","service":"payment-service"},"link":"https://ci.example.com/pipelines/4821","operator":"alice@example.com","planned_end_time":1764151200,"planned_start_time":1764147600,"title":"Upgrade payment-service to v3.2.0"}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("backout-plan") {
+						body["backout_plan"] = fBackoutPlan
+					}
+					if cmd.Flags().Changed("change-status") {
+						body["change_status"] = fChangeStatus
+					}
+					if cmd.Flags().Changed("channel-id") {
+						body["channel_id"] = fChannelID
+					}
+					if cmd.Flags().Changed("description") {
+						body["description"] = fDescription
+					}
+					if cmd.Flags().Changed("impact") {
+						body["impact"] = fImpact
+					}
+					if cmd.Flags().Changed("link") {
+						body["link"] = fLink
+					}
+					if cmd.Flags().Changed("operator") {
+						body["operator"] = fOperator
+					}
+					if cmd.Flags().Changed("planned-end-time") {
+						body["planned_end_time"] = fPlannedEndTime
+					}
+					if cmd.Flags().Changed("planned-start-time") {
+						body["planned_start_time"] = fPlannedStartTime
+					}
+					if cmd.Flags().Changed("title") {
+						body["title"] = fTitle
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				req := new(flashduty.CreateChangeRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.Changes.Create(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Changes", "Create"))
+			})
+		},
+	}
+	cmd.Flags().StringVar(&fBackoutPlan, "backout-plan", "", "Rollback plan of the change, as Markdown.")
+	cmd.Flags().StringVar(&fChangeStatus, "change-status", "", "Initial status. Defaults to 'Planned'. | Value | Meaning | |---|---| | 'Planned' | Planned, not started. | | 'Ready' | Ready for execution. | | 'Processing' | Being executed. | | 'Canceled' | Canceled. | | 'Done' | Completed. | | 'Failed' | Failed. | [Planned, Ready, Processing, Canceled, Done, Failed]")
+	cmd.Flags().Int64Var(&fChannelID, "channel-id", 0, "Collaboration space the change belongs to. Can't be changed later. (required) (min 1)")
+	cmd.Flags().StringVar(&fDescription, "description", "", "Change description.")
+	cmd.Flags().StringVar(&fImpact, "impact", "", "Impact of the change, as Markdown.")
+	cmd.Flags().StringVar(&fLink, "link", "", "External link to the change record: an absolute 'http' or 'https' URL, or empty.")
+	cmd.Flags().StringVar(&fOperator, "operator", "", "Person performing the change, as a member email or a free-form name.")
+	cmd.Flags().Int64Var(&fPlannedEndTime, "planned-end-time", 0, "Planned end, Unix timestamp in seconds or milliseconds; not earlier than 'planned_start_time'. (min 0)")
+	cmd.Flags().Int64Var(&fPlannedStartTime, "planned-start-time", 0, "Planned start, Unix timestamp in seconds or milliseconds. (min 0)")
+	cmd.Flags().StringVar(&fTitle, "title", "", "Change title, non-empty. (required) (≥1 chars)")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
+func genChangesUpdateCmd() *cobra.Command {
+	var dataJSON string
+	var fBackoutPlan string
+	var fChangeID string
+	var fChangeStatus string
+	var fDescription string
+	var fImpact string
+	var fLink string
+	var fOperator string
+	var fPlannedEndTime int64
+	var fPlannedStartTime int64
+	var fTitle string
+	cmd := &cobra.Command{
+		Use:   "update <change-id>",
+		Short: "Update change",
+		Long: `Update change.
+
+Update a change's title, description, status, link, labels, plan, checklist or custom field values. Fields left out keep their current values.
+
+API: POST /change/update (change-write-update)
+
+Request fields:
+  --backout-plan string — Rollback plan of the change, as Markdown. Omit to keep the current value; send an empty string to clear it.
+  --change-id string (required) — ID of the change to update, a 24-character hex string.
+  --change-status string — New status; must be the current status or one it may move to (see 'next_statuses' in 'POST /change/info'). | Value | Meaning | |---|---| | 'Planned' | Planned, not started. | | 'Ready' | Ready for execution. | | 'Processing' | Being executed. | | 'Canceled' | Canceled. | | 'Done' | Completed. | | 'Failed' | Failed. | [Planned, Ready, Processing, Canceled, Done, Failed]
+  --description string — Change description. Omit to keep the current value; send an empty string to clear it.
+  --impact string — Impact of the change, as Markdown. Omit to keep the current value; send an empty string to clear it.
+  --link string — External link to the change record: an absolute 'http' or 'https' URL, or empty. Omit to keep the current value; send an empty string to clear it.
+  --operator string — Person performing the change, as a member email or a free-form name. Omit to keep the current value; send an empty string to clear it.
+  --planned-end-time int — Planned end, Unix timestamp in seconds or milliseconds; not earlier than 'planned_start_time'. Omit to keep the current value; send '0' to clear it. (min 0)
+  --planned-start-time int — Planned start, Unix timestamp in seconds or milliseconds. Omit to keep the current value; send '0' to clear it. (min 0)
+  --title string — Change title, non-empty. (≥1 chars)
+  checklist (array<object>, via --data) — Full execution checklist, replacing the stored one. 'by' and 'at' are ignored; an item already ticked under the same 'text' keeps who ticked it, and a newly ticked item is recorded as ticked by the caller. Omit to keep the current list; send an empty list to clear it.
+    - at (integer) — Unix timestamp in seconds when the item was ticked; omitted when the item is not ticked.
+    - by (string) — Display name of the member who ticked it; omitted when the item is not ticked.
+    - done (boolean) — Whether the item has been ticked off.
+    - text (string) (required) — Checklist item text.
+  fields (object, via --data) — Custom field values to set, keyed by field name; a 'null' value removes the key. Keys not sent are kept.
+  labels (object, via --data) — Labels to add or overwrite; a key with an empty value is removed. Keys not sent are kept.
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - change_id (string) (required) — Change ID.
+  - change_key (string) (required) — Change key.
+  - change_status (string) (required) — Status of the change after the update. | Value | Meaning | |---|---| | 'Planned' | Planned, not started. | | 'Ready' | Ready for execution. | | 'Processing' | Being executed. | | 'Canceled' | Canceled. | | 'Done' | Completed. | | 'Failed' | Failed. | [Planned, Ready, Processing, Canceled, Done, Failed]
+`,
+		Args:    requireBodyFieldOrExactArg("change_id", "change-id"),
+		Example: `  flashduty change update --data '{"change_id":"664a1b2c3d4e5f6a7b8c9d0e","change_status":"Processing","fields":{"risk_level":null},"labels":{"env":"","version":"v3.2.0"}}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if err := genFoldPositional(args, body, "change_id", "string"); err != nil {
+						return err
+					}
+					if cmd.Flags().Changed("backout-plan") {
+						body["backout_plan"] = fBackoutPlan
+					}
+					if cmd.Flags().Changed("change-id") {
+						body["change_id"] = fChangeID
+					}
+					if cmd.Flags().Changed("change-status") {
+						body["change_status"] = fChangeStatus
+					}
+					if cmd.Flags().Changed("description") {
+						body["description"] = fDescription
+					}
+					if cmd.Flags().Changed("impact") {
+						body["impact"] = fImpact
+					}
+					if cmd.Flags().Changed("link") {
+						body["link"] = fLink
+					}
+					if cmd.Flags().Changed("operator") {
+						body["operator"] = fOperator
+					}
+					if cmd.Flags().Changed("planned-end-time") {
+						body["planned_end_time"] = fPlannedEndTime
+					}
+					if cmd.Flags().Changed("planned-start-time") {
+						body["planned_start_time"] = fPlannedStartTime
+					}
+					if cmd.Flags().Changed("title") {
+						body["title"] = fTitle
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				if err := genRejectNullField(body, "backout_plan"); err != nil {
+					return err
+				}
+				if err := genRejectNullField(body, "description"); err != nil {
+					return err
+				}
+				if err := genRejectNullField(body, "impact"); err != nil {
+					return err
+				}
+				if err := genRejectNullField(body, "link"); err != nil {
+					return err
+				}
+				if err := genRejectNullField(body, "operator"); err != nil {
+					return err
+				}
+				if err := genRejectNullField(body, "planned_end_time"); err != nil {
+					return err
+				}
+				if err := genRejectNullField(body, "planned_start_time"); err != nil {
+					return err
+				}
+				req := new(flashduty.UpdateChangeRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.Changes.Update(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("Changes", "Update"))
+			})
+		},
+	}
+	cmd.Flags().StringVar(&fBackoutPlan, "backout-plan", "", "Rollback plan of the change, as Markdown. Omit to keep the current value; send an empty string to clear it.")
+	cmd.Flags().StringVar(&fChangeID, "change-id", "", "ID of the change to update, a 24-character hex string. (required)")
+	cmd.Flags().StringVar(&fChangeStatus, "change-status", "", "New status; must be the current status or one it may move to (see 'next_statuses' in 'POST /change/info'). | Value | Meaning | |---|---| | 'Planned' | Planned, not started. | | 'Ready' | Ready for execution. | | 'Processing' | Being executed. | | 'Canceled' | Canceled. | | 'Done' | Completed. | | 'Failed' | Failed. | [Planned, Ready, Processing, Canceled, Done, Failed]")
+	cmd.Flags().StringVar(&fDescription, "description", "", "Change description. Omit to keep the current value; send an empty string to clear it.")
+	cmd.Flags().StringVar(&fImpact, "impact", "", "Impact of the change, as Markdown. Omit to keep the current value; send an empty string to clear it.")
+	cmd.Flags().StringVar(&fLink, "link", "", "External link to the change record: an absolute 'http' or 'https' URL, or empty. Omit to keep the current value; send an empty string to clear it.")
+	cmd.Flags().StringVar(&fOperator, "operator", "", "Person performing the change, as a member email or a free-form name. Omit to keep the current value; send an empty string to clear it.")
+	cmd.Flags().Int64Var(&fPlannedEndTime, "planned-end-time", 0, "Planned end, Unix timestamp in seconds or milliseconds; not earlier than 'planned_start_time'. Omit to keep the current value; send '0' to clear it. (min 0)")
+	cmd.Flags().Int64Var(&fPlannedStartTime, "planned-start-time", 0, "Planned start, Unix timestamp in seconds or milliseconds. Omit to keep the current value; send '0' to clear it. (min 0)")
+	cmd.Flags().StringVar(&fTitle, "title", "", "Change title, non-empty. (≥1 chars)")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
 
 func registerGeneratedChanges(root *cobra.Command) {
 	gChange := genGroup(root, "change", "On-call/Changes API")
+	genAddLeaf(gChange, genChangesInfoCmd())
 	genAddLeaf(gChange, genChangesListCmd())
+	genAddLeaf(gChange, genChangesCreateCmd())
+	genAddLeaf(gChange, genChangesUpdateCmd())
 }

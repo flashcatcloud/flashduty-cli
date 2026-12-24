@@ -72,19 +72,21 @@ func pastIncidentColumns() []output.Column {
 }
 
 func newIncidentListCmd() *cobra.Command {
-	var progress, severity, query, since, until, nums, fields, channel string
-	var incidentIDs, ackerIDs, closerIDs, creatorIDs, responderIDs, teamIDs string
+	var progress, severity, query, since, until, nums, fields, integrationType string
+	var incidentIDs, ackerIDs, closerIDs, creatorIDs, responderIDs, teamIDs, integrationIDs string
 	var asc, everMuted, hasUnfinishedWorkItem, isMyChannel, isMyTeam, isRare, isSnoozed bool
-	var channelID int64
+	var channelIDs []int64
 	var limit, page int
-	defaultStructuredFields := []string{"incident_id", "num", "title", "incident_severity", "progress", "start_time", "channel_id", "detail_url"}
 
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List incidents",
-		Long:  curatedLong("List incidents matching the given filters. The --since/--until window must be < 31 days; --limit max is 100. In json/toon mode, rows default to the compact fields incident_id,num,title,incident_severity,progress,start_time,channel_id,detail_url; pass --fields to choose a different projection.\n\nSee also: flashduty insight <team|responder|channel> for aggregated metrics (MTTA, MTTR, noise reduction), flashduty insight incident-list for metric-rich filtered incident rows, and flashduty insight incident-export for CSV incident exports.", "Incidents", "List"),
+		Long:  curatedLong("List incidents matching the given filters. The --since/--until window must be < 31 days; --limit max is 100. In json/toon mode, rows carry every field; pass --fields to project a subset.\n\nSee also: flashduty insight <team|responder|channel> for aggregated metrics (MTTA, MTTR, noise reduction), flashduty insight incident-list for metric-rich filtered incident rows, and flashduty insight incident-export for CSV incident exports.", "Incidents", "List"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
+				if err := checkFieldsFlag(ctx, fields); err != nil {
+					return err
+				}
 				why := ""
 				if !cmd.Flags().Changed("since") && onlyOpenProgress(progress) {
 					since, why = openStateSince, "default --since "+openStateSince+" because --progress lists only open states"
@@ -104,19 +106,7 @@ func newIncidentListCmd() *cobra.Command {
 				}
 				req.Page = page
 				req.Limit = limit
-				if channel != "" {
-					channelIDs, err := parseIntSlice(channel)
-					if err != nil {
-						return fmt.Errorf("invalid --channel: %w", err)
-					}
-					req.ChannelIDs = channelIDs
-				} else if channelID != 0 {
-					// --channel-id is a deprecated single-ID alias kept for scripts
-					// written before --channel existed; --channel above is canonical
-					// and wins when both are set. parseIntSlice/--channel is exactly
-					// the pattern alert list and change list already use.
-					req.ChannelIDs = []int64{channelID}
-				}
+				req.ChannelIDs = channelIDs
 				if nums != "" {
 					req.Nums = parseStringSlice(nums)
 				}
@@ -131,12 +121,16 @@ func newIncidentListCmd() *cobra.Command {
 					{"creator-ids", creatorIDs, &req.CreatorIDs},
 					{"responder-ids", responderIDs, &req.ResponderIDs},
 					{"team-ids", teamIDs, &req.TeamIDs},
+					{"integration-ids", integrationIDs, &req.IntegrationIDs},
 				} {
 					ids, err := parseIntSlice(f.raw)
 					if err != nil {
 						return fmt.Errorf("invalid --%s: %w", f.flag, err)
 					}
 					*f.dst = ids
+				}
+				if integrationType != "" {
+					req.IntegrationTypes = parseStringSlice(integrationType)
 				}
 				req.Asc = asc
 				req.EverMuted = everMuted
@@ -150,31 +144,12 @@ func newIncidentListCmd() *cobra.Command {
 					return err
 				}
 
-				if ctx.Structured() {
-					selectedFields := defaultStructuredFields
-					if cmd.Flags().Changed("fields") {
-						selectedFields = parseStringSlice(fields)
-						if len(selectedFields) == 0 {
-							return fmt.Errorf("--fields must name at least one field")
-						}
-					} else {
-						noteDefaultProjection(cmd.ErrOrStderr(), selectedFields)
-					}
-					proj, err := projectFields(result.Items, selectedFields)
+				if fields != "" && ctx.Structured() {
+					proj, err := projectFields(result.Items, parseStringSlice(fields))
 					if err != nil {
 						return err
 					}
-					bounded, bound, err := boundProjectedOutput(proj, compactListOutputLimit)
-					if err != nil {
-						return explainProjectionOverflow(cmd, err)
-					}
-					proj = bounded.([]map[string]any)
-					noteProjectionBound(cmd, bound)
-					effectiveLimit := limit
-					if len(proj) < len(result.Items) {
-						effectiveLimit = len(proj)
-					}
-					return ctx.PrintCappedList(proj, nil, len(proj), page, effectiveLimit, int(result.Total), result.HasNextPage)
+					return ctx.PrintCappedList(proj, nil, len(proj), page, limit, int(result.Total), result.HasNextPage)
 				}
 
 				return ctx.PrintCappedList(result.Items, incidentColumns(), len(result.Items), page, limit, int(result.Total), result.HasNextPage)
@@ -186,16 +161,7 @@ func newIncidentListCmd() *cobra.Command {
 	cmd.Flags().StringVar(&severity, "severity", "", "Filter: Critical,Warning,Info")
 	registerEnumFlag(cmd, "progress", "Triggered", "Processing", "Closed")
 	registerEnumFlag(cmd, "severity", severityEnum...)
-	// --channel matches the sibling list verbs (alert list --channel,
-	// alert-event list --channel, change list --channel): comma-separated
-	// channel IDs, forwarded to the API's channel_ids ([]int64) field.
-	cmd.Flags().StringVar(&channel, "channel", "", "Comma-separated channel IDs")
-	// --channel-id is kept as a deprecated single-ID alias for existing
-	// scripts (this is a public CLI). MarkDeprecated hides it from --help
-	// and prints a runtime notice on use; no separate MarkHidden call is
-	// needed (pflag's MarkDeprecated already sets Flag.Hidden = true).
-	cmd.Flags().Int64Var(&channelID, "channel-id", 0, "Deprecated: use --channel instead")
-	_ = cmd.Flags().MarkDeprecated("channel-id", "use --channel instead")
+	channelIDsFlag(cmd, &channelIDs, "channel", "channel-id")
 	cmd.Flags().StringVar(&query, "query", "", "Free-text search across title/labels/content (also resolves a 24-char incident ID or 6-char incident num to a direct lookup)")
 	cmd.Flags().StringVar(&nums, "nums", "", "Comma-separated short incident ids (num, the 6-char id shown in the UI) to filter by")
 	cmd.Flags().StringVar(&incidentIDs, "incident-ids", "", "Comma-separated full incident IDs to restrict to")
@@ -204,6 +170,8 @@ func newIncidentListCmd() *cobra.Command {
 	cmd.Flags().StringVar(&creatorIDs, "creator-ids", "", "Comma-separated creator member IDs to filter by (0 = created automatically)")
 	cmd.Flags().StringVar(&responderIDs, "responder-ids", "", "Comma-separated responder member IDs to filter by")
 	cmd.Flags().StringVar(&teamIDs, "team-ids", "", "Comma-separated team IDs; resolved to the channels those teams own")
+	cmd.Flags().StringVar(&integrationIDs, "integration-ids", "", "Comma-separated integration IDs: only incidents holding an alert from one of them (at most 100, each positive)")
+	cmd.Flags().StringVar(&integrationType, "integration-type", "", "Comma-separated integration types (plugin keys, e.g. prometheus,aliyun.cm): only incidents holding an alert from one of them")
 	cmd.Flags().BoolVar(&asc, "asc", false, "Sort ascending (oldest first)")
 	cmd.Flags().BoolVar(&everMuted, "ever-muted", false, "Only incidents that were ever silenced")
 	cmd.Flags().BoolVar(&isMyChannel, "is-my-channel", false, "Only incidents in channels you own")
@@ -216,7 +184,6 @@ func newIncidentListCmd() *cobra.Command {
 	cmd.Flags().IntVar(&limit, "limit", 20, "Max results (max 100)")
 	cmd.Flags().IntVar(&page, "page", 1, "Page number")
 	cmd.Flags().StringVar(&fields, "fields", "", "Comma-separated fields to project in json/toon output (e.g. incident_id,title,incident_severity,progress,start_time); ignored in table mode. Use to avoid dumping the full nested record.")
-	declareOutputNarrowing(cmd, "fields", "limit")
 
 	return cmd
 }
@@ -231,14 +198,15 @@ var reShortIncidentID = regexp.MustCompile(`^[0-9a-fA-F]{6}$`)
 
 // resolveIncidentArg maps a user-supplied incident argument to a full 24-char
 // incident id. A full id — or any value that isn't a 6-char short id — passes
-// through unchanged, preserving existing behavior. A 6-char short id ("num", as
-// shown in the UI) is resolved against the last shortIDResolveDays days via
-// /incident/list. A unique hit returns the full id; multiple hits return the
-// candidates (the short id is non-unique by design) so the caller can surface
-// them; no hit returns a descriptive error.
-func resolveIncidentArg(ctx *RunContext, arg string) (fullID string, candidates []flashduty.IncidentInfo, err error) {
+// through unchanged without a request. A 6-char short id ("num", as shown in
+// the UI) is resolved against the last shortIDResolveDays days via
+// /incident/list: a unique hit returns the full id and a one-line note naming
+// the incident it resolved to; several hits (the short id
+// is not unique by design) return an error listing the candidates; no hit
+// returns a descriptive error.
+func resolveIncidentArg(ctx *RunContext, arg string) (id, note string, err error) {
 	if !reShortIncidentID.MatchString(arg) {
-		return arg, nil, nil
+		return arg, "", nil
 	}
 
 	end := time.Now().Unix()
@@ -249,19 +217,138 @@ func resolveIncidentArg(ctx *RunContext, arg string) (fullID string, candidates 
 		EndTime:   end,
 	})
 	if err != nil {
-		return "", nil, err
+		return "", "", err
 	}
 
 	switch len(res.Items) {
 	case 0:
-		return "", nil, fmt.Errorf(
+		return "", "", fmt.Errorf(
 			"no incident with short id %q in the last %d days; older incidents must be queried by their full 24-char id",
 			arg, shortIDResolveDays)
 	case 1:
-		return res.Items[0].IncidentID, nil, nil
+		inc := res.Items[0]
+		started := "at an unknown time"
+		if !inc.StartTime.IsZero() {
+			started = formatLocal(inc.StartTime.Time())
+		}
+		return inc.IncidentID, fmt.Sprintf("resolved %s → %s %s started %s",
+			arg, inc.IncidentID, strconv.Quote(capText(inc.Title, digestCellCap)), started), nil
 	default:
-		return "", res.Items, nil
+		return "", "", ambiguousShortIDError(arg, res.Items)
 	}
+}
+
+// resolveIncidentArgs resolves every argument with resolveIncidentArg before
+// returning, so a command acts on none of them when any one is unknown or
+// ambiguous. A short id given twice is looked up once. notes holds one line
+// per short id resolved.
+func resolveIncidentArgs(ctx *RunContext, args []string) (ids, notes []string, err error) {
+	ids = make([]string, len(args))
+	seen := map[string]string{}
+	for i, a := range args {
+		if full, ok := seen[a]; ok {
+			ids[i] = full
+			continue
+		}
+		full, note, err := resolveIncidentArg(ctx, a)
+		if err != nil {
+			return nil, nil, err
+		}
+		if note != "" {
+			notes = append(notes, note)
+		}
+		seen[a] = full
+		ids[i] = full
+	}
+	return ids, notes, nil
+}
+
+// incidentUse says whether a command reads or changes the incidents it is
+// given. A write states on stderr which incident each short id resolved to
+// before acting, since a short id is only unique among recent incidents.
+type incidentUse bool
+
+const (
+	readsIncidents  incidentUse = false
+	writesIncidents incidentUse = true
+)
+
+// noteResolved prints a write's resolution notes to stderr.
+func noteResolved(ctx *RunContext, use incidentUse, notes []string) {
+	if use != writesIncidents {
+		return
+	}
+	for _, n := range notes {
+		_, _ = fmt.Fprintln(ctx.Cmd.ErrOrStderr(), n)
+	}
+}
+
+// runIncidentCommand is runCommand for a command whose positional arguments
+// are incident ids: ctx.Args holds the resolved full ids when fn runs, and
+// ctx.resolved the resolution notes, which a write has already printed.
+func runIncidentCommand(cmd *cobra.Command, args []string, use incidentUse, fn func(ctx *RunContext) error) error {
+	return runCommand(cmd, args, func(ctx *RunContext) error {
+		ids, notes, err := resolveIncidentArgs(ctx, ctx.Args)
+		if err != nil {
+			return err
+		}
+		noteResolved(ctx, use, notes)
+		ctx.Args, ctx.resolved = ids, notes
+		return fn(ctx)
+	})
+}
+
+// resolvedPrompt leads a confirmation question with the incidents its short
+// ids resolved to, so the prompt names what is about to change.
+func resolvedPrompt(ctx *RunContext, question string) string {
+	if len(ctx.resolved) == 0 {
+		return question
+	}
+	return strings.Join(ctx.resolved, "\n") + "\n" + question
+}
+
+// genResolveIncidentIDs resolves short ids in the named incident-id fields of
+// a request body, however they were supplied (positional, typed flag or
+// --data). A string field holds one id, a list field several; a value of any
+// other shape is left for request binding to reject. Every field is resolved
+// before a write prints its notes.
+func genResolveIncidentIDs(ctx *RunContext, body map[string]any, use incidentUse, wires ...string) error {
+	var notes []string
+	for _, wire := range wires {
+		v := body[wire]
+		// --data decodes a list as []any; one of only strings reads as []string.
+		if list, ok := v.([]any); ok {
+			ids := make([]string, 0, len(list))
+			for _, e := range list {
+				if s, ok := e.(string); ok {
+					ids = append(ids, s)
+				}
+			}
+			if len(ids) == len(list) {
+				v = ids
+			}
+		}
+		switch x := v.(type) {
+		case string:
+			id, note, err := resolveIncidentArg(ctx, x)
+			if err != nil {
+				return err
+			}
+			body[wire] = id
+			if note != "" {
+				notes = append(notes, note)
+			}
+		case []string:
+			ids, more, err := resolveIncidentArgs(ctx, x)
+			if err != nil {
+				return err
+			}
+			body[wire] = ids
+			notes = append(notes, more...)
+		}
+	}
+	noteResolved(ctx, use, notes)
+	return nil
 }
 
 // ambiguousShortIDError reports a short id that resolved to more than one
@@ -284,23 +371,11 @@ func newIncidentGetCmd() *cobra.Command {
 		Long:  curatedLong("Get details for one or more incidents by ID.", "Incidents", "ListByIDs"),
 		Args:  requireArgs("incident_id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCommand(cmd, args, func(ctx *RunContext) error {
-				ids := make([]string, 0, len(ctx.Args))
-				for _, a := range ctx.Args {
-					fullID, candidates, err := resolveIncidentArg(ctx, a)
-					if err != nil {
-						return err
-					}
-					if len(candidates) > 0 {
-						return ambiguousShortIDError(a, candidates)
-					}
-					ids = append(ids, fullID)
-				}
-
+			return runIncidentCommand(cmd, args, readsIncidents, func(ctx *RunContext) error {
 				// /incident/list requires a start_time/end_time window; lookup by id
 				// goes through /incident/list-by-ids, which takes ids alone.
 				result, _, err := ctx.Client.Incidents.ListByIDs(cmdContext(ctx.Cmd), &flashduty.ListIncidentsByIDsRequest{
-					IncidentIDs: ids,
+					IncidentIDs: ctx.Args,
 				})
 				if err != nil {
 					return err
@@ -558,7 +633,7 @@ func newIncidentUpdateCmd() *cobra.Command {
 				return err
 			}
 
-			return runCommand(cmd, args, func(ctx *RunContext) error {
+			return runIncidentCommand(cmd, args, writesIncidents, func(ctx *RunContext) error {
 				incidentID := ctx.Args[0]
 				customFields, err := typedCustomFields(ctx, customFields)
 				if err != nil {
@@ -627,7 +702,7 @@ func newIncidentCloseCmd() *cobra.Command {
 		Short: "Close incidents",
 		Args:  requireArgs("incident_id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCommand(cmd, args, func(ctx *RunContext) error {
+			return runIncidentCommand(cmd, args, writesIncidents, func(ctx *RunContext) error {
 				if _, err := ctx.Client.Incidents.Resolve(cmdContext(ctx.Cmd), &flashduty.ResolveIncidentRequest{
 					IncidentIDs: ctx.Args,
 				}); err != nil {
@@ -647,7 +722,7 @@ func newIncidentTimelineCmd() *cobra.Command {
 		Long:  curatedLong("View the timeline (feed entries) for one or more incidents.", "Incidents", "Feed"),
 		Args:  requireArgs("incident_id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCommand(cmd, args, func(ctx *RunContext) error {
+			return runIncidentCommand(cmd, args, readsIncidents, func(ctx *RunContext) error {
 				// go-flashduty has no batched timeline endpoint, so fan out per
 				// incident ID over /incident/feed and concatenate the entries,
 				// replicating the legacy SDK's GetIncidentTimelines behavior.
@@ -703,11 +778,39 @@ func newIncidentAlertsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "alerts <id>",
 		Short: "View incident alerts",
-		Long:  curatedLong("View the alerts attached to an incident.", "Incidents", "AlertList"),
-		Args:  requireArgs("incident_id"),
+		Long: curatedLong(`View the alerts attached to an incident.
+
+By default the command prints a bounded plain-text overview: the total, active and recovered counts and counts per severity, the span of alert start times, the labels every alert shares and the value counts of labels with few distinct values, then the alerts grouped by title (count, active count, highest severity, first and last start time, and the labels that set each group apart), largest group first, as many as fit in about 8 KB. It reads up to 5 pages of 100 alerts; when the incident has more, the first line says which alerts the overview covers. With --page or --limit set it covers exactly that page instead, as the json request would read it: --limit 0 or --page 0 leave the server's default; negative values are rejected.
+
+--output-format json (or toon) prints the alert rows of one page (--limit, default 10, and --page) as before; use it for complete rows.`, "Incidents", "AlertList"),
+		Args: requireArgs("incident_id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCommand(cmd, args, func(ctx *RunContext) error {
-				req := &flashduty.ListIncidentAlertsRequest{IncidentID: ctx.Args[0]}
+			overview := currentOutputFormat() == output.FormatTable
+			if overview && limit < 0 {
+				return fmt.Errorf("invalid --limit %d: must be 0 (the server's default page size) or more", limit)
+			}
+			if overview && page < 0 {
+				return fmt.Errorf("invalid --page %d: must be 0 (the first page) or more", page)
+			}
+			explicit := cmd.Flags().Changed("limit") || cmd.Flags().Changed("page")
+			return runIncidentCommand(cmd, args, readsIncidents, func(ctx *RunContext) error {
+				incidentID := ctx.Args[0]
+				if overview && !explicit {
+					alerts, total, pages, err := fetchAlertOverviewPages(ctx, incidentID)
+					if err != nil {
+						return err
+					}
+					if len(alerts) == 0 {
+						_, _ = fmt.Fprintln(ctx.Writer, "No alerts.")
+						return nil
+					}
+					_, err = io.WriteString(ctx.Writer, alertOverview(alerts, alertScope{
+						incidentID: incidentID, total: total, first: 1, read: plural(pages, "page") + " read",
+					}))
+					return err
+				}
+
+				req := &flashduty.ListIncidentAlertsRequest{IncidentID: incidentID}
 				req.Limit = limit
 				req.Page = page
 				result, _, err := ctx.Client.Incidents.AlertList(cmdContext(ctx.Cmd), req)
@@ -720,21 +823,32 @@ func newIncidentAlertsCmd() *cobra.Command {
 					return nil
 				}
 
-				cols := []output.Column{
-					{Header: "ALERT_ID", Field: func(v any) string { return v.(flashduty.AlertInfo).AlertID }},
-					{Header: "TITLE", MaxWidth: 50, Field: func(v any) string { return v.(flashduty.AlertInfo).Title }},
-					{Header: "SEVERITY", Field: func(v any) string { return v.(flashduty.AlertInfo).AlertSeverity }},
-					{Header: "STATUS", Field: func(v any) string { return v.(flashduty.AlertInfo).AlertStatus }},
-					{Header: "STARTED", Field: func(v any) string { return output.FormatTime(v.(flashduty.AlertInfo).StartTime) }},
+				if overview {
+					// Limit and page 0 are omitted from the request, so the
+					// server's defaults apply.
+					size := limit
+					if size == 0 {
+						size = listDefaultsFor("Incidents", "AlertList").Limit
+					}
+					if size == 0 {
+						size = len(result.Items)
+					}
+					_, err = io.WriteString(ctx.Writer, alertOverview(result.Items, alertScope{
+						incidentID: incidentID,
+						total:      max(int(result.Total), len(result.Items)),
+						first:      (max(page, 1)-1)*size + 1,
+						read:       fmt.Sprintf("--page %d --limit %d", page, limit),
+					}))
+					return err
 				}
 
-				return ctx.PrintList(result.Items, cols, len(result.Items), page, limit, int(result.Total))
+				return ctx.PrintList(result.Items, nil, len(result.Items), page, limit, int(result.Total))
 			})
 		},
 	}
 
-	cmd.Flags().IntVar(&limit, "limit", 10, "Max alerts to show")
-	cmd.Flags().IntVar(&page, "page", 1, "Page number")
+	cmd.Flags().IntVar(&limit, "limit", 10, "Alerts per page for --output-format json/toon; in the default overview, set with --page to cover exactly that page")
+	cmd.Flags().IntVar(&page, "page", 1, "Page number; in the default overview, set with --limit to cover exactly that page")
 	return cmd
 }
 
@@ -748,10 +862,11 @@ func newIncidentSimilarCmd() *cobra.Command {
 		Long:  curatedLong("Find past incidents similar to the given incident.", "Incidents", "PastList"),
 		Args:  requireArgs("incident_id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCommand(cmd, args, func(ctx *RunContext) error {
-				if ctx.Structured() && cmd.Flags().Changed("fields") && len(parseStringSlice(fields)) == 0 {
-					return errors.New("--fields must name at least one field")
-				}
+			// Checked before the short-id lookup so a flag error sends no request.
+			if err := checkFieldsFlag(&RunContext{Cmd: cmd, Format: currentOutputFormat()}, fields); err != nil {
+				return err
+			}
+			return runIncidentCommand(cmd, args, readsIncidents, func(ctx *RunContext) error {
 
 				result, _, err := ctx.Client.Incidents.PastList(cmdContext(ctx.Cmd), &flashduty.ListPastIncidentsRequest{
 					IncidentID: ctx.Args[0],
@@ -769,23 +884,11 @@ func newIncidentSimilarCmd() *cobra.Command {
 				// list can only say more may exist.
 				similarPage := listPage{Count: len(result.Items), Limit: limit, Total: -1}
 
-				if ctx.Structured() {
-					fieldNames := []string{"incident_id", "num", "title", "incident_severity", "progress", "start_time", "close_time", "ack_time", "alert_cnt", "root_cause", "score", "detail_url"}
-					if fields != "" {
-						fieldNames = parseStringSlice(fields)
-					} else {
-						noteDefaultProjection(cmd.ErrOrStderr(), fieldNames)
-					}
-					proj, err := projectFields(result.Items, fieldNames)
+				if fields != "" && ctx.Structured() {
+					proj, err := projectFields(result.Items, parseStringSlice(fields))
 					if err != nil {
 						return err
 					}
-					bounded, bound, err := boundProjectedOutput(proj, compactListOutputLimit)
-					if err != nil {
-						return explainProjectionOverflow(cmd, err)
-					}
-					proj = bounded.([]map[string]any)
-					noteProjectionBound(cmd, bound)
 					return ctx.PrintPage(proj, nil, similarPage)
 				}
 
@@ -795,8 +898,7 @@ func newIncidentSimilarCmd() *cobra.Command {
 	}
 
 	cmd.Flags().IntVar(&limit, "limit", 5, "Max results")
-	cmd.Flags().StringVar(&fields, "fields", "", "Comma-separated fields to project in json/toon output (e.g. incident_id,title,incident_severity,progress,start_time); ignored in table mode. Defaults to a compact incident summary. If the page would exceed 16 KiB, only the leading rows that fit are emitted, with every value intact (announced on stderr).")
-	declareOutputNarrowing(cmd, "fields", "limit")
+	cmd.Flags().StringVar(&fields, "fields", "", "Comma-separated fields to project in json/toon output (e.g. incident_id,title,incident_severity,progress,start_time); ignored in table mode. Without it, json/toon output carries every field.")
 	return cmd
 }
 
@@ -853,14 +955,19 @@ func newIncidentMergeCmd() *cobra.Command {
 		Short: "Merge incidents into a target incident",
 		Args:  requireArgs("target_id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCommand(cmd, args, func(ctx *RunContext) error {
-				sourceIDs := parseStringSlice(source)
-				if len(sourceIDs) == 0 {
-					return fmt.Errorf("--source is required")
+			sourceIDs := parseStringSlice(source)
+			if len(sourceIDs) == 0 {
+				return fmt.Errorf("--source is required")
+			}
+			if len(sourceIDs) > 100 {
+				return fmt.Errorf("--source accepts at most 100 incident IDs")
+			}
+			return runIncidentCommand(cmd, args, writesIncidents, func(ctx *RunContext) error {
+				sourceIDs, notes, err := resolveIncidentArgs(ctx, sourceIDs)
+				if err != nil {
+					return err
 				}
-				if len(sourceIDs) > 100 {
-					return fmt.Errorf("--source accepts at most 100 incident IDs")
-				}
+				noteResolved(ctx, writesIncidents, notes)
 
 				req := &flashduty.MergeIncidentsRequest{
 					SourceIncidentIDs:     sourceIDs,
@@ -902,20 +1009,19 @@ func newIncidentSnoozeCmd() *cobra.Command {
 		Short: "Snooze incidents",
 		Args:  requireArgs("incident_id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCommand(cmd, args, func(ctx *RunContext) error {
-				d, err := time.ParseDuration(duration)
-				if err != nil {
-					return fmt.Errorf("invalid --duration: %w", err)
-				}
-				if d <= 0 || d > 24*time.Hour {
-					return fmt.Errorf("--duration must be between 1m and 24h")
-				}
-				if d%time.Minute != 0 {
-					return fmt.Errorf("--duration must be in whole minutes")
-				}
+			d, err := time.ParseDuration(duration)
+			if err != nil {
+				return fmt.Errorf("invalid --duration: %w", err)
+			}
+			if d <= 0 || d > 24*time.Hour {
+				return fmt.Errorf("--duration must be between 1m and 24h")
+			}
+			if d%time.Minute != 0 {
+				return fmt.Errorf("--duration must be in whole minutes")
+			}
+			minutes := int64(d / time.Minute)
 
-				minutes := int64(d / time.Minute)
-
+			return runIncidentCommand(cmd, args, writesIncidents, func(ctx *RunContext) error {
 				if _, err := ctx.Client.Incidents.Snooze(cmdContext(ctx.Cmd), &flashduty.SnoozeIncidentRequest{
 					IncidentIDs: ctx.Args,
 					Minutes:     minutes,
@@ -943,14 +1049,14 @@ func newIncidentReassignCmd() *cobra.Command {
 		Short: "Reassign an incident to new responders",
 		Args:  requireArgs("incident_id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCommand(cmd, args, func(ctx *RunContext) error {
-				personIDs, err := parseIntSlice(person)
-				if err != nil {
-					return fmt.Errorf("invalid --person: %w", err)
-				}
-				if len(personIDs) == 0 {
-					return fmt.Errorf("--person is required")
-				}
+			personIDs, err := parseIntSlice(person)
+			if err != nil {
+				return fmt.Errorf("invalid --person: %w", err)
+			}
+			if len(personIDs) == 0 {
+				return fmt.Errorf("--person is required")
+			}
+			return runIncidentCommand(cmd, args, writesIncidents, func(ctx *RunContext) error {
 
 				// Preserve legacy wire: the hand-written SDK's ReassignIncidents
 				// hard-coded assigned_to.type = "assign". Leaving type empty would let
@@ -1018,7 +1124,7 @@ personal channels, or a template.`,
 				}
 			}
 
-			return runCommand(cmd, args, func(ctx *RunContext) error {
+			return runIncidentCommand(cmd, args, writesIncidents, func(ctx *RunContext) error {
 				if _, err := ctx.Client.Incidents.ResponderAdd(cmdContext(ctx.Cmd), &flashduty.AddIncidentResponderRequest{
 					IncidentID: ctx.Args[0],
 					PersonIDs:  personIDs,
@@ -1063,9 +1169,23 @@ penalized — measure with 'wc -m', not 'wc -c'. Use --mute-reply
 when the comment should not trigger webhook reply behavior.
 
 After writing, the command reads back every incident's timeline and verifies
-an entry with the exact (trimmed) text is present; on any incident it can't
-confirm, across the whole batch, it exits non-zero instead of reporting
-success.`,
+an entry with the (trimmed) text is present; on any incident it can't confirm,
+across the whole batch, it exits non-zero instead of reporting success. The
+default output is one line and names the confirmation.
+
+A member mention written as [@Label](flashduty://ref/member/<member-id>) is
+compared by member id, not by label: the server substitutes the member's
+canonical name for whatever label was written, and refreshes it again when it
+serves the timeline, so the stored label is not the one sent. Everything else
+in the body, a mention's member id included, is compared exactly.
+
+The confirmed entries are the command's output: with --json or
+--output-format toon it prints one object per incident, in the order the ids
+were given, carrying the incident id, the stored comment body (with the
+canonical mention labels the server applied), the author the server recorded,
+and the entry's timestamp. A follow-up 'flashduty incident timeline <id>' is
+not needed to find out what landed. The shape is an array whatever the batch
+size, so a single-incident call reads the same as a hundred-incident one.`,
 		Example: `  flashduty incident comment inc_123 --comment-file ./comment.txt
   printf '%s' 'Rollback started' | flashduty incident comment inc_123 --comment-file -`,
 		Args: requireArgs("incident_id"),
@@ -1095,7 +1215,7 @@ success.`,
 				return fmt.Errorf("--comment-file content is %d characters, limit is 1024", n)
 			}
 
-			return runCommand(cmd, args, func(ctx *RunContext) error {
+			return runIncidentCommand(cmd, args, writesIncidents, func(ctx *RunContext) error {
 				req := &flashduty.CommentIncidentRequest{
 					IncidentIDs: ctx.Args,
 					Comment:     comment,
@@ -1108,12 +1228,12 @@ success.`,
 					return err
 				}
 
-				if err := verifyIncidentCommentsWritten(ctx, comment); err != nil {
+				entries, err := verifyIncidentCommentsWritten(ctx, comment)
+				if err != nil {
 					return err
 				}
 
-				ctx.WriteResult(fmt.Sprintf("Commented on %d incident(s).", len(ctx.Args)))
-				return nil
+				return ctx.WriteResultJSON(entries, fmt.Sprintf(incidentCommentConfirmedFmt, len(ctx.Args)))
 			})
 		},
 	}
@@ -1173,10 +1293,94 @@ const commentVerificationGuidance = "The write API already reported success for 
 // commentVerificationGuidance above.
 const commentVerificationNotFoundDetailFmt = "no timeline entry matches the written text within the first %d pages"
 
+// incidentCommentConfirmedFmt is the default-output result line, and the
+// command's FIRST line of output: nothing is printed above it, and the
+// per-entry detail goes to structured output rather than extra lines that
+// would push it down. Both properties are load-bearing — a caller that pipes
+// this command into `head` must still see the whole verdict.
+//
+// The line names the read-back on purpose. The exit code already carries the
+// verdict, but an exit code is not visible evidence: an output line that said
+// only that a comment was sent leaves a reader no way to tell that the
+// command confirmed it on the timeline, so the reader goes and reads the
+// timeline anyway — the exact round trip this command exists to remove.
+//
+// It is a named constant, not an inline literal, so tests assert against this
+// symbol instead of a hand-copied sentence; reword it here and every caller,
+// production and test, follows.
+const incidentCommentConfirmedFmt = "Commented on %d incident(s); confirmed on each timeline."
+
+// incidentCommentMentionRe matches one member mention in a comment body: a
+// Markdown link whose label starts with "@" and whose destination is the
+// member reference URL.
+//
+// The label alternation accepts a backslash escape ("\\.") as well as a plain
+// non-"]" rune, because the canonical name the server substitutes has its
+// ASCII punctuation backslash-escaped — a canonical name containing "]"
+// arrives as "\]", and a label pattern that simply stopped at the first "]"
+// would cut the match short and leave the rest of the link in the compared
+// text.
+var incidentCommentMentionRe = regexp.MustCompile(`\[@(?:\\.|[^\\\]])*\]\((flashduty://ref/member/\d+)\)`)
+
+// canonicalizeIncidentCommentMentions rewrites every member mention to a
+// label-free form, so that two comment bodies compare equal when the only
+// thing that differs is a mention's display label.
+//
+// The server neither stores nor returns the label the caller wrote. The write
+// path replaces each mention's label with the mentioned member's current
+// canonical name, and the timeline read path refreshes the label again from
+// current member names before serving the entry. So the text of a comment
+// that was written perfectly differs from the text sent whenever the caller's
+// label was not already the canonical name — and a literal comparison called
+// that write unconfirmed, which sends the caller off to read the timeline by
+// hand after a write that fully succeeded.
+//
+// Only the label is discarded. The member id stays in the compared form, so a
+// mention of a DIFFERENT member still fails to match, and so does any other
+// difference anywhere in the body.
+//
+// A mention inside a code span or code block is rewritten here even though
+// the server leaves that one alone; since both sides are normalized the same
+// way, such a mention still matches itself, so this costs no accuracy on the
+// "did my write land" question. It only widens the older-identical-text
+// limitation documented on findIncidentCommentEntry by the width of a mention
+// label, which is far narrower than parsing Markdown here to find code spans
+// would be worth.
+func canonicalizeIncidentCommentMentions(comment string) string {
+	return incidentCommentMentionRe.ReplaceAllString(comment, "[@](${1})")
+}
+
+// incidentCommentEntry is one incident's timeline entry as located by the
+// read-after-write check, and the command's output.
+//
+// It is the only description of the written comment any Flashduty API will
+// give back: POST /incident/comment answers with an empty data envelope (no
+// id, no echo of what it stored), and /incident/feed entries carry no
+// per-entry id either — IncidentFeedItem has account_id, created_at,
+// creator_id, deleted_at, detail, ref_id, type and updated_at, none of which
+// identifies the comment itself. So these four fields are everything that can
+// be reported about a comment that landed: which incident it landed on, the
+// body as stored, who the server recorded as its author (0 when it attributed
+// the write to the system rather than a member), and when it was written.
+type incidentCommentEntry struct {
+	IncidentID string                   `json:"incident_id" toon:"incident_id"`
+	Comment    string                   `json:"comment" toon:"comment"`
+	CreatorID  int64                    `json:"creator_id" toon:"creator_id"`
+	CreatedAt  flashduty.TimestampMilli `json:"created_at" toon:"created_at"`
+}
+
 // verifyIncidentCommentsWritten re-fetches every incident's timeline after a
-// comment write and confirms an entry with the exact text just sent is
-// present. The Comment API returns no handle for the created entry, so this
-// must find it by re-listing the feed instead.
+// comment write, confirms an entry matching the text just sent is present,
+// and returns those entries in ctx.Args order. Matching is exact except for
+// member-mention labels, which are compared by member id — see
+// canonicalizeIncidentCommentMentions. The Comment API returns no
+// handle for the created entry, so this must find it by re-listing the feed
+// instead — and since it has the entry in hand at that point, it hands it
+// back rather than reducing it to a yes/no: a caller that needs to know what
+// landed gets it from this one invocation instead of a second timeline read.
+//
+// A non-nil error means no entries: the batch either verified whole or is
+// reported whole, so there is no partial success for a caller to interpret.
 //
 // It deliberately does not track "the newest" entry and compare it against
 // want. This is a war-room CLI: another human or bot commenting on the same
@@ -1185,7 +1389,7 @@ const commentVerificationNotFoundDetailFmt = "no timeline entry matches the writ
 // their own i_comm entries. Whichever entry happens to have the highest
 // CreatedAt at read time is not necessarily ours, so comparing against it
 // produced false "corrupted" reports on perfectly good writes. Searching for
-// an entry whose text exactly equals want is immune to unrelated concurrent
+// an entry whose text matches want is immune to unrelated concurrent
 // comments and needs no CreatedAt comparison (and therefore no ordering
 // assumption about /incident/feed's undocumented default sort) at all.
 //
@@ -1203,15 +1407,15 @@ const commentVerificationNotFoundDetailFmt = "no timeline entry matches the writ
 // a time, instead of walking ctx.Args one at a time: with a batch of up to
 // 100 incidents and up to maxIncidentFeedVerifyPages page fetches apiece, a
 // sequential walk could take thousands of round-trips before the command
-// returned. Each goroutine writes only its own slot of a pre-sized results
-// slice (index == position in ctx.Args), so the problems reported below
-// always come out in ctx.Args order regardless of which request happens to
-// finish first — the message must read the same on every run, not depend on
-// network timing.
+// returned. Each goroutine writes only its own slot of the two pre-sized
+// result slices (index == position in ctx.Args), so both the problems and the
+// entries reported below always come out in ctx.Args order regardless of
+// which request happens to finish first — the message and the output must
+// read the same on every run, not depend on network timing.
 //
 // Neither a page-budget miss nor a transport error while re-fetching the feed
 // means the write was corrupted — corruption can no longer even be observed
-// by this check, since it never looks at any text other than an exact match.
+// by this check, since it never looks at any text other than a match.
 // Both are reported as "could not confirm," with identical framing, because
 // both follow a write the API already reported as successful, and because
 // this check can only confirm presence, never confirm absence: a miss here
@@ -1221,8 +1425,9 @@ const commentVerificationNotFoundDetailFmt = "no timeline entry matches the writ
 // incident (which risks a duplicate on a write that most likely landed and
 // simply couldn't be located within budget). The safe next step is to look,
 // not to write.
-func verifyIncidentCommentsWritten(ctx *RunContext, want string) error {
+func verifyIncidentCommentsWritten(ctx *RunContext, want string) ([]incidentCommentEntry, error) {
 	slots := make([]string, len(ctx.Args))
+	found := make([]incidentCommentEntry, len(ctx.Args))
 
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, maxIncidentVerifyConcurrency)
@@ -1233,12 +1438,14 @@ func verifyIncidentCommentsWritten(ctx *RunContext, want string) error {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			found, err := incidentTimelineHasComment(ctx, id, want)
+			entry, err := findIncidentCommentEntry(ctx, id, want)
 			switch {
 			case err != nil:
 				slots[i] = fmt.Sprintf("incident %s: %v", id, err)
-			case !found:
+			case entry == nil:
 				slots[i] = fmt.Sprintf("incident %s: "+commentVerificationNotFoundDetailFmt, id, maxIncidentFeedVerifyPages)
+			default:
+				found[i] = *entry
 			}
 		}(i, id)
 	}
@@ -1250,19 +1457,30 @@ func verifyIncidentCommentsWritten(ctx *RunContext, want string) error {
 			problems = append(problems, p)
 		}
 	}
-	if len(problems) == 0 {
-		return nil
+	if len(problems) > 0 {
+		return nil, fmt.Errorf("comment verification could not confirm %d of %d incident(s) — %s. %s",
+			len(problems), len(ctx.Args), strings.Join(problems, "; "), commentVerificationGuidance)
 	}
-	return fmt.Errorf("comment verification could not confirm %d of %d incident(s) — %s. %s",
-		len(problems), len(ctx.Args), strings.Join(problems, "; "), commentVerificationGuidance)
+
+	// No problems means every slot holds a located entry: the switch above
+	// fills exactly one of the two slices per index, and problems is empty.
+	return found, nil
 }
 
-// incidentTimelineHasComment walks every page of incidentID's i_comm feed
+// findIncidentCommentEntry walks every page of incidentID's i_comm feed
 // entries (up to maxIncidentFeedVerifyPages) looking for one whose text
-// exactly equals want.
+// equals want once both sides' mention labels are canonicalized, and returns
+// it. A nil entry with a nil error means the page budget ran out without a
+// match — the "could not confirm" case, which is not evidence the comment is
+// absent (see verifyIncidentCommentsWritten).
+//
+// The returned entry carries the feed's text, NOT the canonicalized form:
+// that text is what is stored, including the canonical member names the
+// server substituted for the caller's mention labels, which is exactly what a
+// caller asking "what landed?" wants to read back.
 //
 // Converse limitation, accepted: if an OLDER i_comm entry already carries
-// text byte-identical to want (e.g. a templated automation posting the same
+// text matching want (e.g. a templated automation posting the same
 // status line on every run) and the write being verified was genuinely
 // dropped, this reports success anyway — it can only prove "this text is
 // somewhere on the timeline," not "this specific write landed." That is
@@ -1272,7 +1490,9 @@ func verifyIncidentCommentsWritten(ctx *RunContext, want string) error {
 // Do not add a CreatedAt floor to close this gap — that reintroduces the
 // clock-ordering dependence that caused the original bug, to guard a narrow,
 // accepted risk.
-func incidentTimelineHasComment(ctx *RunContext, incidentID, want string) (bool, error) {
+func findIncidentCommentEntry(ctx *RunContext, incidentID, want string) (*incidentCommentEntry, error) {
+	wantCanonical := canonicalizeIncidentCommentMentions(want)
+
 	for page := 1; page <= maxIncidentFeedVerifyPages; page++ {
 		result, _, err := ctx.Client.Incidents.Feed(cmdContext(ctx.Cmd), &flashduty.ListIncidentFeedRequest{
 			IncidentID:  incidentID,
@@ -1280,18 +1500,29 @@ func incidentTimelineHasComment(ctx *RunContext, incidentID, want string) (bool,
 			ListOptions: flashduty.ListOptions{Page: page, Limit: 100},
 		})
 		if err != nil {
-			return false, err
+			return nil, err
 		}
 		for _, item := range result.Items {
-			if comment, ok := incidentCommentText(item); ok && comment == want {
-				return true, nil
+			comment, ok := incidentCommentText(item)
+			if !ok || canonicalizeIncidentCommentMentions(comment) != wantCanonical {
+				continue
 			}
+			// incidentID, not item.RefID: ref_id is documented as "the source
+			// alert or incident this entry references", so it is not
+			// guaranteed to be the incident whose feed was queried, and the
+			// caller needs the id it asked about.
+			return &incidentCommentEntry{
+				IncidentID: incidentID,
+				Comment:    comment,
+				CreatorID:  item.CreatorID,
+				CreatedAt:  item.CreatedAt,
+			}, nil
 		}
 		if !result.HasNextPage {
 			break
 		}
 	}
-	return false, nil
+	return nil, nil
 }
 
 // incidentCommentText returns item's comment body if it is an i_comm entry.
@@ -1327,8 +1558,8 @@ unless --force is provided. The command accepts up to 100 incident IDs.`,
 			if err := validateIncidentIDBatch(args); err != nil {
 				return err
 			}
-			return runCommand(cmd, args, func(ctx *RunContext) error {
-				if !confirmAction(ctx.Cmd, fmt.Sprintf("Are you sure you want to remove %d incident(s)?", len(ctx.Args))) {
+			return runIncidentCommand(cmd, args, writesIncidents, func(ctx *RunContext) error {
+				if !confirmAction(ctx.Cmd, resolvedPrompt(ctx, fmt.Sprintf("Are you sure you want to remove %d incident(s)?", len(ctx.Args)))) {
 					_, _ = fmt.Fprintln(ctx.Writer, "Aborted.")
 					return nil
 				}
@@ -1390,7 +1621,7 @@ invite historical responders selected by FlashDuty.`,
 			if err != nil {
 				return fmt.Errorf("invalid --member: %w", err)
 			}
-			return runCommand(cmd, args, func(ctx *RunContext) error {
+			return runIncidentCommand(cmd, args, writesIncidents, func(ctx *RunContext) error {
 				resolvedIntegrationID, err := resolveWarRoomIntegrationID(ctx)
 				if err != nil {
 					return err
@@ -1453,7 +1684,7 @@ as get, delete, and add-member.`, "Incidents", "WarRoomList"),
   flashduty incident war-room list inc_123 --integration 42`,
 		Args: requireArgs("incident_id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCommand(cmd, args, func(ctx *RunContext) error {
+			return runIncidentCommand(cmd, args, readsIncidents, func(ctx *RunContext) error {
 				result, _, err := ctx.Client.Incidents.WarRoomList(cmdContext(ctx.Cmd), &flashduty.ListWarRoomsRequest{
 					IncidentID:    ctx.Args[0],
 					IntegrationID: integrationID,
@@ -1525,8 +1756,8 @@ integration ID.`,
   flashduty incident war-room delete inc_123 --integration 42 --force`,
 		Args: requireArgs("incident_id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCommand(cmd, args, func(ctx *RunContext) error {
-				if !confirmAction(ctx.Cmd, fmt.Sprintf("Are you sure you want to delete the war room for incident %s?", ctx.Args[0])) {
+			return runIncidentCommand(cmd, args, writesIncidents, func(ctx *RunContext) error {
+				if !confirmAction(ctx.Cmd, resolvedPrompt(ctx, fmt.Sprintf("Are you sure you want to delete the war room for incident %s?", ctx.Args[0]))) {
 					_, _ = fmt.Fprintln(ctx.Writer, "Aborted.")
 					return nil
 				}
@@ -1605,7 +1836,7 @@ This is a read-only preview of the users FlashDuty would add when
   flashduty incident war-room create inc_123 --add-observers`,
 		Args: requireArgs("incident_id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCommand(cmd, args, func(ctx *RunContext) error {
+			return runIncidentCommand(cmd, args, readsIncidents, func(ctx *RunContext) error {
 				result, _, err := ctx.Client.Incidents.ReadGetWarRoomDefaultObservers(cmdContext(ctx.Cmd), &flashduty.GetWarRoomDefaultObserversRequest{
 					IncidentID: ctx.Args[0],
 				})
@@ -1658,7 +1889,7 @@ func newIncidentFeedCmd() *cobra.Command {
 		Long:  curatedLong("View the paginated feed (timeline entries) for an incident.", "Incidents", "Feed"),
 		Args:  requireArgs("incident_id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCommand(cmd, args, func(ctx *RunContext) error {
+			return runIncidentCommand(cmd, args, readsIncidents, func(ctx *RunContext) error {
 				feedReq := &flashduty.ListIncidentFeedRequest{IncidentID: ctx.Args[0]}
 				feedReq.Page = page
 				feedReq.Limit = limit
@@ -1759,21 +1990,14 @@ func newIncidentDetailCmd() *cobra.Command {
 		Long:  curatedLong("View full incident detail, including the AI summary, root cause, and resolution.", "Incidents", "Info"),
 		Args:  requireArgs("incident_id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCommand(cmd, args, func(ctx *RunContext) error {
-				if ctx.Structured() && cmd.Flags().Changed("fields") && len(parseStringSlice(fields)) == 0 {
-					return errors.New("--fields must name at least one field")
-				}
-
-				fullID, candidates, err := resolveIncidentArg(ctx, ctx.Args[0])
-				if err != nil {
-					return err
-				}
-				if len(candidates) > 0 {
-					return ambiguousShortIDError(ctx.Args[0], candidates)
-				}
+			// Checked before the short-id lookup so a flag error sends no request.
+			if err := checkFieldsFlag(&RunContext{Cmd: cmd, Format: currentOutputFormat()}, fields); err != nil {
+				return err
+			}
+			return runIncidentCommand(cmd, args, readsIncidents, func(ctx *RunContext) error {
 
 				result, _, err := ctx.Client.Incidents.Info(cmdContext(ctx.Cmd), &flashduty.IncidentInfoRequest{
-					IncidentID: fullID,
+					IncidentID: ctx.Args[0],
 				})
 				if err != nil {
 					return err
@@ -1785,11 +2009,6 @@ func newIncidentDetailCmd() *cobra.Command {
 						if err != nil {
 							return err
 						}
-						_, bound, err := boundProjectedOutput(proj[0], compactDetailOutputLimit)
-						if err != nil {
-							return explainProjectionOverflow(cmd, err)
-						}
-						noteProjectionBound(cmd, bound)
 						return ctx.Printer.Print(proj[0], nil)
 					}
 					return ctx.Printer.Print(result, nil)
@@ -1800,8 +2019,7 @@ func newIncidentDetailCmd() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&fields, "fields", "", "Comma-separated fields to project in json/toon output (e.g. incident_id,title,incident_severity,progress,root_cause); ignored in table mode. The projection must fit within 8 KiB or the command fails and names the largest fields; omit --fields for the full, unbounded detail.")
-	declareOutputNarrowing(cmd, "fields", "")
+	cmd.Flags().StringVar(&fields, "fields", "", "Comma-separated fields to project in json/toon output (e.g. incident_id,title,incident_severity,progress,root_cause); ignored in table mode. Without it, json/toon output carries the full detail.")
 	return cmd
 }
 

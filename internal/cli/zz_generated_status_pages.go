@@ -27,18 +27,23 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - description (string) — Component description. Omitted when empty.
       - hide_all (boolean) — When true, the component is hidden entirely from summary endpoints. Omitted when false.
       - hide_uptime (boolean) — When true, uptime data is hidden from summary responses. Omitted when false.
+      - i18n (object) — Per-language overrides of the component's name and description, keyed by locale ('zh' Chinese, 'en' English). Omitted when the component has no translations.
       - name (string) (required) — Component display name.
       - order_id (integer) — Display order within its section. Omitted when 0.
       - section_id (string) — Parent section ID. Omitted when the component sits at the top level.
     - contact_info (string) — Get-in-touch contact, a mailto or website URL. Omitted when not set.
     - custom_domain (string) — Custom domain pointing to the status page. Omitted when not set.
     - custom_links (array<object>) — Custom navigation links shown on the status page. Omitted when not set.
+      - i18n (object) — Per-language overrides of the link's label and URL, keyed by locale ('zh' Chinese, 'en' English). An entry may set 'key' (label) and 'value' (URL); an omitted field falls back to the top-level 'key' or 'value'.
+      - id (string) — Stable ID of the link, echoed back so a caller can match an entry across saves. Omit for a new link.
       - key (string) — Link text shown on the page.
       - value (string) — URL the link text points to, such as 'https://www.example.com'.
     - dark_logo (string) — Dark-mode logo image of the status page. Omitted when not set.
     - date_view (string) — How the timeline displays change dates. 'calendar' uses a calendar view; 'list' uses a list view. Omitted when not set. [calendar, list]
     - display_uptime_mode (string) — How uptime is displayed. 'chart_and_percentage' shows both the uptime chart and the percentage figure; 'chart' shows only the chart; 'none' hides uptime entirely. Omitted when not set. [chart_and_percentage, chart, none]
+    - enabled_locales (array<string>) — Languages the page is published in: 'zh' Chinese, 'en' English. Values are normalized from forms such as 'zh-CN' and stored in the fixed order 'zh', 'en'; at least one is required and an unknown locale is rejected. Omit to enable both. Removing a language keeps its stored translations, so re-enabling it restores them. [zh, en]
     - favicon (string) — Favicon of the status page. Omitted when not set.
+    - i18n (object) — Per-language overrides of the page's static copy, keyed by locale ('zh' Chinese, 'en' English). Omitted when the page has no translations.
     - logo (string) — Logo image of the status page. Omitted when not set.
     - logo_url (string) — URL opened when the logo is clicked. Omitted when not set.
     - name (string) (required) — Display name of the status page.
@@ -49,15 +54,27 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - description (string) (required) — Section description.
       - hide_all (boolean) (required) — Whether the section and its components are hidden from summary endpoints.
       - hide_uptime (boolean) (required) — Whether uptime data is hidden from summary responses.
+      - i18n (object) — Per-language overrides of the section's name and description, keyed by locale ('zh' Chinese, 'en' English). Omitted when the section has no translations.
       - name (string) (required) — Section name.
       - order_id (integer) — Display order of the section. Omitted when 0.
       - section_id (string) — Section ID. Omitted when empty.
     - subscription (object) (required) — Subscription channel toggles.
+      - dingtalk (boolean) — Whether DingTalk subscription is enabled.
       - email (boolean) (required) — Whether email subscription is enabled.
+      - feishu (boolean) — Whether Feishu subscription is enabled.
       - im (boolean) (required) — Whether IM subscription is enabled.
+      - slack (boolean) — Whether Slack subscription is enabled.
+      - teams (boolean) — Whether Microsoft Teams subscription is enabled.
+      - wecom (boolean) — Whether WeCom subscription is enabled.
+      - zoom (boolean) — Whether Zoom subscription is enabled.
     - template_preference (string) — Event template mode used when publishing events in the console: 'message' (status descriptions: per-status texts) or 'pre_defined' (full status updates: complete examples with title, status, and description). Omitted when never set; the console then uses 'message'. [pre_defined, message]
-    - type (string) (required) — Page visibility type. 'public' pages are accessible to anyone and use email subscriptions; 'internal' pages are restricted to account members and use IM subscriptions. [public, internal]
+    - type (string) (required) — Page visibility type. 'public' pages are accessible to anyone and subscribe visitors over email or an IM channel; 'internal' pages are restricted to account members and subscribe them over IM. [public, internal]
     - url_name (string) (required) — URL-safe slug of the page, unique among the account's pages of the same type.
+    - urls (object) — Public addresses of the page. Use these to link to the page; do not build URLs from 'url_name'. Keys with no address are omitted.
+      - cn (string) — Address on the mainland China host, for example 'https://cn.statuspage.flashduty.com/my-page'. Returned for public pages on deployments with separate international and mainland China hosts.
+      - custom_domain (string) — HTTPS URL of the page's custom domain. Present only while the domain is verified and routed to this page.
+      - default (string) — Address on the deployment's single host. Returned for internal pages (the console link; sign-in required), and for public pages only on deployments without separate international and mainland China hosts.
+      - intl (string) — Address on the international host, for example 'https://statuspage.flashduty.com/my-page'. Returned for public pages on deployments with separate international and mainland China hosts.
 `,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
@@ -113,6 +130,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - change_id (integer) (required) — Event ID, returned by 'POST /status-page/change/create'; pass it as 'change_id' to the other event endpoints.
     - close_at_seconds (string) — Event close time in Unix seconds. For maintenances this is the scheduled end time; for closed events, the time the event reached its terminal status ('resolved'/'completed'). Omitted when not set. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - description (string) — Event description (Markdown). Omitted when empty.
+    - i18n (object) — Per-language overrides of the event's title and description, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. Entries merge into the stored translations: a field sent is replaced, an empty string clears it, an omitted field keeps its value. At most 255 characters per title. Omitted when the event has no translations.
     - is_retrospective (boolean) — Whether this event is a retrospective (historical) one. Omitted when false.
     - linked_change_ids (array<string>) — Linked event IDs (related incidents, deployments, etc.). Omitted when empty.
     - notify_subscribers (boolean) — Whether subscribers were notified about this event. Omitted when false.
@@ -195,7 +213,7 @@ API: POST /status-page/change/create (statusPageChangeCreate)
 Request fields:
   --auto-update-by-schedule bool — Maintenance only: automatically advance the status based on the scheduled window.
   --close-at-seconds string — Event close time in Unix seconds; must be greater than or equal to the first update's 'at_seconds'. For maintenances this is the scheduled end; with 'auto_update_by_schedule' the event switches to 'completed' at this time, which must be within 30 days from now. For a retrospective event in a terminal status, omitting it uses the latest update's time. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
-  --description string (required) — Event description (Markdown). Must not be empty.
+  --description string — Event description (Markdown). Required unless 'i18n' supplies a description, or at least one entry in 'updates' carries one.
   --draft-id string — ID of a draft created by 'POST /status-page/draft/create' to publish with this event. The draft must be pending, target this 'page_id' and 'type', and have no 'change_id'; it is marked published once the event is created. Omit when not publishing a draft.
   --is-retrospective bool — Mark the event as retrospective (a past event recorded afterwards). Requires at least 2 entries in 'updates'.
   --linked-changes []string — Linked change IDs (related incidents, deployments, etc.).
@@ -204,14 +222,16 @@ Request fields:
   --responders []int — Member IDs responsible for the event.
   --start-at-seconds string — Event start time in Unix seconds. Maintenances store this value as the scheduled start (with 'auto_update_by_schedule', the time the event switches to 'ongoing'); when it is omitted or 0, and always for incidents, the start time is the first update's 'at_seconds'. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
   --status string (required) — Initial event status. 'investigating'/'identified'/'monitoring'/'resolved' apply to incidents; 'scheduled'/'ongoing'/'completed' apply to maintenances. [investigating, identified, monitoring, resolved, scheduled, ongoing, completed]
-  --title string (required) — Event title, up to 255 characters. (≤255 chars)
+  --title string — Event title, up to 255 characters. Required unless 'i18n' supplies a title for at least one locale. (≤255 chars)
   --type string (required) — Change type: 'incident' unplanned incident, 'maintenance' planned maintenance. [incident, maintenance]
+  i18n (object, via --data) — Per-language overrides of the event's title and description, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. Entries merge into the stored translations: a field sent is replaced, an empty string clears it, an omitted field keeps its value. At most 255 characters per title. Omit or pass null to leave the translations untouched. A non-empty top-level 'title' or 'description' is also stored as that field's translation for each enabled language missing from this map, unless the map has that field in no language or already has a translation equal to the top-level value. A language sent here keeps exactly what is sent, even an empty value.
   updates (array<object>, via --data) (required) — Timeline updates in non-decreasing 'at_seconds' order. At least one update is required, and at least one of them must contain 'component_changes'. Immediate events normally pass one update; retrospective events must pass at least 2.
     - at_seconds (integer) — Update timestamp in Unix seconds. When omitted or 0 on the first update, defaults to the current time.
     - component_changes (array<object>) — Component status transitions applied by this update.
       - component_id (string) (required) — Component ID; obtain it from 'GET /status-page/info'.
       - status (string) (required) — New component status. 'operational'/'degraded'/'partial_outage'/'full_outage' apply to incidents; 'operational'/'under_maintenance' apply to maintenances. [operational, degraded, partial_outage, full_outage, under_maintenance]
     - description (string) — Update description (Markdown).
+    - i18n (object) — Per-language overrides of this update's description, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. A locale sent replaces its stored text, an empty string clears it, and an omitted locale keeps its value. A locale with a non-empty description also satisfies the requirement that every event carry a description. A non-empty top-level 'description' is also stored as that field's translation for each enabled language missing from this map, unless the map has that field in no language or already has a translation equal to the top-level value. A language sent here keeps exactly what is sent, even an empty value.
     - status (string) — Change status after this update. May be omitted (or null) when the overall status does not change. The first four values apply to incident-type changes, the last three to maintenance-type changes. | Value | Meaning | |---|---| | 'investigating' | Investigating (incident). | | 'identified' | Root cause identified (incident). | | 'monitoring' | Fix deployed, monitoring (incident). | | 'resolved' | Resolved (incident). | | 'scheduled' | Scheduled (maintenance). | | 'ongoing' | In progress (maintenance). | | 'completed' | Completed (maintenance). | [investigating, identified, monitoring, resolved, scheduled, ongoing, completed]
     - update_id (string) — Update ID. Server-assigned on create; supply when replaying historical updates.
 
@@ -293,7 +313,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	}
 	cmd.Flags().BoolVar(&fAutoUpdateBySchedule, "auto-update-by-schedule", false, "Maintenance only: automatically advance the status based on the scheduled window.")
 	cmd.Flags().StringVar(&fCloseAtSeconds, "close-at-seconds", "", "Event close time in Unix seconds; must be greater than or equal to the first update's 'at_seconds'. For maintenances this is the scheduled end; with 'auto_update_by_schedule' the event switches to 'completed' at this time, which must be within 30 days from now. For a retrospective event in a terminal status, omitting it uses the latest update's time. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
-	cmd.Flags().StringVar(&fDescription, "description", "", "Event description (Markdown). Must not be empty. (required)")
+	cmd.Flags().StringVar(&fDescription, "description", "", "Event description (Markdown). Required unless 'i18n' supplies a description, or at least one entry in 'updates' carries one.")
 	cmd.Flags().StringVar(&fDraftID, "draft-id", "", "ID of a draft created by 'POST /status-page/draft/create' to publish with this event. The draft must be pending, target this 'page_id' and 'type', and have no 'change_id'; it is marked published once the event is created. Omit when not publishing a draft.")
 	cmd.Flags().BoolVar(&fIsRetrospective, "is-retrospective", false, "Mark the event as retrospective (a past event recorded afterwards). Requires at least 2 entries in 'updates'.")
 	cmd.Flags().StringSliceVar(&fLinkedChanges, "linked-changes", nil, "Linked change IDs (related incidents, deployments, etc.).")
@@ -302,7 +322,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().IntSliceVar(&fResponders, "responders", nil, "Member IDs responsible for the event.")
 	cmd.Flags().StringVar(&fStartAtSeconds, "start-at-seconds", "", "Event start time in Unix seconds. Maintenances store this value as the scheduled start (with 'auto_update_by_schedule', the time the event switches to 'ongoing'); when it is omitted or 0, and always for incidents, the start time is the first update's 'at_seconds'. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
 	cmd.Flags().StringVar(&fStatus, "status", "", "Initial event status. 'investigating'/'identified'/'monitoring'/'resolved' apply to incidents; 'scheduled'/'ongoing'/'completed' apply to maintenances. (required) [investigating, identified, monitoring, resolved, scheduled, ongoing, completed]")
-	cmd.Flags().StringVar(&fTitle, "title", "", "Event title, up to 255 characters. (required) (≤255 chars)")
+	cmd.Flags().StringVar(&fTitle, "title", "", "Event title, up to 255 characters. Required unless 'i18n' supplies a title for at least one locale. (≤255 chars)")
 	cmd.Flags().StringVar(&fType, "type", "", "Change type: 'incident' unplanned incident, 'maintenance' planned maintenance. (required) [incident, maintenance]")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
@@ -348,11 +368,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /status-page/change/delete")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -394,6 +410,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - change_id (integer) (required) — Event ID, returned by 'POST /status-page/change/create'; pass it as 'change_id' to the other event endpoints.
   - close_at_seconds (string) — Event close time in Unix seconds. For maintenances this is the scheduled end time; for closed events, the time the event reached its terminal status ('resolved'/'completed'). Omitted when not set. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - description (string) — Event description (Markdown). Omitted when empty.
+  - i18n (object) — Per-language overrides of the event's title and description, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. Entries merge into the stored translations: a field sent is replaced, an empty string clears it, an omitted field keeps its value. At most 255 characters per title. Omitted when the event has no translations.
   - is_retrospective (boolean) — Whether this event is a retrospective (historical) one. Omitted when false.
   - linked_change_ids (array<string>) — Linked event IDs (related incidents, deployments, etc.). Omitted when empty.
   - notify_subscribers (boolean) — Whether subscribers were notified about this event. Omitted when false.
@@ -452,6 +469,7 @@ func genStatusPagesChangeListCmd() *cobra.Command {
 	var fEndAtSeconds string
 	var fType string
 	var fStatus string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "change-list <page-id>",
 		Short: "List status page events",
@@ -467,6 +485,8 @@ Request fields:
   --end-at-seconds string — Upper bound of the event activity window: only events started at or before this Unix timestamp (seconds) are returned. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
   --type string (required) — Event type filter. Required. [incident, maintenance]
   --status string (required) — Event status filter. Required. Must be a status valid for the given 'type' ('investigating'/'identified'/'monitoring'/'resolved' for 'incident'; 'scheduled'/'ongoing'/'completed' for 'maintenance'). [investigating, identified, monitoring, resolved, scheduled, ongoing, completed]
+  --since string — Window start, written to start_at_seconds (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-at-seconds/--end-at-seconds also sets is an error.
+  --until string — Window end, written to end_at_seconds (Unix seconds); same forms as --since, plus '+2h' for the future.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - items (array<object>) (required) — Status page changes (incidents/maintenances) matching the filters.
@@ -484,6 +504,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - change_id (integer) (required) — Event ID, returned by 'POST /status-page/change/create'; pass it as 'change_id' to the other event endpoints.
     - close_at_seconds (string) — Event close time in Unix seconds. For maintenances this is the scheduled end time; for closed events, the time the event reached its terminal status ('resolved'/'completed'). Omitted when not set. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - description (string) — Event description (Markdown). Omitted when empty.
+    - i18n (object) — Per-language overrides of the event's title and description, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. Entries merge into the stored translations: a field sent is replaced, an empty string clears it, an omitted field keeps its value. At most 255 characters per title. Omitted when the event has no translations.
     - is_retrospective (boolean) — Whether this event is a retrospective (historical) one. Omitted when false.
     - linked_change_ids (array<string>) — Linked event IDs (related incidents, deployments, etc.). Omitted when empty.
     - notify_subscribers (boolean) — Whether subscribers were notified about this event. Omitted when false.
@@ -538,6 +559,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 				if err != nil {
 					return err
 				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start_at_seconds", End: "end_at_seconds", Millis: false, Where: "--data or --start-at-seconds/--end-at-seconds"}, fSince, fUntil); err != nil {
+					return err
+				}
 				req := new(flashduty.StatusPagesChangeListRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -555,6 +579,8 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().StringVar(&fEndAtSeconds, "end-at-seconds", "", "Upper bound of the event activity window: only events started at or before this Unix timestamp (seconds) are returned. Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.")
 	cmd.Flags().StringVar(&fType, "type", "", "Event type filter. Required. (required) [incident, maintenance]")
 	cmd.Flags().StringVar(&fStatus, "status", "", "Event status filter. Required. Must be a status valid for the given 'type' ('investigating'/'identified'/'monitoring'/'resolved' for 'incident'; 'scheduled'/'ongoing'/'completed' for 'maintenance'). (required) [investigating, identified, monitoring, resolved, scheduled, ongoing, completed]")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start_at_seconds (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-at-seconds/--end-at-seconds also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end_at_seconds (Unix seconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -586,6 +612,7 @@ Request fields:
   component_changes (array<object>, via --data) — Component status transitions applied by this update. Component IDs must be unique.
     - component_id (string) (required) — Component ID; obtain it from 'GET /status-page/info'.
     - status (string) (required) — New component status. 'operational'/'degraded'/'partial_outage'/'full_outage' apply to incidents; 'operational'/'under_maintenance' apply to maintenances. [operational, degraded, partial_outage, full_outage, under_maintenance]
+  i18n (object, via --data) — Per-language overrides of this update's description, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. A locale sent replaces its stored text, an empty string clears it, and an omitted locale keeps its value. A locale with a non-empty description also satisfies the requirement that every event carry a description. A non-empty top-level 'description' is also stored as that field's translation for each enabled language missing from this map, unless the map has that field in no language or already has a translation equal to the top-level value. A language sent here keeps exactly what is sent, even an empty value.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - update_id (string) (required) — Newly created update ID.
@@ -688,11 +715,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /status-page/change/timeline/delete")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -725,6 +748,7 @@ Request fields:
   --description string — New update description (Markdown). Omit or pass an empty string to keep the current text; editing the latest entry also updates the event description.
   --page-id int (required) — Status page ID; obtain it from 'GET /status-page/list'.
   --update-id string (required) — Target timeline update ID; obtain it from 'GET /status-page/change/info'.
+  i18n (object, via --data) — Per-language overrides of this update's description, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. A locale sent replaces its stored text, an empty string clears it, and an omitted locale keeps its value. A locale with a non-empty description also satisfies the requirement that every event carry a description. A non-empty top-level 'description' is also stored as that field's translation for each enabled language missing from this map, unless the map has that field in no language or already has a translation equal to the top-level value. A language sent here keeps exactly what is sent, even an empty value.
 `,
 		Example: `  flashduty status-page change-timeline-update --data '{"at_seconds":1712003600,"change_id":5821693893131,"description":"Corrected description: root cause identified in database layer.","page_id":5750613685214,"update_id":"01KP0311872NVYFRRQ82FWXAP4"}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -762,11 +786,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /status-page/change/timeline/update")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -782,6 +802,7 @@ Request fields:
 func genStatusPagesChangeUpdateCmd() *cobra.Command {
 	var dataJSON string
 	var fChangeID int64
+	var fDescription string
 	var fLinkedChanges []string
 	var fPageID int64
 	var fResponders []int
@@ -797,10 +818,12 @@ API: POST /status-page/change/update (statusPageChangeUpdate)
 
 Request fields:
   --change-id int (required) — Target change ID; obtain it from 'GET /status-page/change/list'.
+  --description string — New event description (Markdown). Omit to keep the existing value; an empty string clears it.
   --linked-changes []string — Linked event IDs, replacing the current list. An omitted or empty array keeps the current list.
   --page-id int (required) — Status page ID; obtain it from 'GET /status-page/list'.
   --responders []int — Member IDs responsible for this event, replacing the current list. An omitted or empty array keeps the current list.
   --title string — New event title, up to 255 characters. Omit to keep the existing value. (≤255 chars)
+  i18n (object, via --data) — Per-language overrides of the event's title and description, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. Entries merge into the stored translations: a field sent is replaced, an empty string clears it, an omitted field keeps its value. At most 255 characters per title. Omit or pass null to leave the translations untouched. A non-empty top-level 'title' or 'description' is also stored as that field's translation for each enabled language missing from this map, unless the map has that field in no language or already has a translation equal to the top-level value. A language sent here keeps exactly what is sent, even an empty value.
 `,
 		Example: `  flashduty status-page change-update --data '{"change_id":5821693893131,"page_id":5750613685214,"title":"Web Console Degraded Performance (Updated)"}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -808,6 +831,9 @@ Request fields:
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
 					if cmd.Flags().Changed("change-id") {
 						body["change_id"] = fChangeID
+					}
+					if cmd.Flags().Changed("description") {
+						body["description"] = fDescription
 					}
 					if cmd.Flags().Changed("linked-changes") {
 						body["linked_changes"] = fLinkedChanges
@@ -834,15 +860,12 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /status-page/change/update")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
 	cmd.Flags().Int64Var(&fChangeID, "change-id", 0, "Target change ID; obtain it from 'GET /status-page/change/list'. (required)")
+	cmd.Flags().StringVar(&fDescription, "description", "", "New event description (Markdown). Omit to keep the existing value; an empty string clears it.")
 	cmd.Flags().StringSliceVar(&fLinkedChanges, "linked-changes", nil, "Linked event IDs, replacing the current list. An omitted or empty array keeps the current list.")
 	cmd.Flags().Int64Var(&fPageID, "page-id", 0, "Status page ID; obtain it from 'GET /status-page/list'. (required)")
 	cmd.Flags().IntSliceVar(&fResponders, "responders", nil, "Member IDs responsible for this event, replacing the current list. An omitted or empty array keeps the current list.")
@@ -895,11 +918,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /status-page/component/delete")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -929,6 +948,7 @@ Request fields:
     - description (string) — Component description.
     - hide_all (boolean) — When true, the component is hidden entirely from summary endpoints.
     - hide_uptime (boolean) — When true, uptime data is hidden from summary responses.
+    - i18n (object) — Per-language overrides of the component's name and description, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. Sending it replaces the translations of the enabled languages and keeps those of disabled ones; omitting it on update keeps the stored translations, refreshing the active locale from 'name' and 'description' on a single-language page. An entry with neither field set is dropped. A non-empty top-level 'name' or 'description' is also stored as that field's translation for each enabled language missing from this map, unless the map has that field in no language or already has a translation equal to the top-level value. A language sent here keeps exactly what is sent, even an empty value.
     - name (string) (required) — Component display name; must be unique within the page.
     - order_id (integer) — Display order within its section; on update an omitted value resets to 0.
     - section_id (string) — Parent section ID; must be an existing section of the page. Omit to place the component at the top level (on update too).
@@ -975,6 +995,7 @@ func genStatusPagesCreateCmd() *cobra.Command {
 	var fCustomDomain string
 	var fDateView string
 	var fDisplayUptimeMode string
+	var fEnabledLocales []string
 	var fName string
 	var fPageFooter string
 	var fPageHeader string
@@ -992,26 +1013,41 @@ API: POST /status-page/create (statusPageCreate)
 
 Request fields:
   --contact-info string — Get-in-touch contact, such as a mailto or website URL.
-  --custom-domain string — Custom domain; allowed only for public pages and must not be used by another status page. (≤255 chars)
+  --custom-domain string — Custom domain; allowed only for public pages and must not be used by another status page. Must be a valid public hostname (at least two labels, no IP literal). Rejected: the platform's console and API hosts ('flashcat.cloud', 'flashduty.com', 'flashcat.cn', 'console.flashcat.cloud', 'api.flashcat.cloud', 'console.flashduty.com', 'api.flashduty.com'); the deployment's own status page, account-domain, API and one-click-unsubscribe hosts, its DNS-01 zone, and their subdomains; and internal-use suffixes such as 'localhost', '.internal' and '.local'. Business subdomains of the corporate domains (for example 'status.flashcat.cloud') stay claimable. (≤255 chars)
   --date-view string (required) — How change dates are displayed: 'calendar' calendar view, 'list' list view. [calendar, list]
   --display-uptime-mode string (required) — Uptime display mode: 'chart_and_percentage' chart plus percentage, 'chart' chart only, 'none' hidden. [chart_and_percentage, chart, none]
-  --name string (required) — Display name of the status page. (≤255 chars)
+  --enabled-locales []string — Languages the page is published in: 'zh' Chinese, 'en' English. Values are normalized from forms such as 'zh-CN' and stored in the fixed order 'zh', 'en'; at least one is required and an unknown locale is rejected. Omit to enable both. Removing a language keeps its stored translations, so re-enabling it restores them. [zh, en]
+  --name string — Display name of the status page. Required unless 'i18n' supplies a name for an enabled locale, in which case it defaults to that translation. At most 255 characters. (≤255 chars)
   --page-footer string — Footer content shown on the status page.
   --page-header string — Header content shown on the status page.
   --page-title string — Accepted for compatibility but not stored; it has no effect.
   --type string (required) — Visibility type: 'public' accessible to anyone, 'internal' restricted to logged-in members of this account. [public, internal]
   --url-name string (required) — URL-safe slug; normalized to lowercase with non-alphanumeric characters replaced by hyphens, and must be unique among the account's pages of the same type. (≤255 chars)
   custom_links (array<object>, via --data) — Custom navigation links shown on the status page.
+    - i18n (object) — Per-language overrides of the link's label and URL, keyed by locale ('zh' Chinese, 'en' English). An entry may set 'key' (label) and 'value' (URL); an omitted field falls back to the top-level 'key' or 'value'. A non-empty top-level 'key' or 'value' is also stored as that field's translation for each enabled language missing from this map, unless the map has that field in no language or already has a translation equal to the top-level value. A language sent here keeps exactly what is sent, even an empty value.
+    - id (string) — Stable ID of the link, echoed back so a caller can match an entry across saves. Omit for a new link.
     - key (string) — Link text shown on the page.
     - value (string) — URL the link text points to, such as 'https://www.example.com'.
-  subscription (object, via --data) — Subscription channel toggles; both default to 'false'. A public page can enable only 'email' and an internal page only 'im'.
+  i18n (object, via --data) — Per-language overrides of the page's static copy, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. An entry may set 'name', 'page_header' and 'page_footer'. The top-level 'name' may be omitted when a locale supplies one, and the stored page name is then taken from the first enabled locale that has a translation. A non-empty top-level 'name', 'page_header' or 'page_footer' is also stored as that field's translation for each enabled language missing from this map, unless the map has that field in no language or already has a translation equal to the top-level value. A language sent here keeps exactly what is sent, even an empty value.
+  subscription (object, via --data) — Subscription channel toggles; all default to 'false'. A public page can enable 'email' and the IM methods 'slack', 'teams', 'dingtalk', 'feishu', 'wecom' and 'zoom'; an internal page can enable only 'im'.
+    - dingtalk (boolean) — Whether DingTalk subscription is enabled.
     - email (boolean) (required) — Whether email subscription is enabled.
+    - feishu (boolean) — Whether Feishu subscription is enabled.
     - im (boolean) (required) — Whether IM subscription is enabled.
+    - slack (boolean) — Whether Slack subscription is enabled.
+    - teams (boolean) — Whether Microsoft Teams subscription is enabled.
+    - wecom (boolean) — Whether WeCom subscription is enabled.
+    - zoom (boolean) — Whether Zoom subscription is enabled.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - page_id (integer) (required) — Created status page ID.
   - page_name (string) (required) — Created status page name.
   - page_url_name (string) (required) — Final URL-safe slug assigned to the status page.
+  - urls (object) (required) — Public addresses of the page. Use these to link to the page; do not build URLs from 'url_name'. Keys with no address are omitted.
+    - cn (string) — Address on the mainland China host, for example 'https://cn.statuspage.flashduty.com/my-page'. Returned for public pages on deployments with separate international and mainland China hosts.
+    - custom_domain (string) — HTTPS URL of the page's custom domain. Present only while the domain is verified and routed to this page.
+    - default (string) — Address on the deployment's single host. Returned for internal pages (the console link; sign-in required), and for public pages only on deployments without separate international and mainland China hosts.
+    - intl (string) — Address on the international host, for example 'https://statuspage.flashduty.com/my-page'. Returned for public pages on deployments with separate international and mainland China hosts.
 `,
 		Example: `  flashduty status-page create --data '{"contact_info":"mailto:support@example.com","date_view":"list","display_uptime_mode":"chart_and_percentage","name":"My Status Page","page_header":"Welcome to our status page","subscription":{"email":true,"im":false},"type":"public","url_name":"my-status-page"}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -1028,6 +1064,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					}
 					if cmd.Flags().Changed("display-uptime-mode") {
 						body["display_uptime_mode"] = fDisplayUptimeMode
+					}
+					if cmd.Flags().Changed("enabled-locales") {
+						body["enabled_locales"] = fEnabledLocales
 					}
 					if cmd.Flags().Changed("name") {
 						body["name"] = fName
@@ -1065,10 +1104,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 		},
 	}
 	cmd.Flags().StringVar(&fContactInfo, "contact-info", "", "Get-in-touch contact, such as a mailto or website URL.")
-	cmd.Flags().StringVar(&fCustomDomain, "custom-domain", "", "Custom domain; allowed only for public pages and must not be used by another status page. (≤255 chars)")
+	cmd.Flags().StringVar(&fCustomDomain, "custom-domain", "", "Custom domain; allowed only for public pages and must not be used by another status page. Must be a valid public hostname (at least two labels, no IP literal). Rejected: the platform's console and API hosts ('flashcat.cloud', 'flashduty.com', 'flashcat.cn', 'console.flashcat.cloud', 'api.flashcat.cloud', 'console.flashduty.com', 'api.flashduty.com'); the deployment's own status page, account-domain, API and one-click-unsubscribe hosts, its DNS-01 zone, and their subdomains; and internal-use suffixes such as 'localhost', '.internal' and '.local'. Business subdomains of the corporate domains (for example 'status.flashcat.cloud') stay claimable. (≤255 chars)")
 	cmd.Flags().StringVar(&fDateView, "date-view", "", "How change dates are displayed: 'calendar' calendar view, 'list' list view. (required) [calendar, list]")
 	cmd.Flags().StringVar(&fDisplayUptimeMode, "display-uptime-mode", "", "Uptime display mode: 'chart_and_percentage' chart plus percentage, 'chart' chart only, 'none' hidden. (required) [chart_and_percentage, chart, none]")
-	cmd.Flags().StringVar(&fName, "name", "", "Display name of the status page. (required) (≤255 chars)")
+	cmd.Flags().StringSliceVar(&fEnabledLocales, "enabled-locales", nil, "Languages the page is published in: 'zh' Chinese, 'en' English. Values are normalized from forms such as 'zh-CN' and stored in the fixed order 'zh', 'en'; at least one is required and an unknown locale is rejected. Omit to enable both. Removing a language keeps its stored translations, so re-enabling it restores them. [zh, en]")
+	cmd.Flags().StringVar(&fName, "name", "", "Display name of the status page. Required unless 'i18n' supplies a name for an enabled locale, in which case it defaults to that translation. At most 255 characters. (≤255 chars)")
 	cmd.Flags().StringVar(&fPageFooter, "page-footer", "", "Footer content shown on the status page.")
 	cmd.Flags().StringVar(&fPageHeader, "page-header", "", "Header content shown on the status page.")
 	cmd.Flags().StringVar(&fPageTitle, "page-title", "", "Accepted for compatibility but not stored; it has no effect.")
@@ -1117,11 +1157,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /status-page/delete")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -1148,9 +1184,11 @@ Request fields:
     - affected_components (array<object>) — Components the draft affects.
       - component_id (string) (required) — Component ID; must exist on the page.
       - name (string) — Component name for display; not validated.
+      - name_i18n (object) — Component name per language, keyed by 'zh' / 'en'; the console uses it in place of 'name' for that language.
       - status (string) — Proposed component status; when set, it must be valid for 'type' ('operational'/'degraded'/'partial_outage'/'full_outage' for incidents, 'operational'/'under_maintenance' for maintenances). [operational, degraded, partial_outage, full_outage, under_maintenance]
     - change_id (integer) — Event to append an update to; it must be an event of the same 'type' on 'page_id'. Omit or pass 0 to draft a new event.
     - end_time (integer) — Scheduled end in Unix seconds, for a new maintenance; must be greater than 'start_time' when both are set.
+    - i18n (object) — Per-language draft copy, keyed by locale ('zh' Chinese, 'en' English); each locale overrides the draft's 'name' and 'message'. Stored verbatim like the rest of the payload; at most 255 characters per name.
     - message (string) (required) — Event or update description (Markdown). Must not be empty.
     - name (string) (required) — Event title, 1 to 255 characters. (≤255 chars)
     - page_id (integer) (required) — Target status page ID; must belong to the caller's account.
@@ -1193,6 +1231,67 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	return cmd
 }
 
+func genStatusPagesDraftInfoCmd() *cobra.Command {
+	var dataJSON string
+	var fDraftID string
+	cmd := &cobra.Command{
+		Use:   "draft-info <draft-id>",
+		Short: "Get status page draft",
+		Long: `Get status page draft.
+
+Get one status page draft and whether it has been published.
+
+API: GET /status-page/draft/info (statusPageDraftInfo)
+
+Request fields:
+  --draft-id string (required) — Draft ID returned by 'POST /status-page/draft/create'.
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - change_id (integer) (required) — Event the draft appends an update to; 0 when the draft creates a new event.
+  - consumed_at (string) (required) — Publish time in Unix epoch seconds; 0 while 'pending'. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - consumed_by (integer) (required) — Member ID of the member who published the draft; 0 while 'pending'.
+  - consumed_change_id (integer) (required) — Event the draft was published to; 0 while 'pending'.
+  - created_at (string) (required) — Creation time in Unix epoch seconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - created_by (integer) (required) — Member ID of the creator.
+  - draft (object) (required) — Draft payload exactly as stored by 'POST /status-page/draft/create'.
+  - draft_id (string) (required) — Draft ID.
+  - page_id (integer) (required) — Target status page ID from the draft payload.
+  - source (string) (required) — Producer label passed at creation; empty when not set.
+  - status (string) (required) — Publish state: 'pending' not yet published; 'published' already published to an event. [pending, published]
+  - type (string) (required) — Event type: 'incident' unplanned incident; 'maintenance' planned maintenance. [incident, maintenance]
+`,
+		Args: requireBodyFieldOrExactArg("draft_id", "draft-id"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if err := genFoldPositional(args, body, "draft_id", "string"); err != nil {
+						return err
+					}
+					if cmd.Flags().Changed("draft-id") {
+						body["draft_id"] = fDraftID
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				req := new(flashduty.StatusPagesDraftInfoRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.StatusPages.DraftInfo(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("StatusPages", "DraftInfo"))
+			})
+		},
+	}
+	cmd.Flags().StringVar(&fDraftID, "draft-id", "", "Draft ID returned by 'POST /status-page/draft/create'. (required)")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
 func genStatusPagesInfoCmd() *cobra.Command {
 	var dataJSON string
 	var fPageID int64
@@ -1209,24 +1308,30 @@ Request fields:
   --page-id int (required) — Status page ID.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - ai_translate_enabled (boolean) (required) — Whether the deployment has an AI translation model configured, which turns on the console's AI translate action for this page. 'false' when none is configured.
   - components (array<object>) (required) — Components tracked on the status page.
     - available_since_seconds (string) — Time the component became available, as a Unix timestamp in seconds. Omitted when 0. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - component_id (string) — Component ID. Omitted when empty.
     - description (string) — Component description. Omitted when empty.
     - hide_all (boolean) — When true, the component is hidden entirely from summary endpoints. Omitted when false.
     - hide_uptime (boolean) — When true, uptime data is hidden from summary responses. Omitted when false.
+    - i18n (object) — Per-language overrides of the component's name and description, keyed by locale ('zh' Chinese, 'en' English). Omitted when the component has no translations.
     - name (string) (required) — Component display name.
     - order_id (integer) — Display order within its section. Omitted when 0.
     - section_id (string) — Parent section ID. Omitted when the component sits at the top level.
   - contact_info (string) — Get-in-touch contact, a mailto or website URL. Omitted when not set.
   - custom_domain (string) — Custom domain pointing to the status page. Omitted when not set.
   - custom_links (array<object>) — Custom navigation links shown on the status page. Omitted when not set.
+    - i18n (object) — Per-language overrides of the link's label and URL, keyed by locale ('zh' Chinese, 'en' English). An entry may set 'key' (label) and 'value' (URL); an omitted field falls back to the top-level 'key' or 'value'.
+    - id (string) — Stable ID of the link, echoed back so a caller can match an entry across saves. Omit for a new link.
     - key (string) — Link text shown on the page.
     - value (string) — URL the link text points to, such as 'https://www.example.com'.
   - dark_logo (string) — Dark-mode logo image of the status page. Omitted when not set.
   - date_view (string) — How the timeline displays change dates. 'calendar' uses a calendar view; 'list' uses a list view. Omitted when not set. [calendar, list]
   - display_uptime_mode (string) — How uptime is displayed. 'chart_and_percentage' shows both the uptime chart and the percentage figure; 'chart' shows only the chart; 'none' hides uptime entirely. Omitted when not set. [chart_and_percentage, chart, none]
+  - enabled_locales (array<string>) — Languages the page is published in: 'zh' Chinese, 'en' English. Values are normalized from forms such as 'zh-CN' and stored in the fixed order 'zh', 'en'; at least one is required and an unknown locale is rejected. Omit to enable both. Removing a language keeps its stored translations, so re-enabling it restores them. [zh, en]
   - favicon (string) — Favicon of the status page. Omitted when not set.
+  - i18n (object) — Per-language overrides of the page's static copy, keyed by locale ('zh' Chinese, 'en' English). Omitted when the page has no translations.
   - logo (string) — Logo image of the status page. Omitted when not set.
   - logo_url (string) — URL opened when the logo is clicked. Omitted when not set.
   - managed_domain_feature_enabled (boolean) (required) — Whether the managed custom-domain feature is enabled for this page. 'true' for public pages, always 'false' for internal pages.
@@ -1238,15 +1343,27 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - description (string) (required) — Section description.
     - hide_all (boolean) (required) — Whether the section and its components are hidden from summary endpoints.
     - hide_uptime (boolean) (required) — Whether uptime data is hidden from summary responses.
+    - i18n (object) — Per-language overrides of the section's name and description, keyed by locale ('zh' Chinese, 'en' English). Omitted when the section has no translations.
     - name (string) (required) — Section name.
     - order_id (integer) — Display order of the section. Omitted when 0.
     - section_id (string) — Section ID. Omitted when empty.
   - subscription (object) (required) — Subscription channel toggles.
+    - dingtalk (boolean) — Whether DingTalk subscription is enabled.
     - email (boolean) (required) — Whether email subscription is enabled.
+    - feishu (boolean) — Whether Feishu subscription is enabled.
     - im (boolean) (required) — Whether IM subscription is enabled.
+    - slack (boolean) — Whether Slack subscription is enabled.
+    - teams (boolean) — Whether Microsoft Teams subscription is enabled.
+    - wecom (boolean) — Whether WeCom subscription is enabled.
+    - zoom (boolean) — Whether Zoom subscription is enabled.
   - template_preference (string) — Event template mode used when publishing events in the console: 'message' (status descriptions: per-status texts) or 'pre_defined' (full status updates: complete examples with title, status, and description). Omitted when never set; the console then uses 'message'. [pre_defined, message]
-  - type (string) (required) — Page visibility type. 'public' pages are accessible to anyone and use email subscriptions; 'internal' pages are restricted to account members and use IM subscriptions. [public, internal]
+  - type (string) (required) — Page visibility type. 'public' pages are accessible to anyone and subscribe visitors over email or an IM channel; 'internal' pages are restricted to account members and subscribe them over IM. [public, internal]
   - url_name (string) (required) — URL-safe slug of the page, unique among the account's pages of the same type.
+  - urls (object) — Public addresses of the page. Use these to link to the page; do not build URLs from 'url_name'. Keys with no address are omitted.
+    - cn (string) — Address on the mainland China host, for example 'https://cn.statuspage.flashduty.com/my-page'. Returned for public pages on deployments with separate international and mainland China hosts.
+    - custom_domain (string) — HTTPS URL of the page's custom domain. Present only while the domain is verified and routed to this page.
+    - default (string) — Address on the deployment's single host. Returned for internal pages (the console link; sign-in required), and for public pages only on deployments without separate international and mainland China hosts.
+    - intl (string) — Address on the international host, for example 'https://statuspage.flashduty.com/my-page'. Returned for public pages on deployments with separate international and mainland China hosts.
 `,
 		Args: requireBodyFieldOrExactArg("page_id", "page-id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -1441,11 +1558,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /status-page/migration/cancel")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -1567,11 +1680,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /status-page/section/delete")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -1599,6 +1708,7 @@ Request fields:
     - description (string) — Section description.
     - hide_all (boolean) — When true, the entire section is hidden from summary endpoints.
     - hide_uptime (boolean) — When true, uptime data for all components in this section is hidden.
+    - i18n (object) — Per-language overrides of the section's name and description, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. Sending it replaces the translations of the enabled languages and keeps those of disabled ones; omitting it on update keeps the stored translations, refreshing the active locale from 'name' and 'description' on a single-language page. An entry with neither field set is dropped. A non-empty top-level 'name' or 'description' is also stored as that field's translation for each enabled language missing from this map, unless the map has that field in no language or already has a translation equal to the top-level value. A language sent here keeps exactly what is sent, even an empty value.
     - name (string) (required) — Section display name; must be unique within the page.
     - order_id (integer) — Display order of the section; on update an omitted value resets to 0.
     - section_id (string) — Section ID. Omit to create a new section; supply to update an existing one.
@@ -1683,11 +1793,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /status-page/subscriber/export")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -1747,11 +1853,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /status-page/subscriber/import")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -1792,6 +1894,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - description (string) — Component description. Omitted when empty.
       - hide_all (boolean) — When true, the component is hidden entirely from summary endpoints. Omitted when false.
       - hide_uptime (boolean) — When true, uptime data is hidden from summary responses. Omitted when false.
+      - i18n (object) — Per-language overrides of the component's name and description, keyed by locale ('zh' Chinese, 'en' English). Omitted when the component has no translations.
       - name (string) (required) — Component display name.
       - order_id (integer) — Display order within its section. Omitted when 0.
       - section_id (string) — Parent section ID. Omitted when the component sits at the top level.
@@ -1889,11 +1992,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /status-page/template/delete")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -1924,6 +2023,7 @@ Request fields:
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - items (array<any>) (required) — Templates of the requested category.
     - description (string) — Template body text (Markdown).
+    - i18n (object) — Per-language overrides of the event's title and description, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. Entries merge into the stored translations: a field sent is replaced, an empty string clears it, an omitted field keeps its value. At most 255 characters per title. Omitted when the event has no translations. A non-empty top-level 'title' or 'description' is also stored as that field's translation for each enabled language missing from this map, unless the map has that field in no language or already has a translation equal to the top-level value. A language sent here keeps exactly what is sent, even an empty value.
     - messages (object) — Notification text (Markdown) per event status. Keys are change statuses valid for the template's 'type' (for example 'investigating' or 'resolved' for incidents); the value is the text used when the event reaches that status.
     - status (string) — Change status the template maps to. Incidents use 'investigating'/'identified'/'monitoring'/'resolved'; maintenances use 'scheduled'/'ongoing'/'completed'. [investigating, identified, monitoring, resolved, scheduled, ongoing, completed]
     - template_id (string) — Template ID. Omit to create a new template; supply to update an existing one.
@@ -1984,6 +2084,7 @@ Request fields:
   --type string (required) — Template category. 'pre_defined' for predefined event templates; 'message' for notification message templates. [pre_defined, message]
   template (object, via --data) (required) — Template content. Shape depends on 'type': a predefined event template for 'pre_defined', a message template for 'message'.
     - description (string) — Template body text (Markdown).
+    - i18n (object) — Per-language overrides of the event's title and description, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. Entries merge into the stored translations: a field sent is replaced, an empty string clears it, an omitted field keeps its value. At most 255 characters per title. Omitted when the event has no translations. A non-empty top-level 'title' or 'description' is also stored as that field's translation for each enabled language missing from this map, unless the map has that field in no language or already has a translation equal to the top-level value. A language sent here keeps exactly what is sent, even an empty value.
     - messages (object) — Notification text (Markdown) per event status. Keys are change statuses valid for the template's 'type' (for example 'investigating' or 'resolved' for incidents); the value is the text used when the event reaches that status.
     - status (string) — Change status the template maps to. Incidents use 'investigating'/'identified'/'monitoring'/'resolved'; maintenances use 'scheduled'/'ongoing'/'completed'. [investigating, identified, monitoring, resolved, scheduled, ongoing, completed]
     - template_id (string) — Template ID. Omit to create a new template; supply to update an existing one.
@@ -2037,6 +2138,7 @@ func genStatusPagesUpdateCmd() *cobra.Command {
 	var fDarkLogo string
 	var fDateView string
 	var fDisplayUptimeMode string
+	var fEnabledLocales []string
 	var fFavicon string
 	var fLogo string
 	var fLogoURL string
@@ -2058,10 +2160,11 @@ API: POST /status-page/update (statusPageUpdate)
 
 Request fields:
   --contact-info string — Get-in-touch contact, such as a mailto or website URL. Omit or pass null to keep the existing value.
-  --custom-domain string — Custom domain for a public status page; must not be used by another status page. Rejected for internal pages. Omit or pass null to keep the existing value; an empty string removes the domain. (≤255 chars)
+  --custom-domain string — Custom domain for a public status page; must not be used by another status page. Rejected for internal pages. Omit or pass null to keep the existing value; an empty string removes the domain. A new domain must be a valid public hostname (at least two labels, no IP literal) and is checked against the same reserved hosts as on create. (≤255 chars)
   --dark-logo string — Dark-mode logo image of the status page. Omit or pass null to keep the existing value.
   --date-view string — How event dates are displayed: 'calendar' uses a calendar view, 'list' uses a list view. Omit or pass null to keep the current value; an empty string clears the setting. [calendar, list]
   --display-uptime-mode string — How uptime is displayed: 'chart_and_percentage' shows the chart and the percentage, 'chart' shows only the chart, 'none' hides uptime. Omit or pass null to keep the current value; an empty string clears the setting. [chart_and_percentage, chart, none]
+  --enabled-locales []string — Languages the page is published in: 'zh' Chinese, 'en' English. Values are normalized from forms such as 'zh-CN' and stored in the fixed order 'zh', 'en'; at least one is required. Omit or pass null to keep the current value. Removing a language keeps its stored translations. [zh, en]
   --favicon string — Favicon of the status page. Omit or pass null to keep the existing value.
   --logo string — Logo image of the status page. Omit or pass null to keep the existing value.
   --logo-url string — URL opened when the logo is clicked. Omit or pass null to keep the existing value. (≤255 chars)
@@ -2073,11 +2176,20 @@ Request fields:
   --template-preference string — Event template mode used when publishing events in the console: 'message' (status descriptions: per-status texts) or 'pre_defined' (full status updates: complete examples with title, status, and description). Omit or pass null to keep the current value; the value is not validated. [pre_defined, message]
   --url-name string — URL-safe slug; normalized to lowercase with non-alphanumeric characters replaced by hyphens, and must be unique among the account's pages of the same type. Omit or pass null to keep the existing value. (≤255 chars)
   custom_links (array<object>, via --data) — Custom navigation links shown on the status page. Omit or pass an empty array to keep the current links.
+    - i18n (object) — Per-language overrides of the link's label and URL, keyed by locale ('zh' Chinese, 'en' English). An entry may set 'key' (label) and 'value' (URL); an omitted field falls back to the top-level 'key' or 'value'. A non-empty top-level 'key' or 'value' is also stored as that field's translation for each enabled language missing from this map, unless the map has that field in no language or already has a translation equal to the top-level value. A language sent here keeps exactly what is sent, even an empty value.
+    - id (string) — Stable ID of the link, echoed back so a caller can match an entry across saves. Omit for a new link.
     - key (string) — Link text shown on the page.
     - value (string) — URL the link text points to, such as 'https://www.example.com'.
-  subscription (object, via --data) — Subscription channel toggles. A public page can enable only 'email' and an internal page only 'im'. Omit or pass null to keep the existing value.
-    - email (boolean) (required) — Whether email subscription is enabled.
-    - im (boolean) (required) — Whether IM subscription is enabled.
+  i18n (object, via --data) — Per-language overrides of the page's static copy, keyed by locale ('zh' Chinese, 'en' English); keys are normalized from forms such as 'zh-CN'. Entries merge into the stored translations: a field sent is replaced, an empty string clears it, an omitted field keeps its value. Omit or pass null to leave the translations untouched. A non-empty top-level 'name', 'page_header' or 'page_footer' is also stored as that field's translation for each enabled language missing from this map, unless the map has that field in no language or already has a translation equal to the top-level value. A language sent here keeps exactly what is sent, even an empty value.
+  subscription (object, via --data) — Presence-aware subscription toggles. A public page can enable 'email' and the IM methods 'slack', 'teams', 'dingtalk', 'feishu', 'wecom' and 'zoom'; an internal page can enable only 'im'. Send only the toggles you mean to change: an omitted toggle keeps its stored value, and omitting the whole object or passing null keeps every toggle as it is.
+    - dingtalk (boolean) — Whether DingTalk subscription is enabled. Omit to keep the current value.
+    - email (boolean) — Whether email subscription is enabled. Omit to keep the current value.
+    - feishu (boolean) — Whether Feishu subscription is enabled. Omit to keep the current value.
+    - im (boolean) — Whether IM subscription is enabled. Omit to keep the current value.
+    - slack (boolean) — Whether Slack subscription is enabled. Omit to keep the current value.
+    - teams (boolean) — Whether Microsoft Teams subscription is enabled. Omit to keep the current value.
+    - wecom (boolean) — Whether WeCom subscription is enabled. Omit to keep the current value.
+    - zoom (boolean) — Whether Zoom subscription is enabled. Omit to keep the current value.
 `,
 		Args:    requireBodyFieldOrExactArg("page_id", "page-id"),
 		Example: `  flashduty status-page update --data '{"contact_info":"mailto:support@example.com","name":"Flashduty Status Page (Updated)","page_header":"Updated status page header","page_id":5750613685214}'`,
@@ -2101,6 +2213,9 @@ Request fields:
 					}
 					if cmd.Flags().Changed("display-uptime-mode") {
 						body["display_uptime_mode"] = fDisplayUptimeMode
+					}
+					if cmd.Flags().Changed("enabled-locales") {
+						body["enabled_locales"] = fEnabledLocales
 					}
 					if cmd.Flags().Changed("favicon") {
 						body["favicon"] = fFavicon
@@ -2145,19 +2260,16 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /status-page/update")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
 	cmd.Flags().StringVar(&fContactInfo, "contact-info", "", "Get-in-touch contact, such as a mailto or website URL. Omit or pass null to keep the existing value.")
-	cmd.Flags().StringVar(&fCustomDomain, "custom-domain", "", "Custom domain for a public status page; must not be used by another status page. Rejected for internal pages. Omit or pass null to keep the existing value; an empty string removes the domain. (≤255 chars)")
+	cmd.Flags().StringVar(&fCustomDomain, "custom-domain", "", "Custom domain for a public status page; must not be used by another status page. Rejected for internal pages. Omit or pass null to keep the existing value; an empty string removes the domain. A new domain must be a valid public hostname (at least two labels, no IP literal) and is checked against the same reserved hosts as on create. (≤255 chars)")
 	cmd.Flags().StringVar(&fDarkLogo, "dark-logo", "", "Dark-mode logo image of the status page. Omit or pass null to keep the existing value.")
 	cmd.Flags().StringVar(&fDateView, "date-view", "", "How event dates are displayed: 'calendar' uses a calendar view, 'list' uses a list view. Omit or pass null to keep the current value; an empty string clears the setting. [calendar, list]")
 	cmd.Flags().StringVar(&fDisplayUptimeMode, "display-uptime-mode", "", "How uptime is displayed: 'chart_and_percentage' shows the chart and the percentage, 'chart' shows only the chart, 'none' hides uptime. Omit or pass null to keep the current value; an empty string clears the setting. [chart_and_percentage, chart, none]")
+	cmd.Flags().StringSliceVar(&fEnabledLocales, "enabled-locales", nil, "Languages the page is published in: 'zh' Chinese, 'en' English. Values are normalized from forms such as 'zh-CN' and stored in the fixed order 'zh', 'en'; at least one is required. Omit or pass null to keep the current value. Removing a language keeps its stored translations. [zh, en]")
 	cmd.Flags().StringVar(&fFavicon, "favicon", "", "Favicon of the status page. Omit or pass null to keep the existing value.")
 	cmd.Flags().StringVar(&fLogo, "logo", "", "Logo image of the status page. Omit or pass null to keep the existing value.")
 	cmd.Flags().StringVar(&fLogoURL, "logo-url", "", "URL opened when the logo is clicked. Omit or pass null to keep the existing value. (≤255 chars)")
@@ -2189,6 +2301,7 @@ func registerGeneratedStatusPages(root *cobra.Command) {
 	genAddLeaf(gStatusPage, genStatusPagesCreateCmd())
 	genAddLeaf(gStatusPage, genStatusPagesDeleteCmd())
 	genAddLeaf(gStatusPage, genStatusPagesDraftCreateCmd())
+	genAddLeaf(gStatusPage, genStatusPagesDraftInfoCmd())
 	genAddLeaf(gStatusPage, genStatusPagesInfoCmd())
 	genAddLeaf(gStatusPage, genStatusPagesMigrateEmailSubscribersCmd())
 	genAddLeaf(gStatusPage, genStatusPagesMigrateStructureCmd())

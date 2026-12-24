@@ -73,11 +73,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /member/delete")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -136,11 +132,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /member/role/grant")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -216,13 +208,13 @@ func genMembersMemberInviteCmd() *cobra.Command {
 		Short: "Invite members",
 		Long: `Invite members.
 
-Batch invite new members to the organization by email or phone.
+Batch invite new members to the organization by email or phone. Each account can send at most 200 invitations per 24 hours; up to 20 members per request.
 
 API: POST /member/invite (memberInvite)
 
 Request fields:
   --from string — Invite source. Only takes effect when the account has member invites disabled and the value is 'api': members are created directly in the enabled state with email/phone marked verified and no invitation sent. Any other value follows the normal invite flow
-  members (array<object>, via --data) (required) — Members to invite in one call (at least 1). Each entry needs either an 'email', or 'member_name' + 'phone' together.
+  members (array<object>, via --data) (required) — Members to invite in one call (at least 1). Each entry needs either an 'email', or 'member_name' + 'phone' together. At most 20 items per request; split larger sets into several calls.
     - country_code (string) — ISO 3166-1 alpha-2 region code for 'phone' (e.g. "CN"). Validated and normalized to upper case before storage; invalid values are rejected with a 400. Also the parsing hint when 'phone' has no "+" prefix (defaults to "CN").
     - email (string) — Email address, stored in lower case. Required when 'phone' is not provided.
     - locale (string) — Locale: 'zh-CN' (Simplified Chinese) or 'en-US' (English); other values are rejected with a 400. Defaults to the account's locale when omitted. [zh-CN, en-US]
@@ -514,11 +506,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /member/info/reset")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -577,11 +565,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /member/role/revoke")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}
@@ -635,11 +619,7 @@ Request fields:
 				if err != nil {
 					return err
 				}
-				if resp != nil && len(resp.Raw) > 0 {
-					return ctx.WriteRaw(resp.Raw)
-				}
-				ctx.WriteResult("OK: POST /member/role/update")
-				return nil
+				return printRawOrNoPayload(ctx, resp)
 			})
 		},
 	}

@@ -19,7 +19,7 @@ func TestUnknownFlagListsCandidates(t *testing.T) {
 			args: []string{"alert", "list", "--channel-id", "1"},
 			want: []string{
 				`unknown flag: --channel-id for "flashduty alert list"`,
-				"Did you mean this?\n\t--channel\n",
+				"Did you mean this?\n\t--channel-ids\n",
 				"Flags: --active, --alert-ids,",
 				"Global flags: --base-url, --json, --no-trunc, --output-format",
 			},
@@ -43,13 +43,13 @@ func TestUnknownFlagListsCandidates(t *testing.T) {
 		{
 			name:    "hidden flags are not offered",
 			args:    []string{"incident", "list", "--channel-idz", "1"},
-			want:    []string{"\t--channel\n"},
+			want:    []string{"\t--channel-ids\n"},
 			notWant: []string{"--channel-id\n", "--app-key"},
 		},
 		{
 			name:    "a command's own --fields is offered as its flag",
 			args:    []string{"incident", "list", "--field", "x"},
-			want:    []string{"Did you mean this?\n\t--fields\n", "--channel, --closer-ids", "--asc, --channel", "Global flags: --base-url, --json, --no-trunc, --output-format"},
+			want:    []string{"Did you mean this?\n\t--fields\n", "--channel-ids, --closer-ids", "--asc, --channel-ids", "Global flags: --base-url, --json, --no-trunc, --output-format"},
 			notWant: []string{"Global flags: --base-url, --fields"},
 		},
 		{
@@ -115,6 +115,11 @@ func TestUnknownCommandSuggestions(t *testing.T) {
 			notWant: []string{"silence"},
 		},
 		{
+			name: "view as a single-record verb",
+			args: []string{"incident", "view", "1"},
+			want: []string{"\tflashduty incident get\n", "\tflashduty incident info\n"},
+		},
+		{
 			name: "synonym inside a hyphenated verb",
 			args: []string{"channel", "escalate-rule-get", "1"},
 			want: []string{"\tflashduty channel escalate-rule-info\n"},
@@ -130,9 +135,26 @@ func TestUnknownCommandSuggestions(t *testing.T) {
 			want: []string{`unknown command "lsit" for "flashduty alert"`},
 		},
 		{
+			name:    "noun form of a verb in the tree",
+			args:    []string{"escalation", "list"},
+			want:    []string{`unknown command "escalation" for "flashduty"`, "\tflashduty channel escalate-rule-list\n"},
+			notWant: []string{"\tflashduty change "},
+		},
+		{
+			name: "noun form inside a hyphenated token",
+			args: []string{"escalation-rule", "list"},
+			want: []string{"\tflashduty channel escalate-rule-list\n"},
+		},
+		{
+			name:    "short shared prefix is not a match",
+			args:    []string{"chan"},
+			want:    []string{`unknown command "chan" for "flashduty"`},
+			notWant: []string{"\tflashduty change "},
+		},
+		{
 			name:    "no match lists the level's commands",
-			args:    []string{"escalationz"},
-			want:    []string{`unknown command "escalationz" for "flashduty"`, "Available commands: "},
+			args:    []string{"frobnicate"},
+			want:    []string{`unknown command "frobnicate" for "flashduty"`, "Available commands: "},
 			notWant: []string{"Did you mean"},
 		},
 	}

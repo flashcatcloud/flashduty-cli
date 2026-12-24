@@ -76,14 +76,14 @@ Enable a role
 ### info <role-id>
 Get role detail
 - `<role-id>` (positional, required) int64 — Role ID to query. Get IDs from 'POST /role/list' (built-in roles: 2=Admin, 6=Responder, 8=Viewer).
-- response: single object (`data` unwrapped to the top level) — fields: created_at (string); description (string); editable (boolean); permission_ids (array<integer>); role_id (integer); role_name (string); status (string); updated_at (string)
+- response: single object (`data` unwrapped to the top level) — fields: created_at (string); description (string); editable (boolean); permission_ids (array<integer>); role_id (integer); role_name (string); status (string); updated_at (string); view_scope (string)
 
 ### list
 List roles
 - `--asc` bool — Ascending sort order. Default: false (descending).
 - `--no-global` bool — When true, exclude the built-in global roles (Admin, Responder, Viewer) and return only custom roles. Default: false.
 - `--orderby` string — Sort field. Default: 'updated_at'. · enum: created_at | updated_at
-- response: `{items: [...], total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: created_at (string); description (string); editable (boolean); permission_ids (array<integer>); role_id (integer); role_name (string); status (string); updated_at (string)
+- response: `{items: [...], total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: created_at (string); description (string); editable (boolean); permission_ids (array<integer>); role_id (integer); role_name (string); status (string); updated_at (string); view_scope (string)
 
 ### member-grant <member-id> [<id2>...]
 Grant role to members
@@ -112,6 +112,7 @@ Create or update a role
 - `--permission-ids` intSlice — IDs of the permissions the role grants (from 'POST /role/permission/list'). Replaces the existing set; omitting it or sending an empty array leaves the role with no permissions.
 - `--role-id` int64 — ID of the custom role to update. Omit or set to 0 to create a new role. Do not pass the built-in role IDs '2', '6', or '8'.
 - `--role-name` string (required) — Role display name. 1–39 characters. (1-39 chars)
+- `--view-scope` string — Read visibility the role grants. 'team' — only data of their own teams; 'all' — read-only visibility across every team in the account. A new role defaults to 'team'; on update, omit it to keep the current value. Setting 'all' requires the account owner or an Admin, otherwise the call returns 'AccessDenied'. · enum: team | all
 - response: single object (`data` unwrapped to the top level) — fields: role_id (integer); role_name (string)
 
 <!-- GENERATED:role END -->

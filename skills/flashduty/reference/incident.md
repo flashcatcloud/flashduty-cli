@@ -4,7 +4,7 @@ Prereq: `SKILL.md` read. Read verbs are free. **Mutating verbs notify responders
 
 ## Route here when
 
-"告警 / 故障 / 事件 / 响应 / 值班 / incident / page / outage / triage / acknowledge / resolve / snooze / escalate" → **incident**, NOT `alert` (alert = deduplicated signal; incident = actionable item responders work). NOT `insight` (metrics/MTTA/MTTR). Post-mortem reports (复盘) have their own card: `reference/postmortem.md`. You need **`incident_id` (24-char MongoDB ObjectID)** for most verbs — not the 6-char `num` shown in the UI. **`detail` and `get` are the exception and accept either** (a num auto-resolves via a 30-day lookback). For any other verb, if you only have a num, use `incident info --num <num>` first.
+"告警 / 故障 / 事件 / 响应 / 值班 / incident / page / outage / triage / acknowledge / resolve / snooze / escalate" → **incident**, NOT `alert` (alert = deduplicated signal; incident = actionable item responders work). NOT `insight` (metrics/MTTA/MTTR). Post-mortem reports (复盘) have their own card: `reference/postmortem.md`. Every verb that takes an incident id (positional, `--incident-id(s)`, `--source`, or `--data`) accepts either the 24-char `incident_id` or the 6-char `num` shown in the UI: a num resolves through a 30-day lookback; one that matches several incidents fails listing the candidates and nothing is sent; a write states on stderr which incident (full id, title, start time) each num resolved to before acting; for an incident older than 30 days use its full id.
 
 ## Intent → verb
 
@@ -16,7 +16,7 @@ Prereq: `SKILL.md` read. Read verbs are free. **Mutating verbs notify responders
 | full detail + AI summary for a 24-char id | `detail <id>` (narrative) or `info --incident-id <id>` (same endpoint) |
 | get structured data for one or more ids | `get <id> [<id2>...]` |
 | responders with resolved names + ack state | `detail <id> --json \| jq '.responders[]'` (schema in Gotchas) |
-| contributing alerts | `alerts <id>` |
+| contributing alerts (overview: counts, labels, groups by title) | `alerts <id>`; rows: `alerts <id> --output-format json --limit 100 --page N` |
 | full event history (short) | `timeline <id>` |
 | paginated event history | `feed <id>` |
 | past similar incidents | `similar <id>` |
@@ -52,7 +52,7 @@ flashduty incident list --severity Critical --progress Triggered --since 4h --fi
 # 2. Get AI summary + full detail (use the 24-char incident_id from step 1)
 flashduty incident detail <incident-id> --fields incident_id,num,title,incident_severity,progress,ai_summary,root_cause,resolution,alert_cnt,start_time,channel_id,detail_url --output-format toon
 
-# 3. See contributing alerts
+# 3. See contributing alerts: an overview (counts, shared labels, groups by title); rows via --output-format json
 flashduty incident alerts <incident-id>
 
 # 4. Check for prior similar incidents (channel-backed only; see Gotchas)
@@ -75,11 +75,9 @@ flashduty incident comment "$ID" --comment-file "$COMMENT_FILE"
 flashduty incident resolve <incident-id> --root-cause "DB primary failover delay" --resolution "Failover completed; latency normal."
 ```
 
-Projected `similar` lists stay below 16 KiB: when the page would overflow, only the leading rows that fit are emitted — every value intact — and a stderr note says how many rows were emitted. A trailing `...` in a list row, with a stderr note naming the clipped fields, appears only when one row alone exceeds the budget. `detail --fields` is different: it never shortens values — the projection must fit within 8 KiB as requested or the command fails and names the largest fields, so drop some fields (or drop `--fields` for the full unbounded detail) and retry.
+`comment` never accepts the text as a command-line argument — only `--comment-file <path>` (or `--comment-file -` to read stdin), so backticks/`$()`/quotes inside the comment are inert. The command also reads back every target's timeline after writing and exits non-zero unless it finds an entry matching what it sent, so its first output line — `Commented on 2 incident(s); confirmed on each timeline.` — is proof of content fidelity, not just acceptance, and no separate manual read-back is needed. That line is the whole of the default output, so it survives a `| head`. A member mention written as `[@Label](flashduty://ref/member/<member-id>)` is matched by member id, not by label: the server replaces the label with the member's canonical name and refreshes it again when serving the timeline, so the stored label is never the one you sent. Everything else in the body, a mention's member id included, must match exactly. With `--json` (or `--output-format toon`) it prints the confirmed entries themselves — a TOP-LEVEL array, one object per incident in the order the ids were given, with `incident_id`, the stored `comment` (canonical mention labels included, so this is where you read back the real names), `creator_id` (`0` when the server attributed the write to the system) and `created_at` — so `jq '.[].created_at'` answers "what landed, as whom, when" without an `incident timeline` call. The array shape does not change with batch size: a one-incident call is a one-element array, never a bare object. The API itself returns nothing for this write (`POST /incident/comment` answers with an empty `data` envelope, and feed entries carry no per-entry id), so these four fields are the whole of what any Flashduty endpoint can report about a stored comment — there is no comment id to ask for. Leading and trailing whitespace is stripped before sending (the server strips it too, so this is what gets stored); everything else, including interior blank lines, is preserved exactly.
 
-`comment` never accepts the text as a command-line argument — only `--comment-file <path>` (or `--comment-file -` to read stdin), so backticks/`$()`/quotes inside the comment are inert. The command also reads back every target's timeline after writing and exits non-zero unless it finds an entry matching what it sent, so `Commented on ...` is proof of content fidelity, not just acceptance — no separate manual read-back is needed. Leading and trailing whitespace is stripped before sending (the server strips it too, so this is what gets stored); everything else, including interior blank lines, is preserved exactly.
-
-> `incident list --output-format json|toon` defaults to the compact row projection `incident_id,num,title,incident_severity,progress,start_time,channel_id,detail_url`. Pass `--fields incident_id,num,title,channel_id,start_time,detail_url` when you need different list columns; use `incident detail <id>` / `incident get <id>` for full incident records. Any list-response field — including `labels` — is selectable this way (a key missing from the output means it wasn't selected, NOT that the server omits it; the command prints a stderr note when the default projection applies). The one exception is `alerts`: neither list nor detail responses ever fill it — use `incident alerts <id>` for an incident's alerts. Wide fields over many rows can exceed the 16 KiB structured-output bound; when that happens the command emits only the leading rows that fit — every value intact — and a stderr note says how many rows were emitted, so lower `--limit` or narrow `--fields` to fit more rows per page. Only when one row alone exceeds the bound does it shorten long string values (a stderr note says how many values were clipped and in which fields); if the row cannot be shortened to fit, the command errors and names the largest fields by aggregate size, so drop the field it names, or use `insight` aggregates for distributions instead of dumping labels row by row.
+> `incident list --output-format json|toon` prints full list records. Pass `--fields incident_id,num,title,channel_id,start_time,detail_url` to keep only the columns you need; any list-response field — including `labels` — is selectable. The one exception is `alerts`: neither list nor detail responses ever fill it — use `incident alerts <id>` for an incident's alerts. For distributions, use `insight` aggregates instead of dumping labels row by row.
 
 ## Hot flow — full fault analysis (read-only summary)
 
@@ -94,11 +92,11 @@ bash <skill-dir>/scripts/incident-summary.sh <incident-id>
 If you fetch the pieces by hand instead, run **all seven** — they are cheap reads:
 
 ```bash
-ID=<incident-id>                                          # 24-char id from `incident list`
+ID=<incident-id>                                          # incident_id from `incident list`, or its 6-char num
 flashduty incident detail   "$ID" --fields incident_id,num,title,incident_severity,progress,ai_summary,root_cause,resolution,alert_cnt,start_time,channel_id,detail_url --output-format toon  # ① 详情 + AI summary + alert counts + channel
-flashduty incident alerts   "$ID"                             # ② contributing alerts (detail's embedded alerts are empty here)
+flashduty incident alerts   "$ID"                             # ② contributing alerts as an overview: counts, shared labels, groups by title (detail's embedded alerts are empty here)
 flashduty incident timeline "$ID"                             # ④ timeline  (or `incident feed "$ID"` for the paginated view)
-flashduty incident similar  "$ID" --limit 5 --output-format toon          # ⑤ similar past incidents (channel-backed; see Gotchas; compact by default)
+flashduty incident similar  "$ID" --limit 5 --fields incident_id,num,title,incident_severity,progress,start_time,close_time,root_cause,score,detail_url --output-format toon  # ⑤ similar past incidents (channel-backed; see Gotchas)
 flashduty incident post-mortem-list --channel-ids <channel-id> # ⑥ post-mortems for this incident's channel (verb card: reference/postmortem.md)
 flashduty change list --since 24h                              # ③ correlated changes — by shared labels + time; see reference/change.md
 flashduty incident list --since <start-15m> --until <start+15m> --limit 50 --fields incident_id,num,title,incident_severity,progress,start_time,channel_id --output-format toon  # ⑦ concurrent incidents — all channels, any progress, ±15 min around this incident's start_time (from ①)
@@ -250,13 +248,15 @@ Get incident detail
 List incidents
 - `--acker-ids` string
 - `--asc` bool
-- `--channel` string
+- `--channel-ids` int64Slice
 - `--closer-ids` string
 - `--creator-ids` string
 - `--ever-muted` bool
 - `--fields` string
 - `--has-unfinished-work-item` bool
 - `--incident-ids` string
+- `--integration-ids` string
+- `--integration-type` string
 - `--is-my-channel` bool
 - `--is-my-team` bool
 - `--is-rare` bool
@@ -275,7 +275,7 @@ List incidents
 
 ### list-by-ids <incident-id> [<id2>...]
 List incidents by IDs
-- `<incident-ids>` (positional, required) stringSlice — Incident IDs to query; obtain them from 'POST /incident/list'.
+- `<incident-ids>` (positional, required) stringSlice — Incident IDs to query, at most 100 per call; obtain them from 'POST /incident/list'.
 - response: `{items: [...], has_next_page, search_after_ctx, total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: account_id (integer); account_locale (string); account_name (string); account_time_zone (string); ack_time (string); active_alert_cnt (integer); ai_summary (string); alert_cnt (integer); alert_event_cnt (integer); alerts (array<object>); assigned_to (object); channel_id (integer); channel_name (string); channel_status (string); close_time (string); closer (object); closer_id (integer); created_at (string); creator (object); creator_id (integer); data_source_id (integer); data_source_ids (array<integer>); data_source_type (string); data_source_types (array<string>); dedup_key (string); deleted_at (string); description (string); detail_url (string); end_time (string); equals_md5 (string); ever_muted (boolean); fields (object); frequency (string); group_method (string); has_unfinished_work_item (boolean); images (array<object>); impact (string); incident_id (string); incident_severity (string); incident_status (string); integration_id (integer); integration_ids (array<integer>); integration_type (string); integration_types (array<string>); labels (object); last_time (string); links (array<object>); manual_overrides (array<string>); num (string); owner (object); owner_id (integer); post_mortem_id (string); progress (string); reporter_email (string); resolution (string); responders (array<object>); root_cause (string); silence_url (string); snoozed_before (string); start_time (string); team_id (integer); title (string); updated_at (string)
 
 ### merge <target_id>
@@ -323,10 +323,11 @@ Resolve incident
 - `--summary` string — Form summary recorded as a timeline comment. Accepted only when the resolution form contains a summary element.
 - body-only (`--data`): custom_fields (object); images (array<object>)
 
-### responder-add <person-id> [<id2>...]
+### responder-add <incident-id>
 Add incident responder
-- `--incident-id` string (required) — Incident ID (MongoDB ObjectID).
-- `<person-ids>` (positional, required) intSlice — Member IDs to add as responders. IDs that are already responders, or that do not exist in the account, are skipped.
+- `<incident-id>` (positional, required) string — Incident ID (MongoDB ObjectID).
+- `--person-ids` intSlice — Member IDs to add as responders (at most 100). IDs that are already responders, or that do not exist in the account, are skipped.
+- `--team-ids` intSlice — Team IDs whose members are added as responders (at most 20). Each team is expanded to its enabled members, merged with 'person_ids', and the result is capped at 100 responders.
 - body-only (`--data`): notify (object)
 
 ### sdp-request-list
@@ -340,10 +341,10 @@ Get ServiceDeskPlus linked incidents
 - `--page` int64 — Not supported; pagination uses only 'search_after_ctx', so this value is ignored. (min 0)
 - `--request-id` string — ServiceDeskPlus request ID. (≤64 chars)
 - `--search-after-ctx` string — Pagination cursor: leave empty for the first page, then pass the 'search_after_ctx' returned by the previous response.
-- `--since` string
+- `--since` string — Window start, written to start_time (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.
 - `--start-time` string — Window start, Unix seconds. Optional when 'incident_id' is provided. (min 0) Accepts a duration (7d, 24h), '+7d' for the future, 'now', a date, or Unix seconds.
 - `--status` string — Filter by sync status: 'success' or 'failed'. · enum: success | failed
-- `--until` string
+- `--until` string — Window end, written to end_time (Unix seconds); same forms as --since, plus '+2h' for the future.
 - response: `{items: [...], has_next_page, search_after_ctx, total}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: channel_id (integer); channel_name (string); created_at (string); error_message (string); incident_id (string); incident_title (string); integration_id (integer); request_id (string); request_link (string); status (string)
 
 ### similar <id>
@@ -355,6 +356,12 @@ Find similar incidents
 ### snooze <id> [<id2> ...]
 Snooze incidents
 - `--duration` string
+
+### summary
+Get incident summary
+- `--incident-id` string — Incident ID (MongoDB ObjectID).
+- `--num` string — Short incident ID (the 6-character uppercased id shown in the UI). Not unique — resolves to the most recent match. Supply either incident_id or num.
+- response: single object (`data` unwrapped to the top level) — fields: alert_cnt (integer); assignees (array<object>); channel_id (integer); channel_name (string); incident_id (string); incident_severity (string); num (string); progress (string); start_time (string); title (string)
 
 ### timeline <id>
 View incident timeline
@@ -530,14 +537,14 @@ Update a work item
 - **`similar` only works on channel-backed incidents** (those with a real `channel_id`). Manually created incidents with no channel return HTTP 400 "Channel not found" — this is expected, not transient. Fall back to `incident list --query "<keywords>"` for text search.
 - **`update` vs `reset`**: `update <id>` edits title/description/severity/custom fields. `reset <incident-id>` additionally supports `--impact`, `--root-cause`, `--resolution` (the AI narrative fields). Use `reset` for post-incident write-back.
 - **If `list` returns a `total`, use it instead of page-walking.** For "how many incidents are Triggered / Processing / Closed", run one filtered `incident list --progress <bucket> ...` per bucket and read the returned `total`. Do not fetch page 1/2/3 just to derive counts the server already computed.
-- **Search with `--query`, don't substring-match `title` from list output.** A structured list page that exceeds its byte budget comes back reduced to the leading rows that fit (a stderr note names the emitted count), so a local `jq test()` / `contains()` over `title` only sees the emitted prefix and can miss rows that really do match, and an empty result is indistinguishable from a genuine non-match. `--query` is a server-side full-text search over title/labels/content — correct regardless of projection, and cheaper than pulling pages to filter locally. (It also resolves a 24-char `incident_id` or 6-char `num` to a direct lookup.)
+- **Search with `--query`, don't substring-match `title` from list output.** A local `jq test()` / `contains()` over `title` only sees the pages you fetched, so it can miss rows that really do match. `--query` is a server-side full-text search over title/labels/content — it covers every incident in the window, and is cheaper than pulling pages to filter locally. (It also resolves a 24-char `incident_id` or 6-char `num` to a direct lookup.)
 - **Use `--fields` to keep list scans compact.** When the goal is to identify matching incidents or collect IDs/numbers/titles, project only the needed columns first, then fetch one target incident with `detail` / `alerts` / `timeline`. Keep `num` and `detail_url` in any projection or `grep`: a later sentence can link an incident only from a page URL that stayed in the output.
 - **`list` window cap**: `--since`/`--until` window must be < 31 days; `--limit` max 100. Empty result is authoritative — do not widen filters or retry.
 - **`get` has no time-window flags**: `get <id> [<id2>...]` takes one or more incident IDs, not a window — it has no `--since`, `--until`, `--start-time`, or `--end-time` at all, so passing one errors as an unknown flag rather than filtering; use `list` for time-range filtering.
 - **`merge` is irreversible**: source incidents are absorbed into target permanently. Always list and confirm both IDs before running.
 - **`remove --force`** bypasses the interactive confirmation prompt — never pass `--force` unless the user has explicitly said so.
 - **`assign` needs `--data` for the nested `assigned_to` object** (either `person_ids` or `escalate_rule_id`). Pass member IDs from `member list` in the API field: `--data '{"incident_ids":["<id>"],"assigned_to":{"person_ids":[101]}}'`. `reassign <id> --person <ids>` is simpler for direct member assignment.
-- **Responders live in the `responders` array on `detail` / `get` / `list` records — names come resolved, no `member list` join needed.** Canonical extraction: `flashduty incident detail <id> --json | jq -r '.responders[] | "\(.person_name) <\(.email)>"'`. On `get` the same array sits one level down because `get` prints a top-level array: `jq -r '.[0].responders[] | ...'`. Each responder object carries `person_id`, `person_name` (server-resolved display name), `email`, `assigned_at`, `acknowledged_at` (`0` until acknowledged), and `as` (role label). Two selection traps: `list` omits `responders` from its default compact projection — add it via `--fields ...,responders`; and `detail --fields` projects only what you name — include `responders` in the list or the key is absent (absent ≠ empty). In plain-text mode both `detail` and single-id `get` already print a `Responders: name1, name2` line.
+- **Responders live in the `responders` array on `detail` / `get` / `list` records — names come resolved, no `member list` join needed.** Canonical extraction: `flashduty incident detail <id> --json | jq -r '.responders[] | "\(.person_name) <\(.email)>"'`. On `get` the same array sits one level down because `get` prints a top-level array: `jq -r '.[0].responders[] | ...'`. Each responder object carries `person_id`, `person_name` (server-resolved display name), `email`, `assigned_at`, `acknowledged_at` (`0` until acknowledged), and `as` (role label). Selection trap: `list --fields` and `detail --fields` project only what you name — include `responders` in the list or the key is absent (absent ≠ empty). In plain-text mode both `detail` and single-id `get` already print a `Responders: name1, name2` line.
 
 ## Worked example
 
