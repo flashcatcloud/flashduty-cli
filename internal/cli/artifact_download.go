@@ -83,8 +83,12 @@ API: POST /safari/artifact/gallery/get, POST /safari/artifact/sign, GET /safari/
   flashduty safari artifact-download "https://console.flashcat.cloud/ai-sre/artifacts/art_VnfrWic8UbB9q3EfYR4Gmg" -o - | head`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			kind, id, err := parseArtifactRef(args[0])
+			if err != nil {
+				return err
+			}
 			return runCommand(cmd, args, func(ctx *RunContext) error {
-				return runArtifactDownload(ctx, args[0], output)
+				return runArtifactDownload(ctx, kind, id, output)
 			})
 		},
 	}
@@ -99,19 +103,23 @@ type artifactDownloadResult struct {
 	FileID      string `json:"file_id,omitempty" toon:"file_id,omitempty"`
 }
 
-func runArtifactDownload(ctx *RunContext, ref, output string) error {
+func parseArtifactRef(ref string) (kind, id string, err error) {
 	m := artifactRefRe.FindStringSubmatch(ref)
 	if m == nil {
-		return fmt.Errorf("%q has no artifact ID (art_…) or file ID (pf_…)", ref)
+		return "", "", fmt.Errorf("%q has no artifact ID (art_…) or file ID (pf_…)", ref)
 	}
-	fileID := m[0]
-	if m[1] == "art" {
-		item, _, err := ctx.Client.Artifacts.ReadGet(cmdContext(ctx.Cmd), &flashduty.ArtifactIDRequest{ArtifactID: m[0]})
+	return m[1], m[0], nil
+}
+
+func runArtifactDownload(ctx *RunContext, kind, id, output string) error {
+	fileID := id
+	if kind == "art" {
+		item, _, err := ctx.Client.Artifacts.ReadGet(cmdContext(ctx.Cmd), &flashduty.ArtifactIDRequest{ArtifactID: id})
 		if err != nil {
 			return err
 		}
 		if item.FileID == "" {
-			return fmt.Errorf("artifact %s has no file to download", m[0])
+			return fmt.Errorf("artifact %s has no file to download", id)
 		}
 		fileID = item.FileID
 	}
