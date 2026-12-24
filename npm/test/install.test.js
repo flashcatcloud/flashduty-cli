@@ -221,7 +221,8 @@ test("bin/flashduty.js forwards arguments and exit code from the installed binar
     "#!/bin/sh\necho \"args:$*\"\nexit 42\n",
     { mode: 0o755 }
   );
-  fs.writeFileSync(path.join(vendorBin, ".version"), "v1.12.0\n");
+  const pkg = JSON.parse(fs.readFileSync(path.join(fakePkg, "package.json"), "utf8"));
+  fs.writeFileSync(path.join(vendorBin, ".version"), `v${pkg.version}\n`);
 
   const proc = spawnSync(process.execPath, [path.join(fakePkg, "bin", "flashduty.js"), "incident", "list"], {
     encoding: "utf8",
