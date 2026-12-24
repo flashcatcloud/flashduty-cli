@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -285,6 +287,123 @@ func TestLoginRejectsBothMethodFlags(t *testing.T) {
 	_, err := execCommand("login", "--browser", "--app-key")
 	if err == nil || !strings.Contains(err.Error(), "none of the others can be") {
 		t.Fatalf("error = %v, want --browser and --app-key rejected together", err)
+	}
+}
+
+func TestLoginRejectsNoBrowserWithAppKey(t *testing.T) {
+	setupAuthTest(t)
+	readAppKeyFn = failAppKey(t)
+	openBrowserFn = failBrowser(t)
+
+	_, err := execCommand("login", "--no-browser", "--app-key")
+	if err == nil || !strings.Contains(err.Error(), "none of the others can be") {
+		t.Fatalf("error = %v, want --no-browser and --app-key rejected together", err)
+	}
+}
+
+// urlWatcher buffers writes and invokes onURL once for the first http(s) URL
+// written to it. Used to simulate an external caller reading stderr and
+// opening the printed sign-in URL.
+type urlWatcher struct {
+	mu    sync.Mutex
+	buf   bytes.Buffer
+	fired bool
+	wg    sync.WaitGroup
+	onURL func(string)
+}
+
+var httpURLPattern = regexp.MustCompile(`(https?://[^\s"'<>]+)\s`)
+
+func (w *urlWatcher) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n, err := w.buf.Write(p)
+	if !w.fired {
+		if m := httpURLPattern.FindStringSubmatch(w.buf.String()); len(m) == 2 {
+			u := m[1]
+			w.fired = true
+			w.wg.Add(1)
+			go func() {
+				defer w.wg.Done()
+				w.onURL(u)
+			}()
+		}
+	}
+	return n, err
+}
+
+func (w *urlWatcher) Wait() {
+	w.wg.Wait()
+}
+
+func (w *urlWatcher) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.buf.String()
+}
+
+func TestLoginWithNoBrowserPrintsURLWithoutOpeningBrowser(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{name: "no-browser alone", args: []string{"login", "--no-browser"}},
+		{name: "browser and no-browser", args: []string{"login", "--browser", "--no-browser"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAuthTest(t)
+			f := newFakeFlashduty(t)
+			openBrowserFn = failBrowser(t)
+			readAppKeyFn = failAppKey(t)
+
+			var gotURL string
+			var urlMu sync.Mutex
+			watcher := &urlWatcher{
+				onURL: func(u string) {
+					urlMu.Lock()
+					gotURL = u
+					urlMu.Unlock()
+					_ = f.browser(t)(u)
+				},
+			}
+
+			resetCommandFlags(rootCmd)
+			outBuf := new(bytes.Buffer)
+			rootCmd.SetOut(outBuf)
+			rootCmd.SetErr(watcher)
+			args := append(append([]string(nil), tc.args...), "--base-url", f.srv.URL)
+			err := executeArgs(args)
+			watcher.Wait()
+			rootCmd.SetArgs(nil)
+			rootCmd.SetOut(nil)
+			rootCmd.SetErr(nil)
+			resetCommandFlags(rootCmd)
+
+			if err != nil {
+				t.Fatalf("login %v: %v\nstdout=%s\nstderr=%s", tc.args, err, outBuf.String(), watcher.String())
+			}
+			stderr := watcher.String()
+			if !strings.Contains(stderr, "Open this URL in a browser on this machine to sign in to Flashduty:") {
+				t.Errorf("stderr = %q, want --no-browser prompt", stderr)
+			}
+			if strings.Contains(stderr, "Opening your browser") {
+				t.Errorf("stderr = %q, must not claim browser was opened", stderr)
+			}
+			urlMu.Lock()
+			captured := gotURL
+			urlMu.Unlock()
+			if !strings.HasPrefix(captured, f.srv.URL+"/oauth/authorize?") {
+				t.Errorf("captured URL = %q, want authorize endpoint", captured)
+			}
+			if !strings.Contains(outBuf.String(), "Logged in successfully.") || !strings.Contains(outBuf.String(), "Ada") {
+				t.Errorf("stdout = %q, want login success and identity", outBuf.String())
+			}
+			cfg := readConfig(t)
+			if cfg.OAuth == nil || cfg.OAuth.AccessToken != "oauth:a1" {
+				t.Errorf("saved config = %+v, want OAuth sign-in saved", cfg)
+			}
+		})
 	}
 }
 

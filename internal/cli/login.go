@@ -39,7 +39,7 @@ var loginStdinFn = func() (io.Reader, bool) { return os.Stdin, term.IsTerminal(i
 const maxMethodAttempts = 3
 
 func newLoginCmd() *cobra.Command {
-	var useAppKey, useBrowser bool
+	var useAppKey, useBrowser, noBrowser bool
 	cmd := &cobra.Command{
 		Use:   "login",
 		Short: "Sign in to Flashduty",
@@ -49,12 +49,13 @@ Login asks how to sign in:
   1) Browser sign-in: opens your browser to sign in with your Flashduty
      account (OAuth). If no browser opens, visit the printed URL in a browser
      on this machine: the sign-in returns to a local address (127.0.0.1) that
-     only this machine can reach.
+     only this machine can reach. Pass --no-browser to print the sign-in URL
+     and wait for the callback without launching a browser automatically.
   2) App Key: enter an App Key (console: My → APP Key). Use this on a server
      or over SSH.
---browser or --app-key picks the method without asking. Without a terminal,
-one of them is required; automation can set FLASHDUTY_APP_KEY instead of
-logging in.
+--browser, --no-browser, or --app-key picks the method without asking. Without
+a terminal, one of them is required; automation can set FLASHDUTY_APP_KEY
+instead of logging in.
 
 Login saves the credential and the base URL to ~/.flashduty/config.yaml (mode
 0600), replacing the credential saved before. A browser sign-in refreshes its
@@ -64,6 +65,7 @@ login' again.
 ` + credentialPrecedence,
 		Example: `  flashduty login
   flashduty login --browser
+  flashduty login --no-browser
   flashduty login --app-key
   flashduty login --base-url https://api.example.com`,
 		Args: cobra.NoArgs,
@@ -79,6 +81,9 @@ login' again.
 				cfg.BaseURL = flagBaseURL
 			}
 
+			if noBrowser {
+				useBrowser = true
+			}
 			if !useAppKey && !useBrowser {
 				useAppKey, err = askAppKeyMethod(cmd)
 				if err != nil {
@@ -89,7 +94,7 @@ login' again.
 			if useAppKey {
 				client, err = loginWithAppKey(cmd, cfg)
 			} else {
-				client, err = loginWithBrowser(cmd, cfg)
+				client, err = loginWithBrowser(cmd, cfg, noBrowser)
 			}
 			if err != nil {
 				return err
@@ -115,8 +120,10 @@ login' again.
 		},
 	}
 	cmd.Flags().BoolVar(&useBrowser, "browser", false, "Sign in with a browser without asking")
+	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "Print the sign-in URL instead of opening a browser")
 	cmd.Flags().BoolVar(&useAppKey, "app-key", false, "Sign in with an App Key typed at a prompt without asking")
 	cmd.MarkFlagsMutuallyExclusive("browser", "app-key")
+	cmd.MarkFlagsMutuallyExclusive("no-browser", "app-key")
 	return cmd
 }
 
@@ -126,7 +133,7 @@ login' again.
 func askAppKeyMethod(cmd *cobra.Command) (bool, error) {
 	in, isTerminal := loginStdinFn()
 	if !isTerminal {
-		return false, errors.New("stdin is not a terminal: pass --app-key or --browser, or set FLASHDUTY_APP_KEY for automation")
+		return false, errors.New("stdin is not a terminal: pass --app-key, --browser, or --no-browser, or set FLASHDUTY_APP_KEY for automation")
 	}
 	w := cmd.ErrOrStderr()
 	_, _ = fmt.Fprint(w, "How would you like to sign in?\n  1) Browser sign-in (opens a browser on this machine)\n  2) App Key (use this on a server or over SSH)\n")
@@ -146,7 +153,7 @@ func askAppKeyMethod(cmd *cobra.Command) (bool, error) {
 		}
 		_, _ = fmt.Fprintf(w, "%q is not a choice.\n", strings.TrimSpace(line))
 	}
-	return false, fmt.Errorf("no valid sign-in method after %d attempts: enter 1 or 2, or pass --browser or --app-key", maxMethodAttempts)
+	return false, fmt.Errorf("no valid sign-in method after %d attempts: enter 1 or 2, or pass --browser, --no-browser, or --app-key", maxMethodAttempts)
 }
 
 // loginWithAppKey prompts for an App Key and stores it in cfg, replacing a
@@ -170,17 +177,23 @@ func loginWithAppKey(cmd *cobra.Command, cfg *config.Config) (*flashduty.Client,
 // loginWithBrowser signs in through the authorization server cfg.BaseURL
 // advertises and stores the tokens in cfg, replacing a saved App Key. It
 // returns a client for resolving the identity.
-func loginWithBrowser(cmd *cobra.Command, cfg *config.Config) (*flashduty.Client, error) {
+func loginWithBrowser(cmd *cobra.Command, cfg *config.Config, noBrowser bool) (*flashduty.Client, error) {
 	ctx, cancel := context.WithTimeout(cmd.Context(), browserLoginTimeout)
 	defer cancel()
 
-	_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "No browser on this host? Open the URL below on another machine that forwards the redirect_uri port to this host (ssh -L), or run 'flashduty login --app-key'.")
+	if !noBrowser {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "No browser on this host? Open the URL below on another machine that forwards the redirect_uri port to this host (ssh -L), or run 'flashduty login --app-key'.")
+	}
 	hc := &http.Client{Timeout: 30 * time.Second}
 	md, err := oauth.Discover(ctx, hc, cfg.BaseURL)
 	if err != nil {
 		return nil, err
 	}
 	tok, err := oauth.Login(ctx, hc, md, func(authURL string) {
+		if noBrowser {
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Open this URL in a browser on this machine to sign in to Flashduty:\n\n  %s\n\nWaiting for the sign-in to finish...\n", authURL)
+			return
+		}
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Opening your browser to sign in to Flashduty. If it does not open, visit this URL in a browser on this machine:\n\n  %s\n\nWaiting for the sign-in to finish...\n", authURL)
 		_ = openBrowserFn(authURL)
 	})

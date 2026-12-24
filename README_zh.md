@@ -25,7 +25,7 @@
 | 安装脚本 | macOS、Linux：`https://static.flashduty.com/flashduty-cli/install.sh`。Windows（PowerShell）：`https://static.flashduty.com/flashduty-cli/install.ps1` |
 | 安装位置 | `PATH` 上已有 `flashduty` 所在目录，没有则 `/usr/local/bin`；该目录需要 sudo 密码而脚本无法询问时，装到 `~/.local/bin`。Windows：`~\.flashduty\bin`。见[安装选项](#安装选项) |
 | 手动下载 | [GitHub Releases](https://github.com/flashcatcloud/flashduty-cli/releases)：解压后把 `flashduty` 放到 `PATH` 中 |
-| 登录 | `flashduty login --browser`：在同一台机器的浏览器中用 OAuth 登录（登录完成后回跳到 `127.0.0.1`），最多等待 5 分钟。`flashduty login --app-key`：在隐藏输入中键入 APP Key（控制台：我的 → APP Key），适用于服务器或 SSH。不带参数的 `flashduty login` 会询问用哪种，需要终端 |
+| 登录 | `flashduty login --browser`：在同一台机器的浏览器中用 OAuth 登录（登录完成后回跳到 `127.0.0.1`），最多等待 5 分钟；加 `--no-browser`（或单独传 `--no-browser`）仅打印登录链接而不自动拉起浏览器。`flashduty login --app-key`：在隐藏输入中键入 APP Key（控制台：我的 → APP Key），适用于服务器或 SSH。不带参数的 `flashduty login` 会询问用哪种，需要终端 |
 | 脚本与 CI | 设置 `FLASHDUTY_APP_KEY`，无需登录。凭据优先级见[认证与配置](#认证与配置) |
 | 私有化部署 | `--base-url`、`FLASHDUTY_BASE_URL` 或 `flashduty config set base_url <url>`（默认 `https://api.flashcat.cloud`），设置后再登录 |
 
@@ -64,6 +64,7 @@ npx skills add flashcatcloud/flashduty-cli -y -g
 |------|------|--------|
 | `FLASHDUTY_VERSION` | 安装指定版本（如 `v1.5.12`） | 最新版 |
 | `FLASHDUTY_INSTALL_DIR` | 安装目录 | 见[接入](#接入) |
+| `FLASHDUTY_NO_COMPLETION` | 设为 `1` 以跳过 shell 补全安装（`install.sh`） | 未设置 |
 | `INSTALLED_NAME` | 安装后的命令名，如 `fduty` | `flashduty` |
 | `MIRROR_URL` | 下载镜像地址（必须是 `https://`） | `https://static.flashduty.com/flashduty-cli` |
 

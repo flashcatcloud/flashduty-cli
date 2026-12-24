@@ -25,7 +25,7 @@ English | [中文](README_zh.md)
 | Install script | macOS, Linux: `https://static.flashduty.com/flashduty-cli/install.sh`. Windows (PowerShell): `https://static.flashduty.com/flashduty-cli/install.ps1` |
 | Install location | The directory of the `flashduty` already on `PATH`, else `/usr/local/bin`; when that needs a sudo password the script can't ask for, `~/.local/bin`. Windows: `~\.flashduty\bin`. See [Installer options](#installer-options) |
 | Manual download | [GitHub Releases](https://github.com/flashcatcloud/flashduty-cli/releases): extract the archive and put `flashduty` on `PATH` |
-| Sign in | `flashduty login --browser`: OAuth in a browser on the same machine (the sign-in returns to `127.0.0.1`); waits up to 5 minutes. `flashduty login --app-key`: type an APP key (console: My → APP Key) at a hidden prompt; use it on a server or over SSH. Plain `flashduty login` asks which, and needs a terminal |
+| Sign in | `flashduty login --browser`: OAuth in a browser on the same machine (the sign-in returns to `127.0.0.1`); waits up to 5 minutes. Add `--no-browser` (or pass `--no-browser` alone) to print the sign-in URL without launching a browser automatically. `flashduty login --app-key`: type an APP key (console: My → APP Key) at a hidden prompt; use it on a server or over SSH. Plain `flashduty login` asks which, and needs a terminal |
 | Scripts and CI | Set `FLASHDUTY_APP_KEY` instead of logging in. Which credential wins: [Authentication and configuration](#authentication-and-configuration) |
 | Private deployment | `--base-url`, `FLASHDUTY_BASE_URL`, or `flashduty config set base_url <url>` (default `https://api.flashcat.cloud`); log in after setting it |
 
@@ -64,6 +64,7 @@ Never ask me to paste an APP key into this chat. If browser sign-in can't work h
 |----------|-------------|---------|
 | `FLASHDUTY_VERSION` | Install a specific version (e.g. `v1.5.12`) | latest |
 | `FLASHDUTY_INSTALL_DIR` | Install directory | see [Setup](#setup) |
+| `FLASHDUTY_NO_COMPLETION` | Set to `1` to skip shell completion setup (`install.sh`) | unset |
 | `INSTALLED_NAME` | Command name to install as, such as `fduty` | `flashduty` |
 | `MIRROR_URL` | Release asset mirror (must be `https://`) | `https://static.flashduty.com/flashduty-cli` |
 
