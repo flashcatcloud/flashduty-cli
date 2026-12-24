@@ -51,3 +51,28 @@ jobs:
       # which has no make).
       - name: Check skill command-cards
         run: go run ./internal/cmd/skilldoc check
+
+  npm:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run npm wrapper tests
+        working-directory: npm
+        run: npm test
+
+      - name: Verify npm pack contents
+        working-directory: npm
+        run: npm pack --dry-run
