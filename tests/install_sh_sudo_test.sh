@@ -252,6 +252,45 @@ test_refuses_runner_managed_copy() {
     assert_file_missing "${install_dir}/flashduty"
 }
 
+test_no_completion_skips_shell_completion() {
+    home_dir="${TMP_DIR}/home-no-comp"
+    install_dir="${TMP_DIR}/bin-no-comp"
+    xdg_skip="${TMP_DIR}/xdg-skip"
+    xdg_keep="${TMP_DIR}/xdg-keep"
+    out_skip="${TMP_DIR}/no-comp-skip.out"
+    out_keep="${TMP_DIR}/no-comp-keep.out"
+    mkdir -p "${home_dir}" "${install_dir}"
+
+    env PATH="${FAKE_BIN}:$PATH" \
+        HOME="${home_dir}" \
+        SHELL=/bin/bash \
+        XDG_DATA_HOME="${xdg_skip}" \
+        FLASHDUTY_VERSION=v9.9.9 \
+        MIRROR_URL=https://mirror.example/flashduty-cli \
+        FLASHDUTY_INSTALL_DIR="${install_dir}" \
+        FLASHDUTY_NO_COMPLETION=1 \
+        sh < "${ROOT}/install.sh" > "${out_skip}" 2>&1
+
+    assert_file_exists "${install_dir}/flashduty"
+    assert_file_missing "${xdg_skip}/bash-completion/completions/flashduty"
+    if grep -Fq "completion" "${out_skip}"; then
+        echo "unexpected completion output when FLASHDUTY_NO_COMPLETION=1:" >&2
+        cat "${out_skip}" >&2
+        exit 1
+    fi
+
+    env PATH="${FAKE_BIN}:$PATH" \
+        HOME="${home_dir}" \
+        SHELL=/bin/bash \
+        XDG_DATA_HOME="${xdg_keep}" \
+        FLASHDUTY_VERSION=v9.9.9 \
+        MIRROR_URL=https://mirror.example/flashduty-cli \
+        FLASHDUTY_INSTALL_DIR="${install_dir}" \
+        sh < "${ROOT}/install.sh" > "${out_keep}" 2>&1
+
+    assert_file_exists "${xdg_keep}/bash-completion/completions/flashduty"
+}
+
 make_fixtures
 make_fake_commands
 test_non_tty_falls_back_to_user_bin
@@ -259,3 +298,4 @@ test_tty_prompts_for_interactive_sudo
 test_replaces_copy_already_on_path
 test_warns_when_copy_on_path_shadows_install
 test_refuses_runner_managed_copy
+test_no_completion_skips_shell_completion

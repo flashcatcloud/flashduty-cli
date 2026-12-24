@@ -3,17 +3,18 @@
 # Usage: curl -sSL https://static.flashduty.com/flashduty-cli/install.sh | sh
 #
 # Environment:
-#   FLASHDUTY_VERSION      Install a specific version (e.g. v0.1.2). Default: latest.
-#   FLASHDUTY_INSTALL_DIR  Install directory. Default: the directory of the
-#                          flashduty already on PATH, else /usr/local/bin.
-#   INSTALLED_NAME         Installed command name. Default: flashduty.
-#   MIRROR_URL             Fetch release assets from this https mirror prefix.
-#                          Default: https://static.flashduty.com/flashduty-cli.
-#                          The mirror must replicate
-#                          GitHub's release layout
-#                          (<MIRROR_URL>/releases/download/<tag>/<asset>) and expose
-#                          a plain-text <MIRROR_URL>/releases/latest file containing
-#                          the latest tag.
+#   FLASHDUTY_VERSION        Install a specific version (e.g. v0.1.2). Default: latest.
+#   FLASHDUTY_INSTALL_DIR    Install directory. Default: the directory of the
+#                            flashduty already on PATH, else /usr/local/bin.
+#   FLASHDUTY_NO_COMPLETION  Set to 1 to skip shell completion setup.
+#   INSTALLED_NAME           Installed command name. Default: flashduty.
+#   MIRROR_URL               Fetch release assets from this https mirror prefix.
+#                            Default: https://static.flashduty.com/flashduty-cli.
+#                            The mirror must replicate
+#                            GitHub's release layout
+#                            (<MIRROR_URL>/releases/download/<tag>/<asset>) and expose
+#                            a plain-text <MIRROR_URL>/releases/latest file containing
+#                            the latest tag.
 set -e
 
 REPO="flashcatcloud/flashduty-cli"
@@ -342,8 +343,10 @@ main() {
     fi
 
     # Best-effort shell completion; never fail the install over it.
-    BIN="${INSTALL_DIR}/${INSTALLED_NAME}"
-    setup_completion || true
+    if [ "${FLASHDUTY_NO_COMPLETION:-}" != "1" ]; then
+        BIN="${INSTALL_DIR}/${INSTALLED_NAME}"
+        setup_completion || true
+    fi
 
     info "Run '${INSTALLED_NAME} version' to verify"
 }
