@@ -16,7 +16,7 @@ func genFacetsFacetCountCmd() *cobra.Command {
 	var fKind string
 	var fLimit int64
 	var fScope string
-	var fSql string
+	var fSQL string
 	var fStartTime int64
 	var fType string
 	var fSince, fUntil string
@@ -71,7 +71,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 						body["scope"] = fScope
 					}
 					if cmd.Flags().Changed("sql") {
-						body["sql"] = fSql
+						body["sql"] = fSQL
 					}
 					if cmd.Flags().Changed("start-time") {
 						body["start_time"] = fStartTime
@@ -105,7 +105,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().StringVar(&fKind, "kind", "", "Symbol kind, used only when 'scope' is 'sourcemap' and only meaningful for 'android'/'harmony': 'mapping' (default) selects ProGuard/R8 mappings or ArkTS sourcemaps, 'native' selects native .so symbols. [mapping, native]")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Maximum number of top values to return. Default 100, maximum 100. (max 100)")
 	cmd.Flags().StringVar(&fScope, "scope", "", "RUM data scope to query. One of: | Value | Meaning | |---|---| | 'session' | User sessions | | 'view' | Page views | | 'action' | User actions | | 'error' | Error events | | 'resource' | Resource loads | | 'long_task' | Long tasks | | 'vital' | Performance vitals (Web Vitals, etc.) | | 'issue' | Aggregated error-tracking issues | | 'sourcemap' | Sourcemap / symbol files | (required) [session, view, action, error, resource, long_task, vital, issue, sourcemap]")
-	cmd.Flags().StringVar(&fSql, "sql", "", "Bare SQL 'WHERE' condition (without the 'WHERE' keyword) for extra filtering, such as 'env = 'prod''. A second statement, a subquery or a 'UNION' is rejected; a value that merely contains the word 'select' is plain text. A value list in a filter ('field IN (...)') may hold at most 100 values.")
+	cmd.Flags().StringVar(&fSQL, "sql", "", "Bare SQL 'WHERE' condition (without the 'WHERE' keyword) for extra filtering, such as 'env = 'prod''. A second statement, a subquery or a 'UNION' is rejected; a value that merely contains the word 'select' is plain text. A value list in a filter ('field IN (...)') may hold at most 100 values.")
 	cmd.Flags().Int64Var(&fStartTime, "start-time", 0, "Start of the time range, Unix epoch milliseconds. (required)")
 	cmd.Flags().StringVar(&fType, "type", "", "Symbol-store platform, used only when 'scope' is 'sourcemap'. Defaults to 'browser' when omitted; 'web' and 'javascript' are accepted aliases of 'browser'. | Value | Store queried | |---|---| | 'browser' / 'web' / 'javascript' | JavaScript sourcemaps (excluding HarmonyOS ArkTS and React Native rows) | | 'android' | Android ProGuard/R8 mappings; with 'kind=native', Android NDK .so symbols | | 'ios' | iOS dSYM symbols | | 'miniprogram' | WeChat mini program sourcemaps | | 'harmony' | HarmonyOS ArkTS sourcemaps; with 'kind=native', HarmonyOS .so symbols | | 'flutter' | Flutter Dart AOT symbols | | 'electron' | Electron Breakpad symbols | | 'react-native' | React Native JS sourcemaps | [browser, web, javascript, android, ios, miniprogram, harmony, flutter, electron, react-native]")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start_time (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start-time/--end-time also sets is an error.")

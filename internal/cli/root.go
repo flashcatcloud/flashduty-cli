@@ -171,6 +171,10 @@ func init() {
 	// `monit` group so the operation stays reachable at its path-name.
 	attachMonitPrometheusLabelValues(rootCmd)
 
+	// Observability Prometheus-compatible /o11y/api/v1/* endpoints return native
+	// Prometheus JSON payloads and are served by hand-written SDK methods.
+	attachO11yPrometheus(rootCmd)
+
 	// Multipart uploads are excluded from generation (non-JSON request body);
 	// attach their curated leaves to the generated path groups.
 	attachEnrichmentMappingDataUpload(rootCmd)

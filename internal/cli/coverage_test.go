@@ -35,6 +35,17 @@ var curatedOperationIDs = map[string]bool{
 	// source's native (non-enveloped) payload. Served by a curated command
 	// built on the hand-written SDK method (see monit_prometheus_label_values.go).
 	"monit-prometheus-read-label-values": true,
+	// Native Prometheus HTTP API endpoints under /o11y/api/v1/* return
+	// Prometheus's own envelope and are served by curated commands built on
+	// hand-written SDK methods (see o11y_prometheus.go).
+	"o11y-metric-promql-read-buildinfo":       true,
+	"o11y-metric-promql-read-label-values":    true,
+	"o11y-metric-promql-read-labels":          true,
+	"o11y-metric-promql-read-metadata":        true,
+	"o11y-metric-promql-read-query":           true,
+	"o11y-metric-promql-read-query-exemplars": true,
+	"o11y-metric-promql-read-query-range":     true,
+	"o11y-metric-promql-read-series":          true,
 }
 
 // loadSpecOps reads every public GET/POST operation from the openapi spec
