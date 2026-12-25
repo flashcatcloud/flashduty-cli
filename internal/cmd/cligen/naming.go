@@ -18,6 +18,7 @@ var initialisms = map[string]string{
 	"sso": "SSO", "saml": "SAML", "oidc": "OIDC", "ldap": "LDAP", "ts": "TS",
 	"ack": "Ack", "ok": "OK", "ttl": "TTL", "cpu": "CPU", "qps": "QPS",
 	"sla": "SLA", "mttr": "MTTR", "utc": "UTC", "tz": "TZ", "ui": "UI",
+	"o11y": "O11y", "slo": "SLO", "slos": "SLOs", "sql": "SQL", "k8s": "K8s", "promql": "PromQL", "red": "RED",
 }
 
 // tokens splits an identifier (kebab, snake, or camelCase) into lowercase words.
@@ -53,7 +54,7 @@ func splitCamel(s string) []string {
 		switch {
 		case isLower(prev) && isUpper(cur):
 			boundary = true
-		case isUpper(prev) && isUpper(cur) && i+1 < n && isLower(runes[i+1]):
+		case isUpper(prev) && isUpper(cur) && i+1 < n && isLower(runes[i+1]) && !isPluralS(runes, i+1):
 			boundary = true
 		}
 		if boundary {
@@ -63,6 +64,12 @@ func splitCamel(s string) []string {
 	}
 	words = append(words, strings.ToLower(string(runes[start:])))
 	return words
+}
+
+// isPluralS reports whether runes[j] is a lone plural "s" closing an uppercase
+// run: it ends the word or is followed by an uppercase letter.
+func isPluralS(runes []rune, j int) bool {
+	return runes[j] == 's' && (j+1 == len(runes) || (runes[j+1] >= 'A' && runes[j+1] <= 'Z'))
 }
 
 func pascalToken(w string) string {
@@ -85,6 +92,9 @@ func serviceName(tag string) string {
 	// Monitors and RUM both tag "Dashboards"; this mirrors the SDK's service name.
 	if tag == "RUM/Dashboards" {
 		return "RumDashboards"
+	}
+	if strings.HasPrefix(tag, "Observability/") {
+		return "O11y" + pascal(tokens(strings.TrimPrefix(tag, "Observability/")))
 	}
 	seg := tag
 	if i := strings.LastIndex(tag, "/"); i >= 0 {
