@@ -1,8 +1,13 @@
 # flashduty o11y (alerts & SLOs) — command card
 
-Prereq: `SKILL.md` and `reference/o11y.md` read. Covers Observability alert rules, alert groups/folders, active alert evaluation/history, muting/silences, and SLO definitions, status, and error budgets.
+Prereq: `SKILL.md` and `reference/o11y.md` read. Covers Observability alert rules, recording rule groups, alert instances, and SLO definitions, status, and error budgets.
 
-Read verbs are free. Mutating verbs (`*-create`, `*-update`, `*-delete`, `*-toggle`, `*-batch-*`) change state — confirm before running, and back up existing rule/SLO definitions before overwriting or deleting.
+## Quick hints
+
+- **SQL alert expressions need explicit `AS` aliases**: `alert-rule-sql-columns` rejects unaliased expressions like `count()` — write `SELECT service, count() AS cnt FROM logs GROUP BY service`.
+- **Bound `alert-instance-list`**: default `--limit` is 100 (can exceed 80 KB); pass `--limit 10` or filter by `--status firing` first.
+
+Read verbs are free. Mutating verbs (`*-create`, `*-update`, `*-delete`, `*-enable`, `*-disable`, `*-save`, `*-batch-*`, `*-close`) change state — confirm before running, and back up existing rule/SLO definitions before overwriting or deleting.
 
 <!-- GENERATED:o11y[alert,slo] START · 由 flashduty __dump-commands 同步 · 勿手改 fence 内 -->
 
@@ -48,9 +53,12 @@ List Alert Instances
 ### alert-instance-series
 Query Alert Instance Time Series
 - `--alert-key` string (required) — Alert instance identifier.
+- `--end` int64 (required) — Range end (Unix timestamp in milliseconds or RFC 3339 / relative time string).
 - `--max-points` int64 — Optional maximum number of points.
+- `--since` string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+- `--start` int64 (required) — Range start (Unix timestamp in milliseconds or RFC 3339 / relative time string).
 - `--timezone` string — Optional IANA timezone.
-- body-only (`--data`): end (any) (required); start (any) (required)
+- `--until` string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
 - response: single object (`data` unwrapped to the top level) — fields: alert_key (string); count_basis (string); covered_from (string); data_delay_seconds (integer); end (string); eval_step (integer); partial (boolean); pushdown_reason (string); pushed_down (boolean); rule_id (string); rule_type (string); series (array<object>); start (string); step (integer); step_adjusted (boolean); step_adjusted_reason (string); timezone (string); warnings (array<object>); window (integer)
 
 ### alert-object-firing-list
@@ -199,9 +207,13 @@ List Alert Rules
 
 ### alert-rule-preview
 Preview Alert Rule
+- `--end` int64 — Optional range end, Unix timestamp in milliseconds (default now).
 - `--limit` int64 — Maximum top groups to return (1 to 20, default 6).
+- `--since` string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+- `--start` int64 — Optional range start, Unix timestamp in milliseconds (default 6h ago, max 7d).
 - `--timezone` string — Optional IANA timezone.
-- body-only (`--data`): end (any); rule (object) (required); start (any)
+- `--until` string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
+- body-only (`--data`): rule (object) (required)
 - response: single object (`data` unwrapped to the top level) — fields: count_basis (string); covered_from (string); data_delay_seconds (integer); end (string); eval_step (integer); group_count (integer); groups (array<object>); levels (array<object>); op (string); over_threshold (integer); partial (boolean); recovery_threshold (number); replay (any); rule_type (string); start (string); step (integer); timezone (string); warnings (array<object>); window (integer)
 
 ### alert-rule-revision-info <rule-id>

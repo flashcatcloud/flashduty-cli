@@ -1,11 +1,15 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
+	"strconv"
 
 	flashduty "github.com/flashcatcloud/go-flashduty"
 	"github.com/spf13/cobra"
+
+	"github.com/flashcatcloud/flashduty-cli/internal/timeutil"
 )
 
 func addStringIfSet(q url.Values, k, v string) {
@@ -22,11 +26,63 @@ func addRepeated(q url.Values, k string, vals []string) {
 	}
 }
 
+type o11yPromDisplay struct {
+	Status    string   `json:"status"`
+	Data      any      `json:"data,omitempty"`
+	ErrorType string   `json:"errorType,omitempty"`
+	Error     string   `json:"error,omitempty"`
+	Warnings  []string `json:"warnings,omitempty"`
+}
+
 func printO11yProm(ctx *RunContext, out *flashduty.O11yPrometheusResponse, err error) error {
 	if err != nil {
 		return err
 	}
-	return printGenericResult(ctx, out, nil, listDefaults{})
+	if out == nil {
+		return printGenericResult(ctx, out, nil, listDefaults{})
+	}
+	disp := &o11yPromDisplay{
+		Status:    out.Status,
+		ErrorType: out.ErrorType,
+		Error:     out.Error,
+		Warnings:  out.Warnings,
+	}
+	if len(out.Data) > 0 {
+		var decoded any
+		if uerr := json.Unmarshal(out.Data, &decoded); uerr == nil {
+			disp.Data = decoded
+		} else {
+			disp.Data = string(out.Data)
+		}
+	}
+	return printGenericResult(ctx, disp, nil, listDefaults{})
+}
+
+func resolvePromRange(start, end, since, until string) (string, string, error) {
+	if since != "" || until != "" {
+		if start != "" || end != "" {
+			return "", "", fmt.Errorf("cannot combine --since/--until with --start/--end")
+		}
+		if since == "" {
+			return "", "", fmt.Errorf("--since is required when --until is set")
+		}
+		s, err := timeutil.Parse(since)
+		if err != nil {
+			return "", "", fmt.Errorf("invalid --since: %w", err)
+		}
+		if until == "" {
+			until = "now"
+		}
+		e, err := timeutil.Parse(until)
+		if err != nil {
+			return "", "", fmt.Errorf("invalid --until: %w", err)
+		}
+		if e < s {
+			return "", "", fmt.Errorf("--until must be after --since")
+		}
+		return strconv.FormatInt(s, 10), strconv.FormatInt(e, 10), nil
+	}
+	return start, end, nil
 }
 
 func newO11yPromQueryCmd() *cobra.Command {
@@ -57,20 +113,25 @@ func newO11yPromQueryCmd() *cobra.Command {
 }
 
 func newO11yPromQueryRangeCmd() *cobra.Command {
-	var expr, start, end, step, timeout string
+	var expr, start, end, since, until, step, timeout string
 	cmd := &cobra.Command{
-		Use:   "api-v1-query_range",
-		Short: "Execute range PromQL query",
-		Long:  "Evaluate a PromQL expression over a range of time against Observability metrics.\n\nAPI: GET /o11y/api/v1/query_range (o11y-metric-promql-read-query-range)",
+		Use:     "api-v1-query_range",
+		Aliases: []string{"api-v1-query-range"},
+		Short:   "Execute range PromQL query",
+		Long:    "Evaluate a PromQL expression over a range of time against Observability metrics.\n\nAPI: GET /o11y/api/v1/query_range (o11y-metric-promql-read-query-range)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
-				if expr == "" || start == "" || end == "" || step == "" {
-					return fmt.Errorf("--query, --start, --end, and --step are required")
+				rs, re, err := resolvePromRange(start, end, since, until)
+				if err != nil {
+					return err
+				}
+				if expr == "" || rs == "" || re == "" || step == "" {
+					return fmt.Errorf("--query, --step, and either --since or --start/--end are required")
 				}
 				q := url.Values{}
 				q.Set("query", expr)
-				q.Set("start", start)
-				q.Set("end", end)
+				q.Set("start", rs)
+				q.Set("end", re)
 				q.Set("step", step)
 				addStringIfSet(q, "timeout", timeout)
 				out, _, err := ctx.Client.O11yMetrics.QueryRangePromQL(cmdContext(ctx.Cmd), q)
@@ -79,13 +140,13 @@ func newO11yPromQueryRangeCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&expr, "query", "", "PromQL expression to evaluate. (required)")
-	cmd.Flags().StringVar(&start, "start", "", "Start timestamp (RFC3339 or Unix seconds). (required)")
-	cmd.Flags().StringVar(&end, "end", "", "End timestamp (RFC3339 or Unix seconds). (required)")
+	cmd.Flags().StringVar(&since, "since", "", "Window start (e.g. 15m, 1h, RFC3339, or Unix seconds); defaults --until to now.")
+	cmd.Flags().StringVar(&until, "until", "", "Window end (default 'now' when --since is set).")
+	cmd.Flags().StringVar(&start, "start", "", "Start timestamp (RFC3339 or Unix seconds); alternative to --since.")
+	cmd.Flags().StringVar(&end, "end", "", "End timestamp (RFC3339 or Unix seconds); alternative to --until.")
 	cmd.Flags().StringVar(&step, "step", "", "Query resolution step width (e.g. 60s). (required)")
 	cmd.Flags().StringVar(&timeout, "timeout", "", "Evaluation timeout duration (e.g. 30s).")
 	_ = cmd.MarkFlagRequired("query")
-	_ = cmd.MarkFlagRequired("start")
-	_ = cmd.MarkFlagRequired("end")
 	_ = cmd.MarkFlagRequired("step")
 	return cmd
 }
@@ -120,10 +181,11 @@ func newO11yPromLabelValuesCmd() *cobra.Command {
 	var start, end, limit string
 	var matches []string
 	cmd := &cobra.Command{
-		Use:   "api-v1-label-{name}-values <name>",
-		Short: "List PromQL label values",
-		Long:  "List values for a given label name from Observability metrics.\n\nAPI: GET /o11y/api/v1/label/{name}/values (o11y-metric-promql-read-label-values)",
-		Args:  requireExactArg("name"),
+		Use:     "api-v1-label-{name}-values <name>",
+		Aliases: []string{"api-v1-label-values", "api-v1-label-name-values"},
+		Short:   "List PromQL label values",
+		Long:    "List values for a given label name from Observability metrics.\n\nAPI: GET /o11y/api/v1/label/{name}/values (o11y-metric-promql-read-label-values)",
+		Args:    requireExactArg("name"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				q := url.Values{}
@@ -197,9 +259,10 @@ func newO11yPromMetadataCmd() *cobra.Command {
 func newO11yPromExemplarsCmd() *cobra.Command {
 	var expr, start, end string
 	cmd := &cobra.Command{
-		Use:   "api-v1-query_exemplars",
-		Short: "Query PromQL exemplars",
-		Long:  "Query trace-linked exemplars for a PromQL expression in Observability metrics.\n\nAPI: GET /o11y/api/v1/query_exemplars (o11y-metric-promql-read-query-exemplars)",
+		Use:     "api-v1-query_exemplars",
+		Aliases: []string{"api-v1-query-exemplars"},
+		Short:   "Query PromQL exemplars",
+		Long:    "Query trace-linked exemplars for a PromQL expression in Observability metrics.\n\nAPI: GET /o11y/api/v1/query_exemplars (o11y-metric-promql-read-query-exemplars)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				if expr == "" {

@@ -264,8 +264,11 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 func genO11yAlertsInstanceReadSeriesCmd() *cobra.Command {
 	var dataJSON string
 	var fAlertKey string
+	var fEnd int64
 	var fMaxPoints int64
+	var fStart int64
 	var fTimezone string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "alert-instance-series",
 		Short: "Query Alert Instance Time Series",
@@ -277,10 +280,12 @@ API: POST /o11y/alert/instance/series (o11y-alert-instance-read-series)
 
 Request fields:
   --alert-key string (required) — Alert instance identifier.
+  --end int (required) — Range end (Unix timestamp in milliseconds or RFC 3339 / relative time string).
   --max-points int — Optional maximum number of points.
+  --start int (required) — Range start (Unix timestamp in milliseconds or RFC 3339 / relative time string).
   --timezone string — Optional IANA timezone.
-  end (any, via --data) (required) — Range end (Unix timestamp in milliseconds or RFC 3339 / relative time string).
-  start (any, via --data) (required) — Range start (Unix timestamp in milliseconds or RFC 3339 / relative time string).
+  --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+  --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - alert_key (string) (required) — Alert instance identifier.
@@ -318,8 +323,14 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("alert-key") {
 						body["alert_key"] = fAlertKey
 					}
+					if cmd.Flags().Changed("end") {
+						body["end"] = fEnd
+					}
 					if cmd.Flags().Changed("max-points") {
 						body["max_points"] = fMaxPoints
+					}
+					if cmd.Flags().Changed("start") {
+						body["start"] = fStart
 					}
 					if cmd.Flags().Changed("timezone") {
 						body["timezone"] = fTimezone
@@ -327,6 +338,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yAlertInstanceSeriesRequest)
@@ -342,8 +356,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 		},
 	}
 	cmd.Flags().StringVar(&fAlertKey, "alert-key", "", "Alert instance identifier. (required)")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "Range end (Unix timestamp in milliseconds or RFC 3339 / relative time string). (required)")
 	cmd.Flags().Int64Var(&fMaxPoints, "max-points", 0, "Optional maximum number of points.")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Range start (Unix timestamp in milliseconds or RFC 3339 / relative time string). (required)")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "Optional IANA timezone.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -1923,8 +1941,11 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 
 func genO11yAlertsRuleReadPreviewCmd() *cobra.Command {
 	var dataJSON string
+	var fEnd int64
 	var fLimit int64
+	var fStart int64
 	var fTimezone string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "alert-rule-preview",
 		Short: "Preview Alert Rule",
@@ -1935,11 +1956,13 @@ Preview an unsaved alert rule by charting top groups over a recent window and ru
 API: POST /o11y/alert/rule/preview (o11y-alert-rule-read-preview)
 
 Request fields:
+  --end int — Optional range end, Unix timestamp in milliseconds (default now).
   --limit int — Maximum top groups to return (1 to 20, default 6).
+  --start int — Optional range start, Unix timestamp in milliseconds (default 6h ago, max 7d).
   --timezone string — Optional IANA timezone.
-  end (any, via --data) — Optional range end (default now).
+  --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+  --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
   rule (object, via --data) (required) — Draft alert rule payload (same shape as '/o11y/alert/rule/create'; metadata fields are not required for preview).
-  start (any, via --data) — Optional range start (default 6h ago, max 7d).
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - count_basis (string) — Span count basis: pre_sampling, stored, or weighted (when applicable). [pre_sampling, stored, weighted]
@@ -1975,8 +1998,14 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("end") {
+						body["end"] = fEnd
+					}
 					if cmd.Flags().Changed("limit") {
 						body["limit"] = fLimit
+					}
+					if cmd.Flags().Changed("start") {
+						body["start"] = fStart
 					}
 					if cmd.Flags().Changed("timezone") {
 						body["timezone"] = fTimezone
@@ -1984,6 +2013,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yAlertRulePreviewRequest)
@@ -1998,8 +2030,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 			})
 		},
 	}
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "Optional range end, Unix timestamp in milliseconds (default now).")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Maximum top groups to return (1 to 20, default 6).")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Optional range start, Unix timestamp in milliseconds (default 6h ago, max 7d).")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "Optional IANA timezone.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }

@@ -113,10 +113,10 @@ func genO11yLogsExportReadCSVCmd() *cobra.Command {
 	var dataJSON string
 	var fAsMemberID int64
 	var fColumns []string
-	var fEnd string
+	var fEnd int64
 	var fLimit int64
 	var fQuery string
-	var fStart string
+	var fStart int64
 	var fTimezone string
 	var fSince, fUntil string
 	cmd := &cobra.Command{
@@ -131,10 +131,10 @@ API: POST /o11y/log/export/csv (o11y-log-export-read-csv)
 Request fields:
   --as-member-id int — Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).
   --columns []string — Optional ordered list of columns to include in the CSV.
-  --end string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+  --end int — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
   --limit int — Maximum number of rows to export.
   --query string — Log search query expression.
-  --start string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+  --start int — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
   --timezone string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
   --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
   --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
@@ -189,10 +189,10 @@ Request fields:
 	}
 	cmd.Flags().Int64Var(&fAsMemberID, "as-member-id", 0, "Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).")
 	cmd.Flags().StringSliceVar(&fColumns, "columns", nil, "Optional ordered list of columns to include in the CSV.")
-	cmd.Flags().StringVar(&fEnd, "end", "", "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Maximum number of rows to export.")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Log search query expression.")
-	cmd.Flags().StringVar(&fStart, "start", "", "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
 	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
@@ -483,10 +483,10 @@ func genO11yLogsExportTaskWriteCreateCmd() *cobra.Command {
 	var dataJSON string
 	var fAsMemberID int64
 	var fColumns []string
-	var fEnd string
+	var fEnd int64
 	var fFormat string
 	var fQuery string
-	var fStart string
+	var fStart int64
 	var fTimezone string
 	cmd := &cobra.Command{
 		Use:   "log-export-task-create",
@@ -500,10 +500,10 @@ API: POST /o11y/log/export/task/create (o11y-log-export-task-write-create)
 Request fields:
   --as-member-id int — Not supported for export tasks (non-zero is rejected).
   --columns []string — Optional ordered list of columns to export.
-  --end string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+  --end int — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
   --format string — Output file format: csv (default) or jsonl. [csv, jsonl]
   --query string — Log search query expression.
-  --start string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+  --start int — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
   --timezone string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
   calculated (array<object>, via --data) — Optional calculated field definitions.
     - expr (string) (required) — Expression computing the calculated field value.
@@ -583,10 +583,10 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	}
 	cmd.Flags().Int64Var(&fAsMemberID, "as-member-id", 0, "Not supported for export tasks (non-zero is rejected).")
 	cmd.Flags().StringSliceVar(&fColumns, "columns", nil, "Optional ordered list of columns to export.")
-	cmd.Flags().StringVar(&fEnd, "end", "", "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
 	cmd.Flags().StringVar(&fFormat, "format", "", "Output file format: csv (default) or jsonl. [csv, jsonl]")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Log search query expression.")
-	cmd.Flags().StringVar(&fStart, "start", "", "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
@@ -595,11 +595,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 func genO11yLogsFacetReadListKeysCmd() *cobra.Command {
 	var dataJSON string
 	var fAsMemberID int64
-	var fEnd string
+	var fEnd int64
 	var fLimit int64
 	var fMatched bool
 	var fQuery string
-	var fStart string
+	var fStart int64
 	var fTimezone string
 	var fSince, fUntil string
 	cmd := &cobra.Command{
@@ -613,11 +613,11 @@ API: POST /o11y/log/facet/key/list (o11y-log-facet-read-list-keys)
 
 Request fields:
   --as-member-id int — Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).
-  --end string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+  --end int — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
   --limit int — Maximum number of facet keys to return (default 100).
   --matched bool — When true, discover attribute keys only from rows matching the current non-empty query.
   --query string — Log search query expression.
-  --start string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+  --start int — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
   --timezone string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
   --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
   --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
@@ -693,11 +693,11 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 		},
 	}
 	cmd.Flags().Int64Var(&fAsMemberID, "as-member-id", 0, "Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).")
-	cmd.Flags().StringVar(&fEnd, "end", "", "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Maximum number of facet keys to return (default 100).")
 	cmd.Flags().BoolVar(&fMatched, "matched", false, "When true, discover attribute keys only from rows matching the current non-empty query.")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Log search query expression.")
-	cmd.Flags().StringVar(&fStart, "start", "", "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
 	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
@@ -708,11 +708,11 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 func genO11yLogsFacetReadListValuesCmd() *cobra.Command {
 	var dataJSON string
 	var fAsMemberID int64
-	var fEnd string
+	var fEnd int64
 	var fField string
 	var fLimit int64
 	var fQuery string
-	var fStart string
+	var fStart int64
 	var fTimezone string
 	var fSince, fUntil string
 	cmd := &cobra.Command{
@@ -726,11 +726,11 @@ API: POST /o11y/log/facet/value/list (o11y-log-facet-read-list-values)
 
 Request fields:
   --as-member-id int — Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).
-  --end string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+  --end int — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
   --field string (required) — Field name to summarize values for.
   --limit int — Maximum number of values to return (default 10).
   --query string — Log search query expression.
-  --start string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+  --start int — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
   --timezone string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
   --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
   --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
@@ -802,11 +802,11 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 		},
 	}
 	cmd.Flags().Int64Var(&fAsMemberID, "as-member-id", 0, "Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).")
-	cmd.Flags().StringVar(&fEnd, "end", "", "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
 	cmd.Flags().StringVar(&fField, "field", "", "Field name to summarize values for. (required)")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Maximum number of values to return (default 10).")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Log search query expression.")
-	cmd.Flags().StringVar(&fStart, "start", "", "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
 	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
@@ -817,10 +817,10 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 func genO11yLogsFacetReadRangeCmd() *cobra.Command {
 	var dataJSON string
 	var fAsMemberID int64
-	var fEnd string
+	var fEnd int64
 	var fField string
 	var fQuery string
-	var fStart string
+	var fStart int64
 	var fTimezone string
 	var fSince, fUntil string
 	cmd := &cobra.Command{
@@ -834,10 +834,10 @@ API: POST /o11y/log/facet/range (o11y-log-facet-read-range)
 
 Request fields:
   --as-member-id int — Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).
-  --end string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+  --end int — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
   --field string (required) — Numeric attribute field name (e.g. @latency_ms, severity_number).
   --query string — Log search query expression.
-  --start string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+  --start int — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
   --timezone string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
   --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
   --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
@@ -912,10 +912,10 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 		},
 	}
 	cmd.Flags().Int64Var(&fAsMemberID, "as-member-id", 0, "Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).")
-	cmd.Flags().StringVar(&fEnd, "end", "", "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
 	cmd.Flags().StringVar(&fField, "field", "", "Numeric attribute field name (e.g. @latency_ms, severity_number). (required)")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Log search query expression.")
-	cmd.Flags().StringVar(&fStart, "start", "", "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
 	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
@@ -926,7 +926,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 func genO11yLogsPatternReadInfoCmd() *cobra.Command {
 	var dataJSON string
 	var fAsMemberID int64
-	var fEnd string
+	var fEnd int64
 	var fField string
 	var fGroupBy []string
 	var fJSONBody bool
@@ -934,7 +934,7 @@ func genO11yLogsPatternReadInfoCmd() *cobra.Command {
 	var fQuery string
 	var fRequestedField string
 	var fSiblingsIncomplete bool
-	var fStart string
+	var fStart int64
 	var fTimezone string
 	var fValues []string
 	var fSince, fUntil string
@@ -949,7 +949,7 @@ API: POST /o11y/log/pattern/info (o11y-log-pattern-read-info)
 
 Request fields:
   --as-member-id int — Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).
-  --end string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+  --end int — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
   --field string — Actual clustered field from the pattern list item.
   --group-by []string — Grouping dimensions (null defaults to [service, status]; [] disables grouping).
   --json-body bool — Whether the pattern was clustered from raw JSON body.
@@ -957,7 +957,7 @@ Request fields:
   --query string — Log search query expression.
   --requested-field string — Original requested field passed to pattern list.
   --siblings-incomplete bool — Whether siblings was truncated by the list limit.
-  --start string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+  --start int — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
   --timezone string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
   --values []string — Group dimension values from the pattern list item.
   --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
@@ -1123,7 +1123,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 		},
 	}
 	cmd.Flags().Int64Var(&fAsMemberID, "as-member-id", 0, "Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).")
-	cmd.Flags().StringVar(&fEnd, "end", "", "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
 	cmd.Flags().StringVar(&fField, "field", "", "Actual clustered field from the pattern list item.")
 	cmd.Flags().StringSliceVar(&fGroupBy, "group-by", nil, "Grouping dimensions (null defaults to [service, status]; [] disables grouping).")
 	cmd.Flags().BoolVar(&fJSONBody, "json-body", false, "Whether the pattern was clustered from raw JSON body.")
@@ -1131,7 +1131,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fQuery, "query", "", "Log search query expression.")
 	cmd.Flags().StringVar(&fRequestedField, "requested-field", "", "Original requested field passed to pattern list.")
 	cmd.Flags().BoolVar(&fSiblingsIncomplete, "siblings-incomplete", false, "Whether siblings was truncated by the list limit.")
-	cmd.Flags().StringVar(&fStart, "start", "", "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.")
 	cmd.Flags().StringSliceVar(&fValues, "values", nil, "Group dimension values from the pattern list item.")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
@@ -1143,12 +1143,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 func genO11yLogsPatternReadListCmd() *cobra.Command {
 	var dataJSON string
 	var fAsMemberID int64
-	var fEnd string
+	var fEnd int64
 	var fField string
 	var fGroupBy []string
 	var fLimit int64
 	var fQuery string
-	var fStart string
+	var fStart int64
 	var fTimezone string
 	var fSince, fUntil string
 	cmd := &cobra.Command{
@@ -1162,12 +1162,12 @@ API: POST /o11y/log/pattern/list (o11y-log-pattern-read-list)
 
 Request fields:
   --as-member-id int — Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).
-  --end string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+  --end int — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
   --field string — Field to cluster (empty defaults to body).
   --group-by []string — Grouping dimensions (null defaults to [service, status]; [] disables grouping).
   --limit int — Maximum number of patterns to return (1..1000, default 100).
   --query string — Log search query expression.
-  --start string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+  --start int — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
   --timezone string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
   --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
   --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
@@ -1262,12 +1262,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 		},
 	}
 	cmd.Flags().Int64Var(&fAsMemberID, "as-member-id", 0, "Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).")
-	cmd.Flags().StringVar(&fEnd, "end", "", "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
 	cmd.Flags().StringVar(&fField, "field", "", "Field to cluster (empty defaults to body).")
 	cmd.Flags().StringSliceVar(&fGroupBy, "group-by", nil, "Grouping dimensions (null defaults to [service, status]; [] disables grouping).")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Maximum number of patterns to return (1..1000, default 100).")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Log search query expression.")
-	cmd.Flags().StringVar(&fStart, "start", "", "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
 	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
@@ -1278,7 +1278,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 func genO11yLogsPatternReadSimulateCmd() *cobra.Command {
 	var dataJSON string
 	var fAsMemberID int64
-	var fEnd string
+	var fEnd int64
 	var fField string
 	var fGroupBy []string
 	var fJSONBody bool
@@ -1286,7 +1286,7 @@ func genO11yLogsPatternReadSimulateCmd() *cobra.Command {
 	var fQuery string
 	var fRequestedField string
 	var fSiblingsIncomplete bool
-	var fStart string
+	var fStart int64
 	var fTimezone string
 	var fTop int64
 	var fValues []string
@@ -1302,7 +1302,7 @@ API: POST /o11y/log/pattern/simulate (o11y-log-pattern-read-simulate)
 
 Request fields:
   --as-member-id int — Optional member ID to preview under that member's access scope (Admin only).
-  --end string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+  --end int — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
   --field string — Actual clustered field of the target pattern.
   --group-by []string — Grouping dimensions (null defaults to [service, status]; [] disables grouping).
   --json-body bool — Whether clustered from raw JSON body.
@@ -1310,7 +1310,7 @@ Request fields:
   --query string — Current viewer search query used only to split in-search vs beyond-search hits.
   --requested-field string — Original requested clustering field.
   --siblings-incomplete bool — Whether siblings was truncated by the list limit.
-  --start string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+  --start int — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
   --timezone string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
   --top int — Maximum number of misfire pattern classes to return (default 5, max 20).
   --values []string — Group dimension values of the target pattern.
@@ -1441,7 +1441,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 		},
 	}
 	cmd.Flags().Int64Var(&fAsMemberID, "as-member-id", 0, "Optional member ID to preview under that member's access scope (Admin only).")
-	cmd.Flags().StringVar(&fEnd, "end", "", "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
 	cmd.Flags().StringVar(&fField, "field", "", "Actual clustered field of the target pattern.")
 	cmd.Flags().StringSliceVar(&fGroupBy, "group-by", nil, "Grouping dimensions (null defaults to [service, status]; [] disables grouping).")
 	cmd.Flags().BoolVar(&fJSONBody, "json-body", false, "Whether clustered from raw JSON body.")
@@ -1449,7 +1449,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fQuery, "query", "", "Current viewer search query used only to split in-search vs beyond-search hits.")
 	cmd.Flags().StringVar(&fRequestedField, "requested-field", "", "Original requested clustering field.")
 	cmd.Flags().BoolVar(&fSiblingsIncomplete, "siblings-incomplete", false, "Whether siblings was truncated by the list limit.")
-	cmd.Flags().StringVar(&fStart, "start", "", "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.")
 	cmd.Flags().Int64Var(&fTop, "top", 0, "Maximum number of misfire pattern classes to return (default 5, max 20).")
 	cmd.Flags().StringSliceVar(&fValues, "values", nil, "Group dimension values of the target pattern.")
@@ -1462,12 +1462,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 func genO11yLogsReadAggregateCmd() *cobra.Command {
 	var dataJSON string
 	var fAsMemberID int64
-	var fEnd string
+	var fEnd int64
 	var fFormula string
 	var fLimit int64
 	var fSortOrder string
 	var fSpanSet string
-	var fStart string
+	var fStart int64
 	var fStep int64
 	var fTimezone string
 	var fSince, fUntil string
@@ -1482,12 +1482,12 @@ API: POST /o11y/log/aggregate (o11y-log-read-aggregate)
 
 Request fields:
   --as-member-id int — Optional member ID to preview under that member's access scope (Admin only).
-  --end string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+  --end int — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
   --formula string — Optional arithmetic formula combining named queries (e.g. a / b * 100).
   --limit int — Maximum number of top groups to return (default 10).
   --sort-order string — Group ranking direction: desc (default) or asc. [desc, asc]
   --span-set string — Span selection mode (spans only; rejected on logs).
-  --start string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+  --start int — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
   --step int — Bucket step in seconds. Omit or null for summary only; 0 for automatic step; positive integer seconds for fixed buckets.
   --timezone string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
   --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
@@ -1588,12 +1588,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 		},
 	}
 	cmd.Flags().Int64Var(&fAsMemberID, "as-member-id", 0, "Optional member ID to preview under that member's access scope (Admin only).")
-	cmd.Flags().StringVar(&fEnd, "end", "", "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
 	cmd.Flags().StringVar(&fFormula, "formula", "", "Optional arithmetic formula combining named queries (e.g. a / b * 100).")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Maximum number of top groups to return (default 10).")
 	cmd.Flags().StringVar(&fSortOrder, "sort-order", "", "Group ranking direction: desc (default) or asc. [desc, asc]")
 	cmd.Flags().StringVar(&fSpanSet, "span-set", "", "Span selection mode (spans only; rejected on logs).")
-	cmd.Flags().StringVar(&fStart, "start", "", "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
 	cmd.Flags().Int64Var(&fStep, "step", 0, "Bucket step in seconds. Omit or null for summary only; 0 for automatic step; positive integer seconds for fixed buckets.")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
@@ -1735,9 +1735,9 @@ func genO11yLogsReadHistogramCmd() *cobra.Command {
 	var dataJSON string
 	var fAsMemberID int64
 	var fBreakdown string
-	var fEnd string
+	var fEnd int64
 	var fQuery string
-	var fStart string
+	var fStart int64
 	var fStep int64
 	var fTimezone string
 	var fSince, fUntil string
@@ -1753,9 +1753,9 @@ API: POST /o11y/log/histogram (o11y-log-read-histogram)
 Request fields:
   --as-member-id int — Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).
   --breakdown string — Optional breakdown dimension: empty (single count) or status. [status]
-  --end string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+  --end int — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
   --query string — Log search query expression.
-  --start string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+  --start int — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
   --step int — Bucket step in seconds (0 chooses an automatic step).
   --timezone string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
   --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
@@ -1830,9 +1830,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	}
 	cmd.Flags().Int64Var(&fAsMemberID, "as-member-id", 0, "Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).")
 	cmd.Flags().StringVar(&fBreakdown, "breakdown", "", "Optional breakdown dimension: empty (single count) or status. [status]")
-	cmd.Flags().StringVar(&fEnd, "end", "", "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Log search query expression.")
-	cmd.Flags().StringVar(&fStart, "start", "", "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
 	cmd.Flags().Int64Var(&fStep, "step", 0, "Bucket step in seconds (0 chooses an automatic step).")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
@@ -1846,10 +1846,10 @@ func genO11yLogsReadListCmd() *cobra.Command {
 	var fAsMemberID int64
 	var fColumns []string
 	var fCursor string
-	var fEnd string
+	var fEnd int64
 	var fLimit int64
 	var fQuery string
-	var fStart string
+	var fStart int64
 	var fTimezone string
 	var fSince, fUntil string
 	cmd := &cobra.Command{
@@ -1865,10 +1865,10 @@ Request fields:
   --as-member-id int — Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).
   --columns []string — Optional column projection list (id and timestamp are always returned).
   --cursor string — Pagination cursor from previous next_cursor.
-  --end string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+  --end int — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
   --limit int — Maximum number of log rows to return (1..1000, default 100).
   --query string — Log search query expression.
-  --start string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+  --start int — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
   --timezone string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
   --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
   --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
@@ -1955,10 +1955,10 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().Int64Var(&fAsMemberID, "as-member-id", 0, "Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).")
 	cmd.Flags().StringSliceVar(&fColumns, "columns", nil, "Optional column projection list (id and timestamp are always returned).")
 	cmd.Flags().StringVar(&fCursor, "cursor", "", "Pagination cursor from previous next_cursor.")
-	cmd.Flags().StringVar(&fEnd, "end", "", "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Maximum number of log rows to return (1..1000, default 100).")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Log search query expression.")
-	cmd.Flags().StringVar(&fStart, "start", "", "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
 	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
@@ -2148,9 +2148,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 
 func genO11yLogsUsageReadListCmd() *cobra.Command {
 	var dataJSON string
-	var fEnd string
+	var fEnd int64
 	var fGroupBy string
-	var fStart string
+	var fStart int64
 	var fTimezone string
 	var fSince, fUntil string
 	cmd := &cobra.Command{
@@ -2163,9 +2163,9 @@ Query hourly and window-summary log ingestion usage (received, retained, dropped
 API: POST /o11y/log/usage/list (o11y-log-usage-read-list)
 
 Request fields:
-  --end string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+  --end int — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
   --group-by string — Optional grouping dimension: empty, credential, protocol, or service. [credential, protocol, service]
-  --start string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+  --start int — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
   --timezone string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
   --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
   --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
@@ -2266,9 +2266,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 			})
 		},
 	}
-	cmd.Flags().StringVar(&fEnd, "end", "", "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.")
 	cmd.Flags().StringVar(&fGroupBy, "group-by", "", "Optional grouping dimension: empty, credential, protocol, or service. [credential, protocol, service]")
-	cmd.Flags().StringVar(&fStart, "start", "", "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
 	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")

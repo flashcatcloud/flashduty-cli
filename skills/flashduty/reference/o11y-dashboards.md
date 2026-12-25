@@ -1,8 +1,13 @@
 # flashduty o11y (dashboards & folders) — command card
 
-Prereq: `SKILL.md` and `reference/o11y.md` read. Covers Observability dashboards (CRUD, outline, revisions, starring, panel/variable preview & execution) and folder management.
+Prereq: `SKILL.md` and `reference/o11y.md` read. Covers Observability dashboards (CRUD, revisions, trash, starring, export/save) and folder management.
 
-Read verbs are free. Mutating verbs (`*-create`, `*-update`, `*-delete`, `*-move`, `*-restore`, `*-star`, `*-unstar`) change state — confirm before running, and back up existing dashboard JSON before overwriting or deleting.
+## Quick hints
+
+- **`dashboard-list` defaults to `--scope mine`**: unlike `folder-list` / `slo-list` / `alert-rule-list`, calling `dashboard-list` without `--scope` only returns dashboards you created. Pass `--scope all` to list all visible dashboards in the account.
+- **Optimistic concurrency**: `folder-update`, `folder-delete`, `dashboard-update`, and `dashboard-delete` require the current `--version` from `*-info` / `*-list`.
+
+Read verbs are free. Mutating verbs (`*-create`, `*-update`, `*-delete`, `*-move`, `*-restore`, `*-star`, `*-unstar`, `*-save`, `*-batch-*`) change state — confirm before running, and back up existing dashboard JSON before overwriting or deleting.
 
 <!-- GENERATED:o11y[dashboard,folder] START · 由 flashduty __dump-commands 同步 · 勿手改 fence 内 -->
 

@@ -3743,6 +3743,8 @@ var declaredRequestFieldsBySDKType = map[string][]fieldPath{
 		{propSeg("points_only")},
 		{propSeg("queries")},
 		{propSeg("queries"), elemSeg(), propSeg("aggregate")},
+		{propSeg("queries"), elemSeg(), propSeg("aggregate"), propSeg("field")},
+		{propSeg("queries"), elemSeg(), propSeg("aggregate"), propSeg("fn")},
 		{propSeg("queries"), elemSeg(), propSeg("name")},
 		{propSeg("queries"), elemSeg(), propSeg("query")},
 		{propSeg("sort_order")},

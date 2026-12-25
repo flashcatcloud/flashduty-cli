@@ -91,11 +91,12 @@ Some asks span several commands. For those the skill ships a script that fetches
 | member / 成员 / person 人员 / invite 邀请 / grant role 角色授予 | **`reference/member.md`** |
 | custom field / 自定义字段 / field option 字段选项 | **`reference/field.md`** |
 | route / 分派路由 / alert routing 告警路由 / integration routing 集成路由 / routing case 路由用例 | **`reference/route.md`** |
-| observability / o11y / 可观测 — unsure which Observability surface, or pipelines 管道 / collectors 采集器 / integrations 集成 / ingestion 接入用量 | **`reference/o11y.md`** (index; routes to the four below) |
+| observability / o11y / 可观测 — unsure which Observability surface, or pipelines 管道 / collectors 采集器 / integrations 集成 / ingestion 接入用量 | **`reference/o11y.md`** (index; routes to the five below) |
 | o11y metrics 指标 / PromQL (`api-v1-*`) / logs 日志检索 / log restricted dataset 日志受限数据集 / SQL 分析 / SQL 查询库 / o11y events | **`reference/o11y-metrics-logs.md`** |
-| o11y traces 链路追踪 / span / flamegraph 火焰图 / APM services 服务目录 / infrastructure 基础设施 / hosts 主机 / K8s 对象 | **`reference/o11y-traces-infra.md`** |
-| o11y alerts 可观测告警规则 / alert silences / SLOs 服务等级目标 / error budget 错误预算 | **`reference/o11y-alerts-slos.md`** |
-| o11y dashboards 可观测仪表盘 / folders 文件夹 / panel preview 面板查询 | **`reference/o11y-dashboards.md`** |
+| o11y traces 链路追踪 / span / APM services 服务目录 / service map 服务拓扑 / RED 指标 | **`reference/o11y-traces-apm.md`** |
+| o11y infrastructure 基础设施 / hosts 主机 / containers 容器 / K8s 对象 / processes 进程 / semantics | **`reference/o11y-infra.md`** |
+| o11y alerts 可观测告警规则 / alert instances / recording rules / SLOs 服务等级目标 / error budget 错误预算 | **`reference/o11y-alerts-slos.md`** |
+| o11y dashboards 可观测仪表盘 / folders 文件夹 / dashboard trash | **`reference/o11y-dashboards.md`** |
 | RUM / real user monitoring / 真实用户监控 / frontend 前端 / application 应用 / issue | **`reference/rum.md`** |
 | sourcemap / source map / source mapping / symbolication / deobfuscate / stack enrich / dSYM / miniprogram source map | **`reference/sourcemap.md`** |
 | status page / 状态页 / public incident 公开事件 / public timeline 公开时间线 / maintenance window 维护窗口 / subscriber 订阅者 | **`reference/status-page.md`** |

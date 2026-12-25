@@ -10,10 +10,13 @@ import (
 
 func genO11yInfrastructureInfraTypeReadListCmd() *cobra.Command {
 	var dataJSON string
+	var fEnd int64
 	var fIncludeSummary bool
 	var fObjectTypes []string
 	var fSampleLimit int64
+	var fStart int64
 	var fTimezone string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "infra-type-list",
 		Short: "List infrastructure object types",
@@ -24,12 +27,14 @@ Return built-in and installed infrastructure object types grouped by category, w
 API: POST /o11y/infra/type/list (o11y-infra-type-read-list)
 
 Request fields:
+  --end int — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --include-summary bool — When true, include account-wide abnormal summary per object type.
   --object-types []string — Optional subset of object types to summarize (up to 32).
   --sample-limit int — Maximum abnormal samples per type (1 to 20, default 5).
+  --start int — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --timezone string — IANA timezone name (e.g. Asia/Shanghai).
-  end (any, via --data) — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
-  start (any, via --data) — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
+  --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+  --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - complete (boolean) — Whether summary completed fully (only when include_summary is true).
@@ -104,6 +109,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("end") {
+						body["end"] = fEnd
+					}
 					if cmd.Flags().Changed("include-summary") {
 						body["include_summary"] = fIncludeSummary
 					}
@@ -113,12 +121,18 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("sample-limit") {
 						body["sample_limit"] = fSampleLimit
 					}
+					if cmd.Flags().Changed("start") {
+						body["start"] = fStart
+					}
 					if cmd.Flags().Changed("timezone") {
 						body["timezone"] = fTimezone
 					}
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yInfraTypeListRequest)
@@ -133,10 +147,14 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 			})
 		},
 	}
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().BoolVar(&fIncludeSummary, "include-summary", false, "When true, include account-wide abnormal summary per object type.")
 	cmd.Flags().StringSliceVar(&fObjectTypes, "object-types", nil, "Optional subset of object types to summarize (up to 32).")
 	cmd.Flags().Int64Var(&fSampleLimit, "sample-limit", 0, "Maximum abnormal samples per type (1 to 20, default 5).")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name (e.g. Asia/Shanghai).")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -145,8 +163,11 @@ func genO11yInfrastructureObjectConceptReadQueryCmd() *cobra.Command {
 	var dataJSON string
 	var fConcept string
 	var fDataSource string
+	var fEnd int64
 	var fObjectType string
+	var fStart int64
 	var fTimezone string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "object-concept-query",
 		Short: "Query object golden concept",
@@ -159,11 +180,13 @@ API: POST /o11y/object/concept/query (o11y-object-concept-read-query)
 Request fields:
   --concept string (required) — Golden metric concept name to render and evaluate.
   --data-source string — Data source name (required for non-service objects).
+  --end int — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --object-type string (required) — Object type identifier (e.g. host, k8s_pod, service).
+  --start int — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --timezone string — IANA timezone name.
-  end (any, via --data) — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
+  --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+  --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
   identity (object, via --data) (required) — Identity labels of the target object.
-  start (any, via --data) — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - complete (boolean) (required) — True when all backing queries completed.
@@ -194,8 +217,14 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("data-source") {
 						body["data_source"] = fDataSource
 					}
+					if cmd.Flags().Changed("end") {
+						body["end"] = fEnd
+					}
 					if cmd.Flags().Changed("object-type") {
 						body["object_type"] = fObjectType
+					}
+					if cmd.Flags().Changed("start") {
+						body["start"] = fStart
 					}
 					if cmd.Flags().Changed("timezone") {
 						body["timezone"] = fTimezone
@@ -203,6 +232,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yObjectConceptQueryRequest)
@@ -219,19 +251,26 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	}
 	cmd.Flags().StringVar(&fConcept, "concept", "", "Golden metric concept name to render and evaluate. (required)")
 	cmd.Flags().StringVar(&fDataSource, "data-source", "", "Data source name (required for non-service objects).")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fObjectType, "object-type", "", "Object type identifier (e.g. host, k8s_pod, service). (required)")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
 
 func genO11yInfrastructureObjectFilterValueReadListCmd() *cobra.Command {
 	var dataJSON string
+	var fEnd int64
 	var fField string
 	var fLimit int64
 	var fObjectType string
 	var fSearch string
+	var fStart int64
 	var fTimezone string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "object-filter-value-list",
 		Short: "List object filter candidate values",
@@ -242,12 +281,15 @@ Enumerate observed filter values and object counts for Kubernetes object lists.
 API: POST /o11y/object/filter/value/list (o11y-object-filter-value-read-list)
 
 Request fields:
+  --end int — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --field string (required) — Filter field to enumerate: cluster, namespace, node, kind, or workload. [cluster, namespace, node, kind, workload]
   --limit int — Maximum candidate values (1 to 1000, default 100).
   --object-type string (required) — K8s object type: k8s_cluster, k8s_node, k8s_workload, or k8s_pod. [k8s_cluster, k8s_node, k8s_workload, k8s_pod]
   --search string — Optional case-insensitive substring filter.
+  --start int — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --timezone string — IANA timezone name.
-  end (any, via --data) — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
+  --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+  --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
   filter (object, via --data) — Parent scope filters.
     - cluster (string) — Filter by cluster name (empty string matches unset cluster).
     - data_source (string) — Filter by data source name.
@@ -255,7 +297,6 @@ Request fields:
     - namespace (string) — Filter by namespace.
     - node (string) — Filter by node name.
     - workload (string) — Filter by workload name.
-  start (any, via --data) — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - complete (boolean) (required) — True when all queries completed.
@@ -277,6 +318,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("end") {
+						body["end"] = fEnd
+					}
 					if cmd.Flags().Changed("field") {
 						body["field"] = fField
 					}
@@ -289,12 +333,18 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("search") {
 						body["search"] = fSearch
 					}
+					if cmd.Flags().Changed("start") {
+						body["start"] = fStart
+					}
 					if cmd.Flags().Changed("timezone") {
 						body["timezone"] = fTimezone
 					}
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yObjectFilterValueListRequest)
@@ -309,11 +359,15 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 			})
 		},
 	}
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fField, "field", "", "Filter field to enumerate: cluster, namespace, node, kind, or workload. (required) [cluster, namespace, node, kind, workload]")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Maximum candidate values (1 to 1000, default 100).")
 	cmd.Flags().StringVar(&fObjectType, "object-type", "", "K8s object type: k8s_cluster, k8s_node, k8s_workload, or k8s_pod. (required) [k8s_cluster, k8s_node, k8s_workload, k8s_pod]")
 	cmd.Flags().StringVar(&fSearch, "search", "", "Optional case-insensitive substring filter.")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -321,8 +375,11 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 func genO11yInfrastructureObjectK8sContainerReadListCmd() *cobra.Command {
 	var dataJSON string
 	var fDataSource string
+	var fEnd int64
 	var fObjectType string
+	var fStart int64
 	var fTimezone string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "object-k8s-container-list",
 		Short: "List Kubernetes containers",
@@ -334,11 +391,13 @@ API: POST /o11y/object/k8s/container/list (o11y-object-k8s-container-read-list)
 
 Request fields:
   --data-source string (required) — Data source name.
+  --end int — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --object-type string (required) — Kubernetes object type (e.g. k8s_pod, k8s_workload).
+  --start int — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --timezone string — IANA timezone name.
-  end (any, via --data) — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
+  --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+  --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
   identity (object, via --data) (required) — Identity labels of the Kubernetes object.
-  start (any, via --data) — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - complete (boolean) (required) — True when all storage nodes responded.
@@ -369,8 +428,14 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("data-source") {
 						body["data_source"] = fDataSource
 					}
+					if cmd.Flags().Changed("end") {
+						body["end"] = fEnd
+					}
 					if cmd.Flags().Changed("object-type") {
 						body["object_type"] = fObjectType
+					}
+					if cmd.Flags().Changed("start") {
+						body["start"] = fStart
 					}
 					if cmd.Flags().Changed("timezone") {
 						body["timezone"] = fTimezone
@@ -378,6 +443,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yObjectK8sIdentityRequest)
@@ -393,8 +461,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 		},
 	}
 	cmd.Flags().StringVar(&fDataSource, "data-source", "", "Data source name. (required)")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fObjectType, "object-type", "", "Kubernetes object type (e.g. k8s_pod, k8s_workload). (required)")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -402,10 +474,13 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 func genO11yInfrastructureObjectK8sEventReadListCmd() *cobra.Command {
 	var dataJSON string
 	var fDataSource string
+	var fEnd int64
 	var fLimit int64
 	var fObjectType string
+	var fStart int64
 	var fTimezone string
 	var fWarningOnly bool
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "object-k8s-event-list",
 		Short: "List Kubernetes events",
@@ -417,13 +492,15 @@ API: POST /o11y/object/k8s/event/list (o11y-object-k8s-event-read-list)
 
 Request fields:
   --data-source string (required) — Data source name.
+  --end int — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --limit int — Maximum events to return (1 to 500, default 100).
   --object-type string (required) — Kubernetes object type (k8s_cluster, k8s_node, k8s_workload, k8s_pod).
+  --start int — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --timezone string — IANA timezone name.
   --warning-only bool — When true, return only Warning events.
-  end (any, via --data) — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
+  --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+  --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
   identity (object, via --data) (required) — Identity labels of the Kubernetes object.
-  start (any, via --data) — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - complete (boolean) (required) — True when query completed fully.
@@ -453,11 +530,17 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("data-source") {
 						body["data_source"] = fDataSource
 					}
+					if cmd.Flags().Changed("end") {
+						body["end"] = fEnd
+					}
 					if cmd.Flags().Changed("limit") {
 						body["limit"] = fLimit
 					}
 					if cmd.Flags().Changed("object-type") {
 						body["object_type"] = fObjectType
+					}
+					if cmd.Flags().Changed("start") {
+						body["start"] = fStart
 					}
 					if cmd.Flags().Changed("timezone") {
 						body["timezone"] = fTimezone
@@ -468,6 +551,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yObjectK8sEventListRequest)
@@ -483,10 +569,14 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 		},
 	}
 	cmd.Flags().StringVar(&fDataSource, "data-source", "", "Data source name. (required)")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Maximum events to return (1 to 500, default 100).")
 	cmd.Flags().StringVar(&fObjectType, "object-type", "", "Kubernetes object type (k8s_cluster, k8s_node, k8s_workload, k8s_pod). (required)")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name.")
 	cmd.Flags().BoolVar(&fWarningOnly, "warning-only", false, "When true, return only Warning events.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -494,8 +584,11 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 func genO11yInfrastructureObjectK8sRolloutReadListCmd() *cobra.Command {
 	var dataJSON string
 	var fDataSource string
+	var fEnd int64
 	var fObjectType string
+	var fStart int64
 	var fTimezone string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "object-k8s-rollout-list",
 		Short: "List Kubernetes rollouts",
@@ -507,11 +600,13 @@ API: POST /o11y/object/k8s/rollout/list (o11y-object-k8s-rollout-read-list)
 
 Request fields:
   --data-source string (required) — Data source name.
+  --end int — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --object-type string (required) — Kubernetes object type (e.g. k8s_pod, k8s_workload).
+  --start int — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --timezone string — IANA timezone name.
-  end (any, via --data) — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
+  --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+  --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
   identity (object, via --data) (required) — Identity labels of the Kubernetes object.
-  start (any, via --data) — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - complete (boolean) (required) — True when query completed fully.
@@ -549,8 +644,14 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("data-source") {
 						body["data_source"] = fDataSource
 					}
+					if cmd.Flags().Changed("end") {
+						body["end"] = fEnd
+					}
 					if cmd.Flags().Changed("object-type") {
 						body["object_type"] = fObjectType
+					}
+					if cmd.Flags().Changed("start") {
+						body["start"] = fStart
 					}
 					if cmd.Flags().Changed("timezone") {
 						body["timezone"] = fTimezone
@@ -558,6 +659,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yObjectK8sIdentityRequest)
@@ -573,8 +677,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 		},
 	}
 	cmd.Flags().StringVar(&fDataSource, "data-source", "", "Data source name. (required)")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fObjectType, "object-type", "", "Kubernetes object type (e.g. k8s_pod, k8s_workload). (required)")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -582,8 +690,11 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 func genO11yInfrastructureObjectMemberReadListCmd() *cobra.Command {
 	var dataJSON string
 	var fDataSource string
+	var fEnd int64
 	var fObjectType string
+	var fStart int64
 	var fTimezone string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "object-member-list",
 		Short: "List cluster members",
@@ -595,11 +706,13 @@ API: POST /o11y/object/member/list (o11y-object-member-read-list)
 
 Request fields:
   --data-source string (required) — Data source name.
+  --end int — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --object-type string (required) — Kubernetes object type (e.g. k8s_pod, k8s_workload).
+  --start int — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --timezone string — IANA timezone name.
-  end (any, via --data) — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
+  --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+  --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
   identity (object, via --data) (required) — Identity labels of the Kubernetes object.
-  start (any, via --data) — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - collected (integer) (required) — Members with collected instance metrics.
@@ -629,8 +742,14 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("data-source") {
 						body["data_source"] = fDataSource
 					}
+					if cmd.Flags().Changed("end") {
+						body["end"] = fEnd
+					}
 					if cmd.Flags().Changed("object-type") {
 						body["object_type"] = fObjectType
+					}
+					if cmd.Flags().Changed("start") {
+						body["start"] = fStart
 					}
 					if cmd.Flags().Changed("timezone") {
 						body["timezone"] = fTimezone
@@ -638,6 +757,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yObjectK8sIdentityRequest)
@@ -653,8 +775,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 		},
 	}
 	cmd.Flags().StringVar(&fDataSource, "data-source", "", "Data source name. (required)")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fObjectType, "object-type", "", "Kubernetes object type (e.g. k8s_pod, k8s_workload). (required)")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -782,10 +908,13 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 func genO11yInfrastructureObjectProcessReadSeriesCmd() *cobra.Command {
 	var dataJSON string
 	var fDataSource string
+	var fEnd int64
 	var fObjectType string
 	var fPid int64
 	var fProcessStartedAt int64
+	var fStart int64
 	var fTimezone string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "object-process-series",
 		Short: "Get process CPU and memory series",
@@ -797,13 +926,15 @@ API: POST /o11y/object/process/series (o11y-object-process-read-series)
 
 Request fields:
   --data-source string (required) — Data source name.
+  --end int — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --object-type string (required) — Object type (must be host).
   --pid int (required) — Process ID from /o11y/object/process/list.
   --process-started-at int (required) — Process start Unix timestamp in milliseconds from started_at in /o11y/object/process/list.
+  --start int — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --timezone string — IANA timezone name.
-  end (any, via --data) — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
+  --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+  --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
   identity (object, via --data) (required) — Identity labels of the host.
-  start (any, via --data) — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - complete (boolean) (required) — True when query completed fully.
@@ -826,6 +957,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("data-source") {
 						body["data_source"] = fDataSource
 					}
+					if cmd.Flags().Changed("end") {
+						body["end"] = fEnd
+					}
 					if cmd.Flags().Changed("object-type") {
 						body["object_type"] = fObjectType
 					}
@@ -835,12 +969,18 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("process-started-at") {
 						body["process_started_at"] = fProcessStartedAt
 					}
+					if cmd.Flags().Changed("start") {
+						body["start"] = fStart
+					}
 					if cmd.Flags().Changed("timezone") {
 						body["timezone"] = fTimezone
 					}
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yObjectProcessSeriesRequest)
@@ -856,10 +996,14 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 		},
 	}
 	cmd.Flags().StringVar(&fDataSource, "data-source", "", "Data source name. (required)")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fObjectType, "object-type", "", "Object type (must be host). (required)")
 	cmd.Flags().Int64Var(&fPid, "pid", 0, "Process ID from /o11y/object/process/list. (required)")
 	cmd.Flags().Int64Var(&fProcessStartedAt, "process-started-at", 0, "Process start Unix timestamp in milliseconds from started_at in /o11y/object/process/list. (required)")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -867,9 +1011,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 func genO11yInfrastructureObjectReadInfoCmd() *cobra.Command {
 	var dataJSON string
 	var fDataSource string
+	var fEnd int64
 	var fObjectType string
 	var fSkipGolden bool
+	var fStart int64
 	var fTimezone string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "object-info",
 		Short: "Get object details",
@@ -881,12 +1028,14 @@ API: POST /o11y/object/info (o11y-object-read-info)
 
 Request fields:
   --data-source string — Data source name (required for non-service objects).
+  --end int — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --object-type string (required) — Object type identifier.
   --skip-golden bool — When true for service objects, skip RED golden queries.
+  --start int — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --timezone string — IANA timezone name.
-  end (any, via --data) — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
+  --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+  --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
   identity (object, via --data) (required) — Identity labels of the object.
-  start (any, via --data) — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - attribute_defs (array<object>) (required) — Display metadata for object attributes.
@@ -1045,11 +1194,17 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("data-source") {
 						body["data_source"] = fDataSource
 					}
+					if cmd.Flags().Changed("end") {
+						body["end"] = fEnd
+					}
 					if cmd.Flags().Changed("object-type") {
 						body["object_type"] = fObjectType
 					}
 					if cmd.Flags().Changed("skip-golden") {
 						body["skip_golden"] = fSkipGolden
+					}
+					if cmd.Flags().Changed("start") {
+						body["start"] = fStart
 					}
 					if cmd.Flags().Changed("timezone") {
 						body["timezone"] = fTimezone
@@ -1057,6 +1212,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yObjectInfoRequest)
@@ -1072,9 +1230,13 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 		},
 	}
 	cmd.Flags().StringVar(&fDataSource, "data-source", "", "Data source name (required for non-service objects).")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fObjectType, "object-type", "", "Object type identifier. (required)")
 	cmd.Flags().BoolVar(&fSkipGolden, "skip-golden", false, "When true for service objects, skip RED golden queries.")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -1083,11 +1245,14 @@ func genO11yInfrastructureObjectReadListCmd() *cobra.Command {
 	var dataJSON string
 	var fAttention bool
 	var fCursor string
+	var fEnd int64
 	var fLimit int64
 	var fObjectType string
 	var fSortBy string
 	var fSortOrder string
+	var fStart int64
 	var fTimezone string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "object-list",
 		Short: "List objects",
@@ -1100,12 +1265,15 @@ API: POST /o11y/object/list (o11y-object-read-list)
 Request fields:
   --attention bool — When true on the first page, compute attention summary.
   --cursor string — Pagination cursor from previous response (name sort only).
+  --end int — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --limit int — Page size (1 to 1000, default 100).
   --object-type string (required) — Object type identifier (e.g. host, k8s_pod, service).
   --sort-by string — Sort key (name, or a sortable golden metric / RED metric name).
   --sort-order string — Sort direction: asc or desc. [asc, desc]
+  --start int — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --timezone string — IANA timezone name.
-  end (any, via --data) — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
+  --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+  --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
   filter (object, via --data) — Filter conditions.
     - cluster (string) — Filter Kubernetes objects by cluster.
     - data_source (string) — Filter by data source name.
@@ -1120,7 +1288,6 @@ Request fields:
     - search (string) — Case-insensitive substring match on object name.
     - status (string) — Filter by status (e.g. active, stale, ok, degraded, abnormal, or pod phase/waiting reason).
     - workload (string) — Filter pods by workload name.
-  start (any, via --data) — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - attention (object) — Attention summary when attention=true on page 1.
@@ -1260,6 +1427,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("cursor") {
 						body["cursor"] = fCursor
 					}
+					if cmd.Flags().Changed("end") {
+						body["end"] = fEnd
+					}
 					if cmd.Flags().Changed("limit") {
 						body["limit"] = fLimit
 					}
@@ -1272,12 +1442,18 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("sort-order") {
 						body["sort_order"] = fSortOrder
 					}
+					if cmd.Flags().Changed("start") {
+						body["start"] = fStart
+					}
 					if cmd.Flags().Changed("timezone") {
 						body["timezone"] = fTimezone
 					}
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yObjectListRequest)
@@ -1294,11 +1470,15 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	}
 	cmd.Flags().BoolVar(&fAttention, "attention", false, "When true on the first page, compute attention summary.")
 	cmd.Flags().StringVar(&fCursor, "cursor", "", "Pagination cursor from previous response (name sort only).")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Page size (1 to 1000, default 100).")
 	cmd.Flags().StringVar(&fObjectType, "object-type", "", "Object type identifier (e.g. host, k8s_pod, service). (required)")
 	cmd.Flags().StringVar(&fSortBy, "sort-by", "", "Sort key (name, or a sortable golden metric / RED metric name).")
 	cmd.Flags().StringVar(&fSortOrder, "sort-order", "", "Sort direction: asc or desc. [asc, desc]")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -1400,8 +1580,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 func genO11yInfrastructureObjectReadOverviewCmd() *cobra.Command {
 	var dataJSON string
 	var fDataSource string
+	var fEnd int64
 	var fObjectType string
+	var fStart int64
 	var fTimezone string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "object-overview",
 		Short: "Get object troubleshooting overview",
@@ -1413,11 +1596,13 @@ API: POST /o11y/object/overview (o11y-object-read-overview)
 
 Request fields:
   --data-source string (required) — Data source name.
+  --end int — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --object-type string (required) — Non-service object type (e.g. host, k8s_workload, mysql_instance).
+  --start int — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --timezone string — IANA timezone name.
-  end (any, via --data) — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
+  --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+  --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
   identity (object, via --data) (required) — Identity labels of the object.
-  start (any, via --data) — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - alerts (object) (required) — Firing alerts on this object.
@@ -1607,8 +1792,14 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("data-source") {
 						body["data_source"] = fDataSource
 					}
+					if cmd.Flags().Changed("end") {
+						body["end"] = fEnd
+					}
 					if cmd.Flags().Changed("object-type") {
 						body["object_type"] = fObjectType
+					}
+					if cmd.Flags().Changed("start") {
+						body["start"] = fStart
 					}
 					if cmd.Flags().Changed("timezone") {
 						body["timezone"] = fTimezone
@@ -1616,6 +1807,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yObjectOverviewRequest)
@@ -1631,8 +1825,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 		},
 	}
 	cmd.Flags().StringVar(&fDataSource, "data-source", "", "Data source name. (required)")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fObjectType, "object-type", "", "Non-service object type (e.g. host, k8s_workload, mysql_instance). (required)")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -1640,9 +1838,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 func genO11yInfrastructureObjectServiceReadListCmd() *cobra.Command {
 	var dataJSON string
 	var fDataSource string
+	var fEnd int64
 	var fEnv string
 	var fObjectType string
+	var fStart int64
 	var fTimezone string
+	var fSince, fUntil string
 	cmd := &cobra.Command{
 		Use:   "object-service-list",
 		Short: "List services on an object",
@@ -1654,12 +1855,14 @@ API: POST /o11y/object/service/list (o11y-object-service-read-list)
 
 Request fields:
   --data-source string (required) — Data source name.
+  --end int — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --env string — Optional environment filter (empty string matches unset).
   --object-type string (required) — Object type: host or k8s_workload. [host, k8s_workload]
+  --start int — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --timezone string — IANA timezone name.
-  end (any, via --data) — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
+  --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+  --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
   identity (object, via --data) (required) — Identity labels of the object.
-  start (any, via --data) — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - complete (boolean) (required) — True when query completed fully.
@@ -1708,11 +1911,17 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("data-source") {
 						body["data_source"] = fDataSource
 					}
+					if cmd.Flags().Changed("end") {
+						body["end"] = fEnd
+					}
 					if cmd.Flags().Changed("env") {
 						body["env"] = fEnv
 					}
 					if cmd.Flags().Changed("object-type") {
 						body["object_type"] = fObjectType
+					}
+					if cmd.Flags().Changed("start") {
+						body["start"] = fStart
 					}
 					if cmd.Flags().Changed("timezone") {
 						body["timezone"] = fTimezone
@@ -1720,6 +1929,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yObjectServiceListRequest)
@@ -1735,9 +1947,13 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 		},
 	}
 	cmd.Flags().StringVar(&fDataSource, "data-source", "", "Data source name. (required)")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fEnv, "env", "", "Optional environment filter (empty string matches unset).")
 	cmd.Flags().StringVar(&fObjectType, "object-type", "", "Object type: host or k8s_workload. (required) [host, k8s_workload]")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }

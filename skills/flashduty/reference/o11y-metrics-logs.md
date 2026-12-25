@@ -6,9 +6,11 @@ Read verbs are free. Mutating verbs (`log-restricted-dataset-*`, `log-saved-view
 
 ## Quick hints
 
-- **PromQL queries**: use `api-v1-query` (instant), `api-v1-query-range` (range), `api-v1-series`, `api-v1-labels`, `api-v1-label-name-values`, `api-v1-metadata`, `api-v1-query-exemplars`.
-- **Log search & aggregation**: use `log-search` for raw log entries, `log-aggregate` for counts/breakdowns/timeseries, `log-facets` and `log-facet-values` to discover fields and top values.
-- **SQL analysis**: use `sql-schema` to inspect available tables/columns, `sql-query` to run a read-only SQL query, and `sql-library-*` to manage saved SQL queries.
+- **PromQL queries**: use `api-v1-query` (instant), `api-v1-query_range --query "<expr>" --since 15m --step 60s` (range; accepts `--since`/`--until` or `--start`/`--end`), `api-v1-series`, `api-v1-labels`, `api-v1-label-{name}-values <label-name>` (alias `api-v1-label-values`), `api-v1-metadata`, `api-v1-query_exemplars`, `api-v1-status-buildinfo`.
+- **Metric cardinality vs catalog**: `metric-catalog-list` returns alphabetical metric names (many may have 0 active series); use `metric-series-usage` to see top active series by cardinality and `metric-series-breakdown --metric <name>` for per-label breakdown.
+- **Log search & aggregation**: use `log-list --since 1h` for raw log entries, `log-histogram --since 1h` for bucketed counts, `log-aggregate --since 1h --data '{"queries":[{"name":"a","aggregate":{"fn":"count"}}],"group_by":[{"field":"service"}]}'` for grouped metrics, `log-facet-key-list` / `log-facet-value-list` for fields and top values, and `log-pattern-list` for log clustering.
+- **SQL analysis**: use `event-sql-schema` to inspect available tables/columns/functions, `event-sql-query --sql "..." --since 1h` to run a read-only SQL query, and `sql-library-*` to manage saved SQL queries (`--scope` is `private`, `team`, or `account`; `sql-library-info`/`star`/`delete` take `--id <uuid>`).
+- **Usage windows**: `log-usage-list`, `trace-usage-list`, `process-usage-list`, and `usage-list` require hour-aligned UTC boundaries (`--since YYYY-MM-DDTHH:00:00Z --until YYYY-MM-DDTHH:00:00Z`).
 
 <!-- GENERATED:o11y[api,metric,log,sql,event] START · 由 flashduty __dump-commands 同步 · 勿手改 fence 内 -->
 
@@ -47,9 +49,11 @@ Query PromQL exemplars
 Execute range PromQL query
 - `--end` string
 - `--query` string
+- `--since` string
 - `--start` string
 - `--step` string
 - `--timeout` string
+- `--until` string
 
 ### api-v1-series
 List matching PromQL time series
@@ -91,13 +95,13 @@ Get event SQL schema
 ### log-aggregate
 Aggregate logs
 - `--as-member-id` int64 — Optional member ID to preview under that member's access scope (Admin only).
-- `--end` string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+- `--end` int64 — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
 - `--formula` string — Optional arithmetic formula combining named queries (e.g. a / b * 100).
 - `--limit` int64 — Maximum number of top groups to return (default 10).
 - `--since` string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
 - `--sort-order` string — Group ranking direction: desc (default) or asc. · enum: desc | asc
 - `--span-set` string — Span selection mode (spans only; rejected on logs).
-- `--start` string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+- `--start` int64 — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
 - `--step` int64 — Bucket step in seconds. Omit or null for summary only; 0 for automatic step; positive integer seconds for fixed buckets.
 - `--timezone` string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
 - `--until` string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
@@ -129,11 +133,11 @@ Get log context
 Export logs as CSV
 - `--as-member-id` int64 — Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).
 - `--columns` stringSlice — Optional ordered list of columns to include in the CSV.
-- `--end` string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+- `--end` int64 — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
 - `--limit` int64 — Maximum number of rows to export.
 - `--query` string — Log search query expression.
 - `--since` string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
-- `--start` string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+- `--start` int64 — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
 - `--timezone` string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
 - `--until` string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
 - body-only (`--data`): calculated (array<object>)
@@ -147,10 +151,10 @@ Cancel log export task
 Create log export task
 - `--as-member-id` int64 — Not supported for export tasks (non-zero is rejected).
 - `--columns` stringSlice — Optional ordered list of columns to export.
-- `--end` string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+- `--end` int64 — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
 - `--format` string — Output file format: csv (default) or jsonl. · enum: csv | jsonl
 - `--query` string — Log search query expression.
-- `--start` string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+- `--start` int64 — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
 - `--timezone` string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
 - body-only (`--data`): calculated (array<object>)
 - response: same shape as `log-export-task-cancel` above
@@ -173,12 +177,12 @@ List log export tasks
 ### log-facet-key-list
 List log facet keys
 - `--as-member-id` int64 — Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).
-- `--end` string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+- `--end` int64 — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
 - `--limit` int64 — Maximum number of facet keys to return (default 100).
 - `--matched` bool — When true, discover attribute keys only from rows matching the current non-empty query.
 - `--query` string — Log search query expression.
 - `--since` string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
-- `--start` string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+- `--start` int64 — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
 - `--timezone` string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
 - `--until` string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
 - body-only (`--data`): calculated (array<object>)
@@ -187,11 +191,11 @@ List log facet keys
 ### log-facet-range
 Get numeric log facet range
 - `--as-member-id` int64 — Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).
-- `--end` string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+- `--end` int64 — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
 - `--field` string (required) — Numeric attribute field name (e.g. @latency_ms, severity_number).
 - `--query` string — Log search query expression.
 - `--since` string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
-- `--start` string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+- `--start` int64 — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
 - `--timezone` string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
 - `--until` string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
 - body-only (`--data`): calculated (array<object>)
@@ -200,12 +204,12 @@ Get numeric log facet range
 ### log-facet-value-list
 List log facet values
 - `--as-member-id` int64 — Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).
-- `--end` string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+- `--end` int64 — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
 - `--field` string (required) — Field name to summarize values for.
 - `--limit` int64 — Maximum number of values to return (default 10).
 - `--query` string — Log search query expression.
 - `--since` string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
-- `--start` string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+- `--start` int64 — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
 - `--timezone` string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
 - `--until` string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
 - body-only (`--data`): calculated (array<object>)
@@ -215,10 +219,10 @@ List log facet values
 Get log histogram
 - `--as-member-id` int64 — Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).
 - `--breakdown` string — Optional breakdown dimension: empty (single count) or status. · enum: status
-- `--end` string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+- `--end` int64 — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
 - `--query` string — Log search query expression.
 - `--since` string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
-- `--start` string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+- `--start` int64 — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
 - `--step` int64 — Bucket step in seconds (0 chooses an automatic step).
 - `--timezone` string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
 - `--until` string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
@@ -230,11 +234,11 @@ List logs
 - `--as-member-id` int64 — Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).
 - `--columns` stringSlice — Optional column projection list (id and timestamp are always returned).
 - `--cursor` string — Pagination cursor from previous next_cursor.
-- `--end` string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+- `--end` int64 — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
 - `--limit` int64 — Maximum number of log rows to return (1..1000, default 100).
 - `--query` string — Log search query expression.
 - `--since` string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
-- `--start` string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+- `--start` int64 — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
 - `--timezone` string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
 - `--until` string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
 - body-only (`--data`): calculated (array<object>)
@@ -243,7 +247,7 @@ List logs
 ### log-pattern-info
 Inspect log pattern
 - `--as-member-id` int64 — Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).
-- `--end` string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+- `--end` int64 — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
 - `--field` string — Actual clustered field from the pattern list item.
 - `--group-by` stringSlice — Grouping dimensions (null defaults to [service, status]; [] disables grouping).
 - `--json-body` bool — Whether the pattern was clustered from raw JSON body.
@@ -252,7 +256,7 @@ Inspect log pattern
 - `--requested-field` string — Original requested field passed to pattern list.
 - `--siblings-incomplete` bool — Whether siblings was truncated by the list limit.
 - `--since` string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
-- `--start` string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+- `--start` int64 — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
 - `--timezone` string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
 - `--until` string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
 - `--values` stringSlice — Group dimension values from the pattern list item.
@@ -262,13 +266,13 @@ Inspect log pattern
 ### log-pattern-list
 List log patterns
 - `--as-member-id` int64 — Optional member ID to preview results under that member's restricted-dataset access scope (Admin only).
-- `--end` string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+- `--end` int64 — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
 - `--field` string — Field to cluster (empty defaults to body).
 - `--group-by` stringSlice — Grouping dimensions (null defaults to [service, status]; [] disables grouping).
 - `--limit` int64 — Maximum number of patterns to return (1..1000, default 100).
 - `--query` string — Log search query expression.
 - `--since` string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
-- `--start` string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+- `--start` int64 — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
 - `--timezone` string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
 - `--until` string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
 - body-only (`--data`): calculated (array<object>)
@@ -277,7 +281,7 @@ List log patterns
 ### log-pattern-simulate
 Simulate exclusion rule on patterns
 - `--as-member-id` int64 — Optional member ID to preview under that member's access scope (Admin only).
-- `--end` string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+- `--end` int64 — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
 - `--field` string — Actual clustered field of the target pattern.
 - `--group-by` stringSlice — Grouping dimensions (null defaults to [service, status]; [] disables grouping).
 - `--json-body` bool — Whether clustered from raw JSON body.
@@ -286,7 +290,7 @@ Simulate exclusion rule on patterns
 - `--requested-field` string — Original requested clustering field.
 - `--siblings-incomplete` bool — Whether siblings was truncated by the list limit.
 - `--since` string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
-- `--start` string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+- `--start` int64 — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
 - `--timezone` string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
 - `--top` int64 — Maximum number of misfire pattern classes to return (default 5, max 20).
 - `--until` string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
@@ -311,10 +315,10 @@ Update restricted datasets
 
 ### log-usage-list
 List log usage
-- `--end` string — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
+- `--end` int64 — End of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like now). Defaults to now.
 - `--group-by` string — Optional grouping dimension: empty, credential, protocol, or service. · enum: credential | protocol | service
 - `--since` string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
-- `--start` string — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
+- `--start` int64 — Start of the time range (Unix timestamp in milliseconds, RFC 3339, or relative expression like -15m). Defaults to 15 minutes before end.
 - `--timezone` string — IANA timezone name used for relative times and calendar buckets (e.g. Asia/Shanghai). Defaults to UTC.
 - `--until` string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
 - response: `{items: [...], end, service_limit, start, summary, timezone}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: credential_id (string); credential_prefix (string); dropped (object); hour (string); protocol (string); received (object); rejected (object); rejected_total (object); retained (object); retained_total (object); rewrite_removed_bytes (integer); sampled (object); service_name (string); service_namespace (string); service_other (boolean); unparsed_records (integer); credential_id (string); credential_prefix (string); dropped (object); hour (string); protocol (string); received (object); rejected (object); rejected_total (object); retained (object); retained_total (object); rewrite_removed_bytes (integer); sampled (object); service_name (string); service_namespace (string); service_other (boolean); unparsed_records (integer)

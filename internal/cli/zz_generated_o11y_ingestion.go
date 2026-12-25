@@ -227,7 +227,18 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
   - rejected_collectors (integer) (required) — Distinct collectors rejected in the last 24 hours due to reaching the account limit.
   - total (integer) (required) — Total collectors matching the filter.
   - unhealthy (integer) (required) — Number of unhealthy collectors in the account.
-  - version_stats (array<object>) — Collector count breakdown by version.
+  - version_stats (object) — Summary of collector versions and upgrade states matching the filter.
+    - failed (integer) — Collectors with failed upgrades.
+    - offline (integer) — Offline collectors.
+    - outdated (integer) — Collectors behind the target version.
+    - outdated_blocked (integer) — Outdated collectors blocked from upgrading.
+    - outdated_online_auto_enabled (integer) — Online outdated collectors with auto-upgrade enabled.
+    - probation (integer) — Collectors in upgrade probation.
+    - rolled_back (integer) — Collectors rolled back after upgrade.
+    - unknown (integer) — Collectors with unknown version.
+    - versions (array<object>) — Collector counts grouped by version.
+      - count (integer) (required) — Number of collectors running this version.
+      - version (string) (required) — Collector version string.
 `,
 		Example: `  flashduty o11y collector-list --data '{"limit":20,"status":"online"}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -656,8 +667,8 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 
 func genO11yIngestionIngestDiagnosticObjectReadListCmd() *cobra.Command {
 	var dataJSON string
-	var fEnd string
-	var fStart string
+	var fEnd int64
+	var fStart int64
 	var fTimezone string
 	var fSince, fUntil string
 	cmd := &cobra.Command{
@@ -670,8 +681,8 @@ Computes object-level ingestion diagnostics over the last hour (capped per reaso
 API: POST /o11y/ingest/diagnostic/object/list (o11y-ingest-diagnostic-object-read-list)
 
 Request fields:
-  --end string — Range end time (relative expression like now, RFC3339, or Unix timestamp in milliseconds).
-  --start string — Range start time (relative expression like now-1h, RFC3339, or Unix timestamp in milliseconds).
+  --end int — Range end time (relative expression like now, RFC3339, or Unix timestamp in milliseconds).
+  --start int — Range start time (relative expression like now-1h, RFC3339, or Unix timestamp in milliseconds).
   --timezone string — IANA timezone for interpreting relative boundaries.
   --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
   --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
@@ -726,8 +737,8 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 			})
 		},
 	}
-	cmd.Flags().StringVar(&fEnd, "end", "", "Range end time (relative expression like now, RFC3339, or Unix timestamp in milliseconds).")
-	cmd.Flags().StringVar(&fStart, "start", "", "Range start time (relative expression like now-1h, RFC3339, or Unix timestamp in milliseconds).")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "Range end time (relative expression like now, RFC3339, or Unix timestamp in milliseconds).")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Range start time (relative expression like now-1h, RFC3339, or Unix timestamp in milliseconds).")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone for interpreting relative boundaries.")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
 	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
@@ -737,8 +748,8 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 
 func genO11yIngestionIngestDiagnosticReadListCmd() *cobra.Command {
 	var dataJSON string
-	var fEnd string
-	var fStart string
+	var fEnd int64
+	var fStart int64
 	var fTimezone string
 	var fSince, fUntil string
 	cmd := &cobra.Command{
@@ -751,8 +762,8 @@ Aggregates gateway ingestion diagnostics, metric pipeline node totals, and log/t
 API: POST /o11y/ingest/diagnostic/list (o11y-ingest-diagnostic-read-list)
 
 Request fields:
-  --end string — Range end time (relative expression like now, RFC3339, or Unix timestamp in milliseconds).
-  --start string — Range start time (relative expression like now-1h, RFC3339, or Unix timestamp in milliseconds).
+  --end int — Range end time (relative expression like now, RFC3339, or Unix timestamp in milliseconds).
+  --start int — Range start time (relative expression like now-1h, RFC3339, or Unix timestamp in milliseconds).
   --timezone string — IANA timezone for interpreting relative boundaries.
   --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
   --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
@@ -843,8 +854,8 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 			})
 		},
 	}
-	cmd.Flags().StringVar(&fEnd, "end", "", "Range end time (relative expression like now, RFC3339, or Unix timestamp in milliseconds).")
-	cmd.Flags().StringVar(&fStart, "start", "", "Range start time (relative expression like now-1h, RFC3339, or Unix timestamp in milliseconds).")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "Range end time (relative expression like now, RFC3339, or Unix timestamp in milliseconds).")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Range start time (relative expression like now-1h, RFC3339, or Unix timestamp in milliseconds).")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone for interpreting relative boundaries.")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
 	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
@@ -897,9 +908,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 
 func genO11yIngestionProcessUsageReadListCmd() *cobra.Command {
 	var dataJSON string
-	var fEnd string
+	var fEnd int64
 	var fGroupBy string
-	var fStart string
+	var fStart int64
 	var fTimezone string
 	var fSince, fUntil string
 	cmd := &cobra.Command{
@@ -912,12 +923,12 @@ Returns hourly and summarized host process snapshot ingestion usage over a time 
 API: POST /o11y/process/usage/list (o11y-process-usage-read-list)
 
 Request fields:
-  --end string — Range end time (hour-aligned, max 31 days window).
+  --end int — Range end time, Unix timestamp in milliseconds (hour-aligned UTC, max 31 days window).
   --group-by string — Grouping dimension: empty string, credential, or protocol. [credential, protocol]
-  --start string — Range start time (hour-aligned, max 31 days window).
+  --start int — Range start time, Unix timestamp in milliseconds (hour-aligned UTC, max 31 days window).
   --timezone string — IANA timezone for interpreting relative boundaries.
-  --since string — Window start, written to start (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
-  --until string — Window end, written to end (Unix seconds); same forms as --since, plus '+2h' for the future.
+  --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+  --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - end (string) (required) — Effective range end (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
@@ -985,7 +996,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 				if err != nil {
 					return err
 				}
-				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: false, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yUsageProcessListRequest)
@@ -1000,12 +1011,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 			})
 		},
 	}
-	cmd.Flags().StringVar(&fEnd, "end", "", "Range end time (hour-aligned, max 31 days window).")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "Range end time, Unix timestamp in milliseconds (hour-aligned UTC, max 31 days window).")
 	cmd.Flags().StringVar(&fGroupBy, "group-by", "", "Grouping dimension: empty string, credential, or protocol. [credential, protocol]")
-	cmd.Flags().StringVar(&fStart, "start", "", "Range start time (hour-aligned, max 31 days window).")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Range start time, Unix timestamp in milliseconds (hour-aligned UTC, max 31 days window).")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone for interpreting relative boundaries.")
-	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
-	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix seconds); same forms as --since, plus '+2h' for the future.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -1136,9 +1147,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 
 func genO11yIngestionUsageReadListCmd() *cobra.Command {
 	var dataJSON string
-	var fEnd string
+	var fEnd int64
 	var fGroupBy string
-	var fStart string
+	var fStart int64
 	var fTimezone string
 	var fSince, fUntil string
 	cmd := &cobra.Command{
@@ -1151,12 +1162,12 @@ Returns hourly metric sample usage and full-window summary totals grouped by cre
 API: POST /o11y/usage/list (o11y-usage-read-list)
 
 Request fields:
-  --end string — Range end time (hour-aligned, max 31 days window).
+  --end int — Range end time, Unix timestamp in milliseconds (hour-aligned UTC, max 31 days window).
   --group-by string — Grouping dimension: empty string, credential, source, derived, recording_rule, or retention. [credential, source, derived, recording_rule, retention]
-  --start string — Range start time (hour-aligned, max 31 days window).
+  --start int — Range start time, Unix timestamp in milliseconds (hour-aligned UTC, max 31 days window).
   --timezone string — IANA timezone for interpreting relative boundaries.
-  --since string — Window start, written to start (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
-  --until string — Window end, written to end (Unix seconds); same forms as --since, plus '+2h' for the future.
+  --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
+  --until string — Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - end (string) (required) — Effective range end (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
@@ -1208,7 +1219,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 				if err != nil {
 					return err
 				}
-				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: false, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
+				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yUsageListRequest)
@@ -1223,12 +1234,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 			})
 		},
 	}
-	cmd.Flags().StringVar(&fEnd, "end", "", "Range end time (hour-aligned, max 31 days window).")
+	cmd.Flags().Int64Var(&fEnd, "end", 0, "Range end time, Unix timestamp in milliseconds (hour-aligned UTC, max 31 days window).")
 	cmd.Flags().StringVar(&fGroupBy, "group-by", "", "Grouping dimension: empty string, credential, source, derived, recording_rule, or retention. [credential, source, derived, recording_rule, retention]")
-	cmd.Flags().StringVar(&fStart, "start", "", "Range start time (hour-aligned, max 31 days window).")
+	cmd.Flags().Int64Var(&fStart, "start", 0, "Range start time, Unix timestamp in milliseconds (hour-aligned UTC, max 31 days window).")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone for interpreting relative boundaries.")
-	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix seconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
-	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix seconds); same forms as --since, plus '+2h' for the future.")
+	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
+	cmd.Flags().StringVar(&fUntil, "until", "", "Window end, written to end (Unix milliseconds); same forms as --since, plus '+2h' for the future.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }

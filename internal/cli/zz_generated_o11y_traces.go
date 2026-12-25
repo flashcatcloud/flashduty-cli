@@ -1373,7 +1373,9 @@ Request fields:
     - bucket (number) — Optional numeric bucket width.
     - field (string) (required) — Field name to group by.
   queries (array<object>, via --data) (required) — One or more named aggregation queries.
-    - aggregate (string) (required) — Aggregation expression (e.g. count(), p99(duration), avg(duration)).
+    - aggregate (object) (required)
+      - field (string) — Target field name for non-count functions (e.g. service, @duration, severity_number). Empty for count.
+      - fn (string) (required) — Aggregate function: count, count_unique, sum, avg, min, max, p50, p75, p90, p95, or p99. [count, count_unique, sum, avg, min, max, p50, p75, p90, p95, p99]
     - name (string) (required) — Query alias referenced in formula (e.g. a, b).
     - query (string) — Span search query string.
 
@@ -1410,7 +1412,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - message (string) (required) — Human-readable warning explanation.
   - weighted_coverage (number) — Share of spans carrying a valid sampling threshold when count_basis is weighted.
 `,
-		Example: `  flashduty o11y trace-span-aggregate --data '{"group_by":[{"field":"name"}],"queries":[{"aggregate":"p95(duration)","name":"a","query":"service:checkout"}],"step":60}'`,
+		Example: `  flashduty o11y trace-span-aggregate --data '{"group_by":[{"field":"name"}],"queries":[{"aggregate":{"fn":"count"},"name":"a","query":"service:checkout"}],"step":60}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
