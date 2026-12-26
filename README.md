@@ -25,7 +25,7 @@ English | [中文](README_zh.md)
 | Install script | macOS, Linux: `https://static.flashduty.com/flashduty-cli/install.sh`. Windows (PowerShell): `https://static.flashduty.com/flashduty-cli/install.ps1` |
 | Install location | The directory of the `flashduty` already on `PATH`, else `/usr/local/bin`; when that needs a sudo password the script can't ask for, `~/.local/bin`. Windows: `~\.flashduty\bin`. See [Installer options](#installer-options) |
 | Manual download | [GitHub Releases](https://github.com/flashcatcloud/flashduty-cli/releases): extract the archive and put `flashduty` on `PATH` |
-| Sign in | `flashduty login --browser`: OAuth in a browser on the same machine (the sign-in returns to `127.0.0.1`); waits up to 5 minutes. Add `--no-browser` (or pass `--no-browser` alone) to print the sign-in URL without launching a browser automatically. `flashduty login --app-key`: type an APP key (console: My → APP Key) at a hidden prompt; use it on a server or over SSH. Plain `flashduty login` asks which, and needs a terminal |
+| Sign in | `flashduty login --browser`: OAuth in a browser on the same machine (the sign-in returns to `127.0.0.1`); waits up to 5 minutes. Add `--no-browser` (or pass `--no-browser` alone) to print the sign-in URL without launching a browser automatically. `flashduty login --device`: for a host without a browser (SSH, a container, an agent sandbox); prints a URL and a short code, you open the URL on any device where you are signed in to the console, check the code and approve; waits up to 10 minutes. `flashduty login --app-key`: type an APP key (console: My → APP Key) at a hidden prompt. Plain `flashduty login` asks which; without a terminal it uses `--device` |
 | Scripts and CI | Set `FLASHDUTY_APP_KEY` instead of logging in. Which credential wins: [Authentication and configuration](#authentication-and-configuration) |
 | Private deployment | `--base-url`, `FLASHDUTY_BASE_URL`, or `flashduty config set base_url <url>` (default `https://api.flashcat.cloud`); log in after setting it |
 
@@ -53,9 +53,9 @@ Install the Flashduty CLI and its agent skill on this machine, then sign me in.
    Windows PowerShell: irm https://static.flashduty.com/flashduty-cli/install.ps1 | iex
    If the installer says its directory is not on PATH, call flashduty by the full path it printed.
 2. Install the skill: npx skills add flashcatcloud/flashduty-cli -y -g
-3. Run flashduty login --browser. It opens my browser and waits up to 5 minutes while I sign in. Show me the URL it prints in case no browser opens. If your shell would time the command out sooner, run it in the background.
+3. Run flashduty login --browser if this machine has a browser I can see; otherwise run flashduty login --device. --browser opens my browser and waits up to 5 minutes; show me the URL it prints in case no browser opens. --device prints a URL and a code: show me both, I approve on my own device, and it waits up to 10 minutes. If your shell would time the command out sooner, run it in the background.
 4. Run flashduty whoami and tell me the account and member it shows.
-Never ask me to paste an APP key into this chat. If browser sign-in can't work here (no browser on this machine), ask me to run flashduty login --app-key in my own terminal and type the key there.
+Never ask me to paste an APP key into this chat.
 ```
 
 ## Installer options
