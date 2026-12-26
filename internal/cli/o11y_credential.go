@@ -220,7 +220,7 @@ func runO11yCredentialRequest(cmd *cobra.Command, opts o11yCredentialRequestOpts
 	}
 
 	res := o11yCredentialResult{
-		CredentialID: created.CredentialID,
+		CredentialID: created.ID,
 		Name:         created.Name,
 		Prefix:       created.Prefix,
 		Destination:  dest,
@@ -242,10 +242,10 @@ func runO11yCredentialRequest(cmd *cobra.Command, opts o11yCredentialRequestOpts
 }
 
 type createdWriteCredential struct {
-	CredentialID string `json:"credential_id"`
-	Name         string `json:"name"`
-	Prefix       string `json:"prefix"`
-	Secret       string `json:"secret"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Prefix string `json:"prefix"`
+	Secret string `json:"secret"`
 }
 
 func createO11yWriteCredential(ctx context.Context, hc *http.Client, baseURL, accessToken, name string) (*createdWriteCredential, error) {

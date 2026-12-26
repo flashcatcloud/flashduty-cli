@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -71,10 +72,10 @@ func TestO11yCredentialRequestWriteEnvAndNoPlaintextOutput(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"data": map[string]any{
-					"credential_id": "cred-uuid-1",
-					"name":          body.Name,
-					"prefix":        "fdo11y_cn_tops",
-					"secret":        secretVal,
+					"id":     "cred-uuid-1",
+					"name":   body.Name,
+					"prefix": "fdo11y_cn_tops",
+					"secret": secretVal,
 				},
 			})
 		default:
@@ -155,8 +156,10 @@ func TestO11yCredentialRequestWriteEnvAndNoPlaintextOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Errorf("env file mode = %o, want 0600", perm)
+	if runtime.GOOS != "windows" {
+		if perm := info.Mode().Perm(); perm != 0o600 {
+			t.Errorf("env file mode = %o, want 0600", perm)
+		}
 	}
 	rawEnv, err := os.ReadFile(envPath)
 	if err != nil {
@@ -204,10 +207,10 @@ func TestO11yCredentialRequestK8sSecret(t *testing.T) {
 		case "/o11y/credential/create":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"data": map[string]any{
-					"credential_id": "cred-uuid-2",
-					"name":          "k8s-prod",
-					"prefix":        "fdo11y_cn_k8s_",
-					"secret":        secretVal,
+					"id":     "cred-uuid-2",
+					"name":   "k8s-prod",
+					"prefix": "fdo11y_cn_k8s_",
+					"secret": secretVal,
 				},
 			})
 		default:
