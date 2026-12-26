@@ -25,7 +25,7 @@
 | 安装脚本 | macOS、Linux：`https://static.flashduty.com/flashduty-cli/install.sh`。Windows（PowerShell）：`https://static.flashduty.com/flashduty-cli/install.ps1` |
 | 安装位置 | `PATH` 上已有 `flashduty` 所在目录，没有则 `/usr/local/bin`；该目录需要 sudo 密码而脚本无法询问时，装到 `~/.local/bin`。Windows：`~\.flashduty\bin`。见[安装选项](#安装选项) |
 | 手动下载 | [GitHub Releases](https://github.com/flashcatcloud/flashduty-cli/releases)：解压后把 `flashduty` 放到 `PATH` 中 |
-| 登录 | `flashduty login --browser`：在同一台机器的浏览器中用 OAuth 登录（登录完成后回跳到 `127.0.0.1`），最多等待 5 分钟；加 `--no-browser`（或单独传 `--no-browser`）仅打印登录链接而不自动拉起浏览器。`flashduty login --app-key`：在隐藏输入中键入 APP Key（控制台：我的 → APP Key），适用于服务器或 SSH。不带参数的 `flashduty login` 会询问用哪种，需要终端 |
+| 登录 | `flashduty login --browser`：在同一台机器的浏览器中用 OAuth 登录（登录完成后回跳到 `127.0.0.1`），最多等待 5 分钟；加 `--no-browser`（或单独传 `--no-browser`）仅打印登录链接而不自动拉起浏览器。`flashduty login --device`：用于没有浏览器的机器（SSH、容器、Agent 沙箱），打印一个地址和一个短验证码，你在任意已登录控制台的设备上打开地址、核对验证码并批准，最多等待 10 分钟。`flashduty login --app-key`：在隐藏输入中键入 APP Key（控制台：我的 → APP Key）。不带参数的 `flashduty login` 会询问用哪种；没有终端时使用 `--device` |
 | 脚本与 CI | 设置 `FLASHDUTY_APP_KEY`，无需登录。凭据优先级见[认证与配置](#认证与配置) |
 | 私有化部署 | `--base-url`、`FLASHDUTY_BASE_URL` 或 `flashduty config set base_url <url>`（默认 `https://api.flashcat.cloud`），设置后再登录 |
 
@@ -53,9 +53,9 @@ npx skills add flashcatcloud/flashduty-cli -y -g
    Windows PowerShell：irm https://static.flashduty.com/flashduty-cli/install.ps1 | iex
    如果安装脚本提示安装目录不在 PATH 中，就用它打印的完整路径调用 flashduty。
 2. 安装 skill：npx skills add flashcatcloud/flashduty-cli -y -g
-3. 运行 flashduty login --browser。它会打开我的浏览器，最多等 5 分钟让我完成登录。把它打印的登录地址发给我，以防浏览器没有打开。如果你的 shell 会更早超时，就放到后台运行。
+3. 如果这台机器上有我能看到的浏览器，运行 flashduty login --browser；否则运行 flashduty login --device。--browser 会打开我的浏览器，最多等 5 分钟，把它打印的登录地址发给我，以防浏览器没有打开。--device 会打印一个地址和一个验证码，把两者都发给我，我在自己的设备上批准，它最多等 10 分钟。如果你的 shell 会更早超时，就放到后台运行。
 4. 运行 flashduty whoami，告诉我显示的账户和成员。
-不要让我把 APP Key 粘贴到对话里。如果这里无法用浏览器登录（这台机器没有浏览器），请我在自己的终端运行 flashduty login --app-key，并在那里输入 Key。
+不要让我把 APP Key 粘贴到对话里。
 ```
 
 ## 安装选项
