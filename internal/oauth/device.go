@@ -15,6 +15,18 @@ import (
 // DeviceCodeGrantType is the token request grant_type of RFC 8628.
 const DeviceCodeGrantType = "urn:ietf:params:oauth:grant-type:device_code"
 
+// DeviceScopeO11yWriteKey is the device authorization scope for requesting a
+// human-approved Observability write credential.
+const DeviceScopeO11yWriteKey = "o11y:write_key"
+
+// DeviceRequestOptions configures an optional scoped device authorization request.
+type DeviceRequestOptions struct {
+	Scope          string
+	CredentialName string
+	AuthHeader     string
+	AppKey         string
+}
+
 // defaultPollInterval is RFC 8628 §3.2's interval when the server names none.
 const defaultPollInterval = 5 * time.Second
 
@@ -36,16 +48,34 @@ type DeviceAuthorization struct {
 
 // StartDevice asks the authorization server for a device code and user code.
 func StartDevice(ctx context.Context, hc *http.Client, md *Metadata) (*DeviceAuthorization, error) {
+	return StartDeviceWithOptions(ctx, hc, md, DeviceRequestOptions{})
+}
+
+// StartDeviceWithOptions starts a device authorization request with optional
+// scope, credential name, and caller authentication headers.
+func StartDeviceWithOptions(ctx context.Context, hc *http.Client, md *Metadata, opts DeviceRequestOptions) (*DeviceAuthorization, error) {
 	if md.DeviceAuthorizationEndpoint == "" {
 		return nil, errors.New("the server does not offer device sign-in; use 'flashduty login --app-key'")
 	}
 	form := url.Values{"client_id": {ClientID}}
+	if opts.Scope != "" {
+		form.Set("scope", opts.Scope)
+	}
+	if opts.CredentialName != "" {
+		form.Set("credential_name", opts.CredentialName)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, md.DeviceAuthorizationEndpoint, strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
+	if opts.AuthHeader != "" {
+		req.Header.Set("Authorization", opts.AuthHeader)
+	}
+	if opts.AppKey != "" {
+		req.Header.Set("Fd-App-Key", opts.AppKey)
+	}
 	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("device authorization request: %w", err)
