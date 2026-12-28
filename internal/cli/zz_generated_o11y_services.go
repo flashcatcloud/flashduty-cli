@@ -222,6 +222,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - highest_severity (string) — Highest severity among firing alerts.
     - items (array<object>) — Firing alert briefs ordered by severity and duration.
       - alert_key (string) — Unique firing alert instance key.
+      - labels (object) — Alert instance label key-value pairs.
       - rule_id (string) — Alert rule ID.
       - rule_name (string) — Alert rule name (empty if rule was deleted).
       - severity (string) — Alert severity (Critical, Warning, Info).
@@ -414,10 +415,18 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - count_basis (string) — Count basis: stored.
     - items (array<object>) — Top error groups.
       - category (string) — Error category (e.g. 5xx, exception, 4xx).
-      - count (integer) — Stored error span count in the window.
+      - count (number) — Stored error span count in the window.
       - exception_type (string) — Exception type name if present.
+      - first_seen (string) — First seen Unix timestamp in milliseconds within the window. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+      - http_status_code (integer) — Associated HTTP status code, if applicable.
+      - last_seen (string) — Last seen Unix timestamp in milliseconds within the window. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - message (string) — Normalized error message.
-      - previous_count (integer) — Stored error span count in the previous comparison window.
+      - operations (array<string>) — Affected operation names.
+      - previous_count (number) — Stored error span count in the previous comparison window.
+      - sample_message (string) — Representative sample error message.
+      - sample_span_id (string) — Span ID of a representative sample.
+      - sample_trace_id (string) — Trace ID of a representative sample.
+      - series (array<number>) — Bucketed error count time series across the window.
     - message (string) — Failure message when status is error.
     - previous_complete (boolean) — Whether the previous window is fully inside retention.
     - reason (string) — Failure reason code when status is error.

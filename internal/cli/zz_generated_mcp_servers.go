@@ -40,11 +40,14 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - env (object) — Environment variables ('stdio' transport). Values under credential-looking names, or encrypted at rest, are masked as '****'. Omitted when empty.
   - environments (array<string>) (required) — Execution environments this server is callable from ('cloud' and/or BYOC runner environment IDs). Always present; '[]' means all environments (also the value on legacy rows created before this field).
   - headers (object) — HTTP headers ('sse' / 'streamable-http' transport), masked by the same rule as 'env'. Omitted when empty.
+  - imported_skill_count (integer) — Number of live skills imported from this connector. Returned by get and list; omitted when zero.
   - oauth_metadata (string) — JSON-encoded OAuth metadata (per_user_oauth mode).
   - proxy_url (string) — Outbound proxy URL used to reach the server. Not settable through the public API; omitted when empty. When 'can_edit' is 'false', credentials in the URL are removed and every query value is replaced with '****'.
   - secret_schema (string) — JSON-encoded secret schema (per_user_secret mode).
   - server_id (string) (required) — Unique MCP server ID (prefix 'mcp_').
   - server_name (string) (required) — MCP server name, unique within its scope (account-wide or one team).
+  - skill_count (integer) — Number of skills the connector published at its last successful skills listing. Returned by get and list; omitted when zero.
+  - skill_update_count (integer) — Number of skills imported from this connector that the connector last published with different content (seen on a test or save). Omitted when zero.
   - source_template_name (string) — Marketplace template this server was installed from; omitted for servers created by hand.
   - status (string) (required) — Whether the server's tools are offered to AI SRE sessions: - 'enabled': available (default on create). - 'disabled': kept but not offered; re-enable with 'POST /safari/mcp/server/enable'. [enabled, disabled]
   - team_id (integer) (required) — Team scope: 0 = account-wide; >0 = the owning team.
@@ -136,11 +139,14 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - env (object) — Environment variables ('stdio' transport). Values under credential-looking names, or encrypted at rest, are masked as '****'. Omitted when empty.
     - environments (array<string>) (required) — Execution environments this server is callable from ('cloud' and/or BYOC runner environment IDs). Always present; '[]' means all environments (also the value on legacy rows created before this field).
     - headers (object) — HTTP headers ('sse' / 'streamable-http' transport), masked by the same rule as 'env'. Omitted when empty.
+    - imported_skill_count (integer) — Number of live skills imported from this connector. Returned by get and list; omitted when zero.
     - oauth_metadata (string) — JSON-encoded OAuth metadata (per_user_oauth mode).
     - proxy_url (string) — Outbound proxy URL used to reach the server. Not settable through the public API; omitted when empty. When 'can_edit' is 'false', credentials in the URL are removed and every query value is replaced with '****'.
     - secret_schema (string) — JSON-encoded secret schema (per_user_secret mode).
     - server_id (string) (required) — Unique MCP server ID (prefix 'mcp_').
     - server_name (string) (required) — MCP server name, unique within its scope (account-wide or one team).
+    - skill_count (integer) — Number of skills the connector published at its last successful skills listing. Returned by get and list; omitted when zero.
+    - skill_update_count (integer) — Number of skills imported from this connector that the connector last published with different content (seen on a test or save). Omitted when zero.
     - source_template_name (string) — Marketplace template this server was installed from; omitted for servers created by hand.
     - status (string) (required) — Whether the server's tools are offered to AI SRE sessions: - 'enabled': available (default on create). - 'disabled': kept but not offered; re-enable with 'POST /safari/mcp/server/enable'. [enabled, disabled]
     - team_id (integer) (required) — Team scope: 0 = account-wide; >0 = the owning team.
@@ -278,11 +284,14 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - env (object) — Environment variables ('stdio' transport). Values under credential-looking names, or encrypted at rest, are masked as '****'. Omitted when empty.
   - environments (array<string>) (required) — Execution environments this server is callable from ('cloud' and/or BYOC runner environment IDs). Always present; '[]' means all environments (also the value on legacy rows created before this field).
   - headers (object) — HTTP headers ('sse' / 'streamable-http' transport), masked by the same rule as 'env'. Omitted when empty.
+  - imported_skill_count (integer) — Number of live skills imported from this connector. Returned by get and list; omitted when zero.
   - oauth_metadata (string) — JSON-encoded OAuth metadata (per_user_oauth mode).
   - proxy_url (string) — Outbound proxy URL used to reach the server. Not settable through the public API; omitted when empty. When 'can_edit' is 'false', credentials in the URL are removed and every query value is replaced with '****'.
   - secret_schema (string) — JSON-encoded secret schema (per_user_secret mode).
   - server_id (string) (required) — Unique MCP server ID (prefix 'mcp_').
   - server_name (string) (required) — MCP server name, unique within its scope (account-wide or one team).
+  - skill_count (integer) — Number of skills the connector published at its last successful skills listing. Returned by get and list; omitted when zero.
+  - skill_update_count (integer) — Number of skills imported from this connector that the connector last published with different content (seen on a test or save). Omitted when zero.
   - source_template_name (string) — Marketplace template this server was installed from; omitted for servers created by hand.
   - status (string) (required) — Whether the server's tools are offered to AI SRE sessions: - 'enabled': available (default on create). - 'disabled': kept but not offered; re-enable with 'POST /safari/mcp/server/enable'. [enabled, disabled]
   - team_id (integer) (required) — Team scope: 0 = account-wide; >0 = the owning team.
@@ -593,11 +602,14 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - env (object) — Environment variables ('stdio' transport). Values under credential-looking names, or encrypted at rest, are masked as '****'. Omitted when empty.
   - environments (array<string>) (required) — Execution environments this server is callable from ('cloud' and/or BYOC runner environment IDs). Always present; '[]' means all environments (also the value on legacy rows created before this field).
   - headers (object) — HTTP headers ('sse' / 'streamable-http' transport), masked by the same rule as 'env'. Omitted when empty.
+  - imported_skill_count (integer) — Number of live skills imported from this connector. Returned by get and list; omitted when zero.
   - oauth_metadata (string) — JSON-encoded OAuth metadata (per_user_oauth mode).
   - proxy_url (string) — Outbound proxy URL used to reach the server. Not settable through the public API; omitted when empty. When 'can_edit' is 'false', credentials in the URL are removed and every query value is replaced with '****'.
   - secret_schema (string) — JSON-encoded secret schema (per_user_secret mode).
   - server_id (string) (required) — Unique MCP server ID (prefix 'mcp_').
   - server_name (string) (required) — MCP server name, unique within its scope (account-wide or one team).
+  - skill_count (integer) — Number of skills the connector published at its last successful skills listing. Returned by get and list; omitted when zero.
+  - skill_update_count (integer) — Number of skills imported from this connector that the connector last published with different content (seen on a test or save). Omitted when zero.
   - source_template_name (string) — Marketplace template this server was installed from; omitted for servers created by hand.
   - status (string) (required) — Whether the server's tools are offered to AI SRE sessions: - 'enabled': available (default on create). - 'disabled': kept but not offered; re-enable with 'POST /safari/mcp/server/enable'. [enabled, disabled]
   - team_id (integer) (required) — Team scope: 0 = account-wide; >0 = the owning team.

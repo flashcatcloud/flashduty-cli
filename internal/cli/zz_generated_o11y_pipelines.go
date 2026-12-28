@@ -919,7 +919,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - days (integer) (required) — Retention period in days.
         - exclusion_rule_id (string) — Matched exclusion rule ID, if any.
         - tier_id (string) (required) — Matched retention tier ID (rest for fallback tier).
-      - time_skew_ns (string) — Timestamp skew relative to receive time in nanoseconds when rejected by time window. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+      - time_skew_ns (integer) — Timestamp skew relative to receive time in nanoseconds when rejected by time window.
       - time_zone_suspect (boolean) — Whether time skew is close to an integer number of hours.
       - truncated (boolean) — Whether remaining pipelines were skipped due to per-record limits.
     - before (object) (required) — Result under the current active configuration.
@@ -961,7 +961,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - days (integer) (required) — Retention period in days.
         - exclusion_rule_id (string) — Matched exclusion rule ID, if any.
         - tier_id (string) (required) — Matched retention tier ID (rest for fallback tier).
-      - time_skew_ns (string) — Timestamp skew relative to receive time in nanoseconds when rejected by time window. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+      - time_skew_ns (integer) — Timestamp skew relative to receive time in nanoseconds when rejected by time window.
       - time_zone_suspect (boolean) — Whether time skew is close to an integer number of hours.
       - truncated (boolean) — Whether remaining pipelines were skipped due to per-record limits.
     - changed (boolean) (required) — Whether any difference occurred.
@@ -1581,7 +1581,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - days (integer) (required) — Retention period in days.
       - exclusion_rule_id (string) — Matched exclusion rule ID, if any.
       - tier_id (string) (required) — Matched retention tier ID (rest for fallback tier).
-    - time_skew_ns (string) — Timestamp skew relative to receive time in nanoseconds when rejected by time window. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - time_skew_ns (integer) — Timestamp skew relative to receive time in nanoseconds when rejected by time window.
     - time_zone_suspect (boolean) — Whether time skew is close to an integer number of hours.
     - truncated (boolean) — Whether remaining pipelines were skipped due to per-record limits.
   - signal (string) (required) — Signal type: logs or traces. [logs, traces]
@@ -2031,8 +2031,8 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - action (string) (required) — Planned or executed action: create, update, unchanged, or delete. [create, update, unchanged, delete]
     - diff (array<object>) — Field-level differences.
       - field (string) (required) — Changed field name or path.
-      - new (string) — New JSON value.
-      - old (string) — Previous JSON value.
+      - new (any) — New JSON value.
+      - old (any) — Previous JSON value.
     - hints (array<object>) — Per-item hints.
       - code (string) (required) — Hint code.
       - message (string) (required) — Hint message.
@@ -2082,7 +2082,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
         - reason (string) — Rejection reason code when outcome is rejected.
         - reason_hint (object) — Localized hint for the rejection reason.
         - retention (object) — Retention tier and exclusion rule result.
-        - time_skew_ns (string) — Timestamp skew relative to receive time in nanoseconds when rejected by time window. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - time_skew_ns (integer) — Timestamp skew relative to receive time in nanoseconds when rejected by time window.
         - time_zone_suspect (boolean) — Whether time skew is close to an integer number of hours.
         - truncated (boolean) — Whether remaining pipelines were skipped due to per-record limits.
       - before (object) (required) — Result under the current active configuration.
@@ -2098,7 +2098,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
         - reason (string) — Rejection reason code when outcome is rejected.
         - reason_hint (object) — Localized hint for the rejection reason.
         - retention (object) — Retention tier and exclusion rule result.
-        - time_skew_ns (string) — Timestamp skew relative to receive time in nanoseconds when rejected by time window. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - time_skew_ns (integer) — Timestamp skew relative to receive time in nanoseconds when rejected by time window.
         - time_zone_suspect (boolean) — Whether time skew is close to an integer number of hours.
         - truncated (boolean) — Whether remaining pipelines were skipped due to per-record limits.
       - changed (boolean) (required) — Whether any difference occurred.
@@ -2263,8 +2263,8 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - action (string) (required) — Planned or executed action: create, update, unchanged, or delete. [create, update, unchanged, delete]
     - diff (array<object>) — Field-level differences.
       - field (string) (required) — Changed field name or path.
-      - new (string) — New JSON value.
-      - old (string) — Previous JSON value.
+      - new (any) — New JSON value.
+      - old (any) — Previous JSON value.
     - hints (array<object>) — Per-item hints.
       - code (string) (required) — Hint code.
       - message (string) (required) — Hint message.
@@ -2315,7 +2315,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
         - reason (string) — Rejection reason code when outcome is rejected.
         - reason_hint (object) — Localized hint for the rejection reason.
         - retention (object) — Retention tier and exclusion rule result.
-        - time_skew_ns (string) — Timestamp skew relative to receive time in nanoseconds when rejected by time window. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - time_skew_ns (integer) — Timestamp skew relative to receive time in nanoseconds when rejected by time window.
         - time_zone_suspect (boolean) — Whether time skew is close to an integer number of hours.
         - truncated (boolean) — Whether remaining pipelines were skipped due to per-record limits.
       - before (object) (required) — Result under the current active configuration.
@@ -2331,7 +2331,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
         - reason (string) — Rejection reason code when outcome is rejected.
         - reason_hint (object) — Localized hint for the rejection reason.
         - retention (object) — Retention tier and exclusion rule result.
-        - time_skew_ns (string) — Timestamp skew relative to receive time in nanoseconds when rejected by time window. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - time_skew_ns (integer) — Timestamp skew relative to receive time in nanoseconds when rejected by time window.
         - time_zone_suspect (boolean) — Whether time skew is close to an integer number of hours.
         - truncated (boolean) — Whether remaining pipelines were skipped due to per-record limits.
       - changed (boolean) (required) — Whether any difference occurred.

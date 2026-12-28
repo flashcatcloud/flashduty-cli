@@ -138,6 +138,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - s3_key (string) — Object-storage key of the skill zip.
   - skill_id (string) (required) — Unique skill ID (prefix 'skill_').
   - skill_name (string) (required) — Skill name, unique within its scope (account-wide or within one team).
+  - source_mcp_server_id (string) — ID of the MCP connector this skill was imported from; omitted for every other skill. Whether the connector's copy has changed is reported on 'update_available'.
   - source_template_name (string) — Marketplace template this skill was installed from; empty for user-authored.
   - source_template_version (string) — Template version at install time.
   - status (string) (required) — Skill status: 'enabled' (agents load it) or 'disabled' (kept but not loaded). Deleted skills never appear in responses. [enabled, disabled]
@@ -233,6 +234,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - s3_key (string) — Object-storage key of the skill zip.
     - skill_id (string) (required) — Unique skill ID (prefix 'skill_').
     - skill_name (string) (required) — Skill name, unique within its scope (account-wide or within one team).
+    - source_mcp_server_id (string) — ID of the MCP connector this skill was imported from; omitted for every other skill. Whether the connector's copy has changed is reported on 'update_available'.
     - source_template_name (string) — Marketplace template this skill was installed from; empty for user-authored.
     - source_template_version (string) — Template version at install time.
     - status (string) (required) — Skill status: 'enabled' (agents load it) or 'disabled' (kept but not loaded). Deleted skills never appear in responses. [enabled, disabled]
@@ -442,6 +444,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - s3_key (string) — Object-storage key of the skill zip.
   - skill_id (string) (required) — Unique skill ID (prefix 'skill_').
   - skill_name (string) (required) — Skill name, unique within its scope (account-wide or within one team).
+  - source_mcp_server_id (string) — ID of the MCP connector this skill was imported from; omitted for every other skill. Whether the connector's copy has changed is reported on 'update_available'.
   - source_template_name (string) — Marketplace template this skill was installed from; empty for user-authored.
   - source_template_version (string) — Template version at install time.
   - status (string) (required) — Skill status: 'enabled' (agents load it) or 'disabled' (kept but not loaded). Deleted skills never appear in responses. [enabled, disabled]

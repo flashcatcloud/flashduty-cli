@@ -167,6 +167,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - domain (string) (required) — Account domain, the subdomain used to sign in to the console.
   - email (string) (required) — Email address
   - email_verified (boolean) (required) — Whether email is verified
+  - enabled_products (array<string>) — Products enabled for the account (for example 'on-call', 'rum', 'monitors'), as resolved by the deployment's product rollout configuration.
   - is_external (boolean) (required) — Whether provisioned via SSO
   - locale (string) — Member's locale preference. Omitted when the member has none set.
   - member_id (integer) (required) — ID of the calling member.
@@ -202,7 +203,6 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 
 func genMembersMemberInviteCmd() *cobra.Command {
 	var dataJSON string
-	var fFrom string
 	cmd := &cobra.Command{
 		Use:   "invite",
 		Short: "Invite members",
@@ -213,7 +213,6 @@ Batch invite new members to the organization by email or phone. Each account can
 API: POST /member/invite (memberInvite)
 
 Request fields:
-  --from string — Invite source. Only takes effect when the account has member invites disabled and the value is 'api': members are created directly in the enabled state with email/phone marked verified and no invitation sent. Any other value follows the normal invite flow
   members (array<object>, via --data) (required) — Members to invite in one call (at least 1). Each entry needs either an 'email', or 'member_name' + 'phone' together. At most 20 items per request; split larger sets into several calls.
     - country_code (string) — ISO 3166-1 alpha-2 region code for 'phone' (e.g. "CN"). Validated and normalized to upper case before storage; invalid values are rejected with a 400. Also the parsing hint when 'phone' has no "+" prefix (defaults to "CN").
     - email (string) — Email address, stored in lower case. Required when 'phone' is not provided.
@@ -223,6 +222,7 @@ Request fields:
     - ref_id (string) — External reference ID (for example an employee ID in an HR system), usable later as a lookup key in 'POST /member/delete' and 'POST /member/info/reset'.
     - role_ids (array<integer>) — Role IDs to assign: built-in '2' (Admin), '6' (Responder), '8' (Viewer), or custom role IDs from 'POST /role/list'. Defaults to Viewer ('8') when omitted; an ID that does not exist returns '400'.
     - schedule_id (integer) — Schedule to add the member to after the member is created or accepts the invitation. The join runs as the caller; if the caller cannot edit the schedule, the schedule is deleted, or it has no joinable layer, the invitation still succeeds but the member is not added. Omit it to invite without a schedule.
+    - team_ids (array<integer>) — Teams to add the invited member to after the member is created or accepts the invitation; at most 20 teams, all of which must exist and be editable by the caller. Omit to invite without a team.
     - time_zone (string) — IANA time zone name such as 'Asia/Shanghai'. Omit it to have the member follow the account's time zone; an invalid name returns '400'.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
@@ -234,9 +234,6 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
-					if cmd.Flags().Changed("from") {
-						body["from"] = fFrom
-					}
 					return nil
 				})
 				if err != nil {
@@ -254,7 +251,6 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 			})
 		},
 	}
-	cmd.Flags().StringVar(&fFrom, "from", "", "Invite source. Only takes effect when the account has member invites disabled and the value is 'api': members are created directly in the enabled state with email/phone marked verified and no invitation sent. Any other value follows the normal invite flow")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
 }
@@ -435,7 +431,6 @@ func genMembersMemberResetInfoCmd() *cobra.Command {
 	var dataJSON string
 	var fCountryCode string
 	var fEmail string
-	var fFrom string
 	var fMemberID int64
 	var fMemberName string
 	var fPhone string
@@ -452,7 +447,6 @@ API: POST /member/info/reset (memberResetInfo)
 Request fields:
   --country-code string — Region hint for parsing 'phone' when it has no "+" prefix — an ISO 3166-1 alpha-2 code such as "CN" (the default when omitted). Legacy digit calling codes like "86" are still accepted in this parsing context.
   --email string — Email address used to identify the member.
-  --from string — Set to 'api' to mark an updated phone or email as verified. Only takes effect when the account has member invites disabled and the member is not the caller; any other value is ignored.
   --member-id int — Member ID used to identify the member.
   --member-name string — Member name used to identify the member.
   --phone string — Phone number used to identify the member. Include country_code when the number is not in E.164 format.
@@ -477,9 +471,6 @@ Request fields:
 					}
 					if cmd.Flags().Changed("email") {
 						body["email"] = fEmail
-					}
-					if cmd.Flags().Changed("from") {
-						body["from"] = fFrom
 					}
 					if cmd.Flags().Changed("member-id") {
 						body["member_id"] = fMemberID
@@ -512,7 +503,6 @@ Request fields:
 	}
 	cmd.Flags().StringVar(&fCountryCode, "country-code", "", "Region hint for parsing 'phone' when it has no \"+\" prefix — an ISO 3166-1 alpha-2 code such as \"CN\" (the default when omitted). Legacy digit calling codes like \"86\" are still accepted in this parsing context.")
 	cmd.Flags().StringVar(&fEmail, "email", "", "Email address used to identify the member.")
-	cmd.Flags().StringVar(&fFrom, "from", "", "Set to 'api' to mark an updated phone or email as verified. Only takes effect when the account has member invites disabled and the member is not the caller; any other value is ignored.")
 	cmd.Flags().Int64Var(&fMemberID, "member-id", 0, "Member ID used to identify the member.")
 	cmd.Flags().StringVar(&fMemberName, "member-name", "", "Member name used to identify the member.")
 	cmd.Flags().StringVar(&fPhone, "phone", "", "Phone number used to identify the member. Include country_code when the number is not in E.164 format.")

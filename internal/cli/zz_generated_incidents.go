@@ -1920,6 +1920,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - updated_at (string) (required) — Last update timestamp (seconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - search_after_ctx (string) — Cursor pointing at the last item of this page; pass it as 'search_after_ctx' on the next request to continue past the 1,000-item page limit. Returned for every non-empty page in 'p'/'limit' mode, and in cursor mode only when 'has_next_page' is 'true'. Omitted by 'POST /incident/list-by-ids'.
   - total (integer) (required) — Number of matching incidents, capped at 1,000. For 'POST /incident/list-by-ids', the number of incidents found.
+  - total_capped (boolean) — Present and 'true' when the result set is larger than the search count cap (150), in which case 'total' is capped at 150 and is a lower bound. Omitted otherwise.
 `,
 		Example: `  flashduty incident list --data '{"channel_ids":[2551105804131],"end_time":1712000000,"incident_severity":"Critical,Warning","limit":20,"p":1,"progress":"Triggered,Processing","start_time":1711900800}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -2242,6 +2243,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - updated_at (string) (required) — Last update timestamp (seconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - search_after_ctx (string) — Cursor pointing at the last item of this page; pass it as 'search_after_ctx' on the next request to continue past the 1,000-item page limit. Returned for every non-empty page in 'p'/'limit' mode, and in cursor mode only when 'has_next_page' is 'true'. Omitted by 'POST /incident/list-by-ids'.
   - total (integer) (required) — Number of matching incidents, capped at 1,000. For 'POST /incident/list-by-ids', the number of incidents found.
+  - total_capped (boolean) — Present and 'true' when the result set is larger than the search count cap (150), in which case 'total' is capped at 150 and is a lower bound. Omitted otherwise.
 `,
 		Args:    requireBodyFieldOrArgs("incident_ids", "incident-ids"),
 		Example: `  flashduty incident list-by-ids --data '{"incident_ids":["69da451ef77b1b51f40e83ee","69da451ef77b1b51f40e83ef"]}'`,
@@ -3573,6 +3575,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - integration_id (integer) (required) — IM integration ID.
     - integration_unavailable (boolean) — True when the IM integration behind this war room is disabled or no longer exists.
     - plugin_type (string) (required) — Plugin type of the IM integration: 'feishu_app' (Feishu), 'dingtalk_app' (DingTalk), 'wecom_app' (WeCom), or 'slack_app' (Slack). Empty string when the integration no longer exists. [feishu_app, dingtalk_app, wecom_app, slack_app]
+    - share_link (string) — Invite link for the war-room chat, set only when the platform issues one (Zoom app chats expose their channel URL). Omitted when the platform has no share link.
     - status (string) (required) — Record status. Always 'enabled' in this list, because deleted war rooms are not returned. [enabled]
 `,
 		Args:    requireBodyFieldOrExactArg("incident_id", "incident-id"),

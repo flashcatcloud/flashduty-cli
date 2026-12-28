@@ -41,7 +41,7 @@ Request fields:
 
 Response fields ('data' envelope is unwrapped — rows are nested under environments[]; pipe 'jq '.environments[]'', NOT '.data.environments[]'):
   - environments (array<object>) (required) — Runners on this page.
-    - app_credentials_disabled (boolean) — 'true' when this Runner withholds every App credential — GitHub/GitLab tokens, the Kubernetes kubectl proxy token, and the github/gitlab skills; omitted otherwise.
+    - app_credentials_disabled (boolean) — 'true' when every App credential — GitHub/GitLab tokens and the Kubernetes kubectl proxy token — is withheld from this Runner; omitted otherwise.
     - arch (string) — CPU architecture reported by the Runner, such as 'amd64' or 'arm64'.
     - can_edit (boolean) (required) — 'true' when the caller can manage this Runner.
     - created_at (string) (required) — Creation time in Unix epoch milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.

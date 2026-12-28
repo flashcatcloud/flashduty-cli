@@ -217,6 +217,31 @@ func TestParse(t *testing.T) {
 			wantExact:  100000000000 / 1000,
 			exactMatch: true,
 		},
+		// 28. UTC alignment suffix /h and /d
+		{
+			name:       "utc hour alignment on rfc3339",
+			input:      "2026-05-29T14:37:42Z/h",
+			wantExact:  time.Date(2026, 5, 29, 14, 0, 0, 0, time.UTC).Unix(),
+			exactMatch: true,
+		},
+		{
+			name:       "utc day alignment on rfc3339",
+			input:      "2026-05-29T14:37:42Z/d",
+			wantExact:  time.Date(2026, 5, 29, 0, 0, 0, 0, time.UTC).Unix(),
+			exactMatch: true,
+		},
+		{
+			name:       "now aligned to utc hour",
+			input:      "now/h",
+			wantExact:  time.Unix(now, 0).UTC().Truncate(time.Hour).Unix(),
+			exactMatch: true,
+		},
+		{
+			name:       "24h ago aligned to utc hour",
+			input:      "24h/h",
+			wantExact:  time.Unix(now, 0).Add(-24 * time.Hour).UTC().Truncate(time.Hour).Unix(),
+			exactMatch: true,
+		},
 	}
 
 	for _, tc := range tests {

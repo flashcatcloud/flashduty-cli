@@ -38,9 +38,10 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - feishu_app_card_v2_preserve_blank_lines (boolean) (required) — Whether Feishu app card v2 messages keep blank lines in the body.
   - feishu_app_card_v2_table_enabled (boolean) (required) — Whether Markdown tables in the 'feishu_app' content are rendered as native Feishu card tables.
   - feishu_app_war_room_enabled (boolean) (required) — Whether Feishu app cards show the Create War Room button. Hidden when the incident has no responders.
-  - incident_card_closed_action_apps (array<string>) (required) — IM apps whose cards for closed incidents keep the custom action buttons (open incidents always show them). Values: 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app'. Empty or 'null' hides the buttons on closed-incident cards in every app. [feishu_app, dingtalk_app, wecom_app, slack_app, teams_app]
+  - incident_card_closed_action_apps (array<string>) (required) — IM apps whose cards for closed incidents keep the custom action buttons (open incidents always show them). Values: 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app', 'zoom_app'. Empty or 'null' hides the buttons on closed-incident cards in every app. [feishu_app, dingtalk_app, wecom_app, slack_app, teams_app, zoom_app]
   - incident_card_footers (any) — Incident card footer configuration per IM app type ('feishu_app', 'dingtalk_app', 'slack_app', 'teams_app', 'zoom_app'); omitted or empty when none are configured.
   - incident_card_hidden_fields (object) (required) — Incident card fields hidden per IM app type; an empty object when none are configured.
+  - incident_card_inline_actions (object) — Per-IM-app inline action configuration stored on the template's incident cards.
   - slack (string) (required) — Slack robot message template source.
   - slack_app (string) (required) — Slack app message template source.
   - slack_app_war_room_enabled (boolean) (required) — Whether Slack app cards show the Create War Room button. Hidden for closed incidents and when the incident has no responders.
@@ -143,9 +144,10 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - feishu_app_card_v2_preserve_blank_lines (boolean) (required) — Whether Feishu app card v2 messages keep blank lines in the body.
     - feishu_app_card_v2_table_enabled (boolean) (required) — Whether Markdown tables in the 'feishu_app' content are rendered as native Feishu card tables.
     - feishu_app_war_room_enabled (boolean) (required) — Whether Feishu app cards show the Create War Room button. Hidden when the incident has no responders.
-    - incident_card_closed_action_apps (array<string>) (required) — IM apps whose cards for closed incidents keep the custom action buttons (open incidents always show them). Values: 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app'. Empty or 'null' hides the buttons on closed-incident cards in every app. [feishu_app, dingtalk_app, wecom_app, slack_app, teams_app]
+    - incident_card_closed_action_apps (array<string>) (required) — IM apps whose cards for closed incidents keep the custom action buttons (open incidents always show them). Values: 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app', 'zoom_app'. Empty or 'null' hides the buttons on closed-incident cards in every app. [feishu_app, dingtalk_app, wecom_app, slack_app, teams_app, zoom_app]
     - incident_card_footers (any) — Incident card footer configuration per IM app type ('feishu_app', 'dingtalk_app', 'slack_app', 'teams_app', 'zoom_app'); omitted or empty when none are configured.
     - incident_card_hidden_fields (object) (required) — Incident card fields hidden per IM app type; an empty object when none are configured.
+    - incident_card_inline_actions (object) — Per-IM-app inline action configuration stored on the template's incident cards.
     - slack (string) (required) — Slack robot message template source.
     - slack_app (string) (required) — Slack app message template source.
     - slack_app_war_room_enabled (boolean) (required) — Whether Slack app cards show the Create War Room button. Hidden for closed incidents and when the incident has no responders.
@@ -234,6 +236,7 @@ func genNotificationTemplatesReadPreviewCmd() *cobra.Command {
 	var fContent string
 	var fFeishuAppCardV2PreserveBlankLines bool
 	var fFeishuAppCardV2TableEnabled bool
+	var fIncidentCardClosedActionApps []string
 	var fIncidentID string
 	var fPreviewStage string
 	var fType string
@@ -251,12 +254,14 @@ Request fields:
   --content string — Template source to render for the channel 'type'. Empty or omitted previews the channel's built-in preset content. Ignored for 'push'.
   --feishu-app-card-v2-preserve-blank-lines bool — Keep blank lines in the body of the Feishu app card v2 preview.
   --feishu-app-card-v2-table-enabled bool — Render Markdown tables in 'feishu_app' content as native Feishu card tables, as the template setting of the same name does.
+  --incident-card-closed-action-apps []string — IM apps whose closed-incident cards keep the custom action buttons in the preview. Supported values: 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app', 'zoom_app'. Omitted uses the template's stored value; an empty list hides the buttons on every app. [feishu_app, dingtalk_app, wecom_app, slack_app, teams_app, zoom_app]
   --incident-id string — Incident whose data is rendered (non-zero 24-character hex ID from '/incident/list'); must exist in the account, otherwise 'InvalidParameter'. When omitted or empty ('""'), a mock incident is used.
   --preview-stage string — Lifecycle stage used for the built-in mock incident preview; ignored when 'incident_id' is non-empty (any string is accepted and ignored for real incidents). When 'incident_id' is omitted or empty, pass '""' or one of the six mock stages (any other non-empty value returns 'InvalidParameter'): - 'triggered': incident just fired with no comments yet. - 'acked': incident acknowledged. - 'ai_comment': AI SRE posted an investigation comment. - 'normal_comment': a responder posted a regular comment after AI SRE. - 'typed_comment': a responder posted a custom-typed comment. - 'closed': incident closed.
   --type string (required) — Channel to preview; other values return 'InvalidParameter'. - 'email': email body (HTML template). - 'sms', 'voice': SMS text and voice call script. - 'push': mobile app push (fixed content; 'content' is ignored). - 'dingtalk', 'wecom', 'feishu', 'zoom', 'telegram', 'slack': robot (webhook) messages. - 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app', 'zoom_app': IM app cards. [email, sms, voice, push, dingtalk, wecom, feishu, zoom, telegram, slack, feishu_app, dingtalk_app, wecom_app, slack_app, teams_app, zoom_app]
   --wecom-markdown-v2-enabled bool — Preview 'wecom' content as a 'markdown_v2' message, as the template setting of the same name does (size limit 4,096 bytes).
   incident_card_footers (any, via --data) — Incident card footer configuration per IM app type ('feishu_app', 'dingtalk_app', 'slack_app', 'teams_app', 'zoom_app'; 'wecom_app' is not supported) when previewing.
   incident_card_hidden_fields (object, via --data) — Incident card fields to hide per IM app when previewing.
+  incident_card_inline_actions (object, via --data) — Per-IM-app incident-card action placement to render in the preview. A null value for an app uses the IM app's defaults.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - blocks (array<object>) — How the recipient's client shows 'content', split into blocks. Omitted for channels that show the text as is.
@@ -297,6 +302,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("feishu-app-card-v2-table-enabled") {
 						body["feishu_app_card_v2_table_enabled"] = fFeishuAppCardV2TableEnabled
 					}
+					if cmd.Flags().Changed("incident-card-closed-action-apps") {
+						body["incident_card_closed_action_apps"] = fIncidentCardClosedActionApps
+					}
 					if cmd.Flags().Changed("incident-id") {
 						body["incident_id"] = fIncidentID
 					}
@@ -329,6 +337,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fContent, "content", "", "Template source to render for the channel 'type'. Empty or omitted previews the channel's built-in preset content. Ignored for 'push'.")
 	cmd.Flags().BoolVar(&fFeishuAppCardV2PreserveBlankLines, "feishu-app-card-v2-preserve-blank-lines", false, "Keep blank lines in the body of the Feishu app card v2 preview.")
 	cmd.Flags().BoolVar(&fFeishuAppCardV2TableEnabled, "feishu-app-card-v2-table-enabled", false, "Render Markdown tables in 'feishu_app' content as native Feishu card tables, as the template setting of the same name does.")
+	cmd.Flags().StringSliceVar(&fIncidentCardClosedActionApps, "incident-card-closed-action-apps", nil, "IM apps whose closed-incident cards keep the custom action buttons in the preview. Supported values: 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app', 'zoom_app'. Omitted uses the template's stored value; an empty list hides the buttons on every app. [feishu_app, dingtalk_app, wecom_app, slack_app, teams_app, zoom_app]")
 	cmd.Flags().StringVar(&fIncidentID, "incident-id", "", "Incident whose data is rendered (non-zero 24-character hex ID from '/incident/list'); must exist in the account, otherwise 'InvalidParameter'. When omitted or empty ('\"\"'), a mock incident is used.")
 	cmd.Flags().StringVar(&fPreviewStage, "preview-stage", "", "Lifecycle stage used for the built-in mock incident preview; ignored when 'incident_id' is non-empty (any string is accepted and ignored for real incidents). When 'incident_id' is omitted or empty, pass '\"\"' or one of the six mock stages (any other non-empty value returns 'InvalidParameter'): - 'triggered': incident just fired with no comments yet. - 'acked': incident acknowledged. - 'ai_comment': AI SRE posted an investigation comment. - 'normal_comment': a responder posted a regular comment after AI SRE. - 'typed_comment': a responder posted a custom-typed comment. - 'closed': incident closed.")
 	cmd.Flags().StringVar(&fType, "type", "", "Channel to preview; other values return 'InvalidParameter'. - 'email': email body (HTML template). - 'sms', 'voice': SMS text and voice call script. - 'push': mobile app push (fixed content; 'content' is ignored). - 'dingtalk', 'wecom', 'feishu', 'zoom', 'telegram', 'slack': robot (webhook) messages. - 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app', 'zoom_app': IM app cards. (required) [email, sms, voice, push, dingtalk, wecom, feishu, zoom, telegram, slack, feishu_app, dingtalk_app, wecom_app, slack_app, teams_app, zoom_app]")
@@ -386,7 +395,7 @@ Request fields:
   --feishu-app-card-v2-preserve-blank-lines bool — Keep blank lines in the body of Feishu app card v2 messages.
   --feishu-app-card-v2-table-enabled bool — Render Markdown tables in the 'feishu_app' content as native Feishu card tables.
   --feishu-app-war-room-enabled bool — Show the Create War Room button on Feishu app cards.
-  --incident-card-closed-action-apps []string — IM apps whose closed-incident cards keep the custom action buttons. Supported values: 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app'. An empty list hides the buttons on every app. [feishu_app, dingtalk_app, wecom_app, slack_app, teams_app]
+  --incident-card-closed-action-apps []string — IM apps whose closed-incident cards keep the custom action buttons. Supported values: 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app', 'zoom_app'. An empty list hides the buttons on every app. [feishu_app, dingtalk_app, wecom_app, slack_app, teams_app, zoom_app]
   --slack string — Slack robot message template source.
   --slack-app string — Slack app message template source.
   --slack-app-war-room-enabled bool — Show the Create War Room button on Slack app cards.
@@ -405,6 +414,7 @@ Request fields:
   --zoom-app-war-room-enabled bool — Whether Zoom app cards sent with this template carry the Create War Room button. Defaults to 'false'.
   incident_card_footers (any, via --data) — Incident card footer configuration per IM app type ('feishu_app', 'dingtalk_app', 'slack_app', 'teams_app', 'zoom_app'; 'wecom_app' is not supported).
   incident_card_hidden_fields (object, via --data) — Incident card fields to hide per IM app type.
+  incident_card_inline_actions (object, via --data) — Per-IM-app incident-card action placement. Keys are IM app types; a null value for an app resets it to the IM app's defaults.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - template_id (string) (required) — Newly created template ID.
@@ -522,7 +532,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().BoolVar(&fFeishuAppCardV2PreserveBlankLines, "feishu-app-card-v2-preserve-blank-lines", false, "Keep blank lines in the body of Feishu app card v2 messages.")
 	cmd.Flags().BoolVar(&fFeishuAppCardV2TableEnabled, "feishu-app-card-v2-table-enabled", false, "Render Markdown tables in the 'feishu_app' content as native Feishu card tables.")
 	cmd.Flags().BoolVar(&fFeishuAppWarRoomEnabled, "feishu-app-war-room-enabled", false, "Show the Create War Room button on Feishu app cards.")
-	cmd.Flags().StringSliceVar(&fIncidentCardClosedActionApps, "incident-card-closed-action-apps", nil, "IM apps whose closed-incident cards keep the custom action buttons. Supported values: 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app'. An empty list hides the buttons on every app. [feishu_app, dingtalk_app, wecom_app, slack_app, teams_app]")
+	cmd.Flags().StringSliceVar(&fIncidentCardClosedActionApps, "incident-card-closed-action-apps", nil, "IM apps whose closed-incident cards keep the custom action buttons. Supported values: 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app', 'zoom_app'. An empty list hides the buttons on every app. [feishu_app, dingtalk_app, wecom_app, slack_app, teams_app, zoom_app]")
 	cmd.Flags().StringVar(&fSlack, "slack", "", "Slack robot message template source.")
 	cmd.Flags().StringVar(&fSlackApp, "slack-app", "", "Slack app message template source.")
 	cmd.Flags().BoolVar(&fSlackAppWarRoomEnabled, "slack-app-war-room-enabled", false, "Show the Create War Room button on Slack app cards.")
@@ -641,7 +651,7 @@ Request fields:
   --feishu-app-card-v2-preserve-blank-lines bool — When set, keep or drop blank lines in the body of Feishu app card v2 messages. Omit to keep the existing setting.
   --feishu-app-card-v2-table-enabled bool — Render Markdown tables in the 'feishu_app' content as native Feishu card tables. Omit to keep the current setting.
   --feishu-app-war-room-enabled bool — When set, show or hide the Create War Room button on Feishu app cards. Omit to keep the existing setting.
-  --incident-card-closed-action-apps []string — Replaces the retained-app list when sent. Supported values: 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app'. Omit the field to leave it unchanged. [feishu_app, dingtalk_app, wecom_app, slack_app, teams_app]
+  --incident-card-closed-action-apps []string — Replaces the retained-app list when sent. Supported values: 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app', 'zoom_app'. Omit the field to leave it unchanged. [feishu_app, dingtalk_app, wecom_app, slack_app, teams_app, zoom_app]
   --slack string — Slack robot message template source. Omit to keep the current content; send an empty string to clear it.
   --slack-app string — Slack app message template source. Omit to keep the current content; send an empty string to clear it.
   --slack-app-war-room-enabled bool — When set, show or hide the Create War Room button on Slack app cards. Omit to keep the existing setting.
@@ -661,6 +671,7 @@ Request fields:
   --zoom-app-war-room-enabled bool — When set, show or hide the Create War Room button on Zoom app cards. Omit to keep the existing setting.
   incident_card_footers (any, via --data) — Incident card footer configuration per IM app type ('feishu_app', 'dingtalk_app', 'slack_app', 'teams_app', 'zoom_app'; 'wecom_app' is not supported). Omit or send 'null' to keep the stored value; send '{}' to clear all channels; send a non-empty object to replace the stored configuration as a whole.
   incident_card_hidden_fields (object, via --data) — Incident card fields to hide per IM app type. When sent, replaces the stored value as a whole; omit to keep.
+  incident_card_inline_actions (object, via --data) — Per-IM-app incident-card action placement. Keys are IM app types; a null value for an app resets it to the IM app's defaults.
 `,
 		Args:    requireBodyFieldOrExactArg("template_id", "template-id"),
 		Example: `  flashduty template update --data '{"description":"Updated description.","email":"Incident {{.Title}} is {{.IncidentSeverity}}","sms":"[Flashduty] {{.Title}} - {{.IncidentSeverity}}","template_id":"6605a1b2c3d4e5f6a7b8c9d0","template_name":"Prod incident default"}'`,
@@ -781,7 +792,7 @@ Request fields:
 	cmd.Flags().BoolVar(&fFeishuAppCardV2PreserveBlankLines, "feishu-app-card-v2-preserve-blank-lines", false, "When set, keep or drop blank lines in the body of Feishu app card v2 messages. Omit to keep the existing setting.")
 	cmd.Flags().BoolVar(&fFeishuAppCardV2TableEnabled, "feishu-app-card-v2-table-enabled", false, "Render Markdown tables in the 'feishu_app' content as native Feishu card tables. Omit to keep the current setting.")
 	cmd.Flags().BoolVar(&fFeishuAppWarRoomEnabled, "feishu-app-war-room-enabled", false, "When set, show or hide the Create War Room button on Feishu app cards. Omit to keep the existing setting.")
-	cmd.Flags().StringSliceVar(&fIncidentCardClosedActionApps, "incident-card-closed-action-apps", nil, "Replaces the retained-app list when sent. Supported values: 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app'. Omit the field to leave it unchanged. [feishu_app, dingtalk_app, wecom_app, slack_app, teams_app]")
+	cmd.Flags().StringSliceVar(&fIncidentCardClosedActionApps, "incident-card-closed-action-apps", nil, "Replaces the retained-app list when sent. Supported values: 'feishu_app', 'dingtalk_app', 'wecom_app', 'slack_app', 'teams_app', 'zoom_app'. Omit the field to leave it unchanged. [feishu_app, dingtalk_app, wecom_app, slack_app, teams_app, zoom_app]")
 	cmd.Flags().StringVar(&fSlack, "slack", "", "Slack robot message template source. Omit to keep the current content; send an empty string to clear it.")
 	cmd.Flags().StringVar(&fSlackApp, "slack-app", "", "Slack app message template source. Omit to keep the current content; send an empty string to clear it.")
 	cmd.Flags().BoolVar(&fSlackAppWarRoomEnabled, "slack-app-war-room-enabled", false, "When set, show or hide the Create War Room button on Slack app cards. Omit to keep the existing setting.")

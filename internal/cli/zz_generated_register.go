@@ -44,6 +44,7 @@ func registerGenerated(root *cobra.Command) {
 	registerGeneratedIncidents(root)
 	registerGeneratedIntegrations(root)
 	registerGeneratedLicenses(root)
+	registerGeneratedMaintenanceWindows(root)
 	registerGeneratedNotificationTemplates(root)
 	registerGeneratedSchedules(root)
 	registerGeneratedStatusPages(root)

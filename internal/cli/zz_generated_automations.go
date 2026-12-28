@@ -119,6 +119,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - enabled (boolean) (required) — Whether the rule's automatic triggers are armed. A disabled rule can still be run manually. A personal rule is disabled automatically when its owner leaves the account.
   - environment_id (string) (required) — BYOC runner ID when 'environment_kind=byoc'; empty string otherwise.
   - environment_kind (string) (required) — Runtime environment kind. Omit or send an empty value for automatic selection. One of: 'cloud' (platform-hosted cloud sandbox), 'byoc' (self-hosted BYOC runner in the account); an empty value means automatic selection (prefers an online BYOC runner, falls back to the cloud sandbox). [cloud, byoc]
+  - environment_name (string) — Display name of the runtime environment the rule pins, resolved from 'environment_id' on single-rule responses (create, get, update); omitted on list rows and when the rule pins no environment.
   - execution_location (object) — Read-only description of where the rule runs.
     - chat_name (string) — Name of the bound chat. Present only when 'place=im' and the name is known.
     - conversation_mode (string) — Conversation type of the bound chat: 'direct' (one-to-one chat with the bot), 'group_chat' (a group chat), 'group_thread' (a thread in a group chat), 'war_room_chat' (an incident war room). Present only when 'place=im'. [direct, group_chat, group_thread, war_room_chat]
@@ -279,6 +280,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - enabled (boolean) (required) — Whether the rule's automatic triggers are armed. A disabled rule can still be run manually. A personal rule is disabled automatically when its owner leaves the account.
     - environment_id (string) (required) — BYOC runner ID when 'environment_kind=byoc'; empty string otherwise.
     - environment_kind (string) (required) — Runtime environment kind. Omit or send an empty value for automatic selection. One of: 'cloud' (platform-hosted cloud sandbox), 'byoc' (self-hosted BYOC runner in the account); an empty value means automatic selection (prefers an online BYOC runner, falls back to the cloud sandbox). [cloud, byoc]
+    - environment_name (string) — Display name of the runtime environment the rule pins, resolved from 'environment_id' on single-rule responses (create, get, update); omitted on list rows and when the rule pins no environment.
     - execution_location (object) — Read-only description of where the rule runs.
       - chat_name (string) — Name of the bound chat. Present only when 'place=im' and the name is known.
       - conversation_mode (string) — Conversation type of the bound chat: 'direct' (one-to-one chat with the bot), 'group_chat' (a group chat), 'group_thread' (a thread in a group chat), 'war_room_chat' (an incident war room). Present only when 'place=im'. [direct, group_chat, group_thread, war_room_chat]
@@ -525,6 +527,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - enabled (boolean) (required) — Whether the rule's automatic triggers are armed. A disabled rule can still be run manually. A personal rule is disabled automatically when its owner leaves the account.
   - environment_id (string) (required) — BYOC runner ID when 'environment_kind=byoc'; empty string otherwise.
   - environment_kind (string) (required) — Runtime environment kind. Omit or send an empty value for automatic selection. One of: 'cloud' (platform-hosted cloud sandbox), 'byoc' (self-hosted BYOC runner in the account); an empty value means automatic selection (prefers an online BYOC runner, falls back to the cloud sandbox). [cloud, byoc]
+  - environment_name (string) — Display name of the runtime environment the rule pins, resolved from 'environment_id' on single-rule responses (create, get, update); omitted on list rows and when the rule pins no environment.
   - execution_location (object) — Read-only description of where the rule runs.
     - chat_name (string) — Name of the bound chat. Present only when 'place=im' and the name is known.
     - conversation_mode (string) — Conversation type of the bound chat: 'direct' (one-to-one chat with the bot), 'group_chat' (a group chat), 'group_thread' (a thread in a group chat), 'war_room_chat' (an incident war room). Present only when 'place=im'. [direct, group_chat, group_thread, war_room_chat]
@@ -793,8 +796,10 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - warnings (array<string>) — Non-fatal warnings from preflight. Currently never populated, so the field is omitted.
   - rule_id (string) (required) — Rule ID that was run.
   - run (object) — Reference to the run started by a manual trigger.
+    - reason (string) — Why the run was skipped when 'status' is 'skipped'; omitted otherwise.
     - run_id (string) (required) — Run ID, always populated once a run is created.
     - session_id (string) — AI SRE session started for this run. Omitted when the rule executes in an IM chat ('execution_place=im').
+    - status (string) (required) — Run state when the request returns: 'running' (the run started) or 'skipped' (the destination declined it; see 'reason'). [running, skipped]
   - trigger_kind (string) (required) — Always manual for this operation. [manual]
 `,
 		Args:    requireBodyFieldOrExactArg("rule_id", "rule-id"),
@@ -891,6 +896,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - enabled (boolean) (required) — Whether the rule's automatic triggers are armed. A disabled rule can still be run manually. A personal rule is disabled automatically when its owner leaves the account.
   - environment_id (string) (required) — BYOC runner ID when 'environment_kind=byoc'; empty string otherwise.
   - environment_kind (string) (required) — Runtime environment kind. Omit or send an empty value for automatic selection. One of: 'cloud' (platform-hosted cloud sandbox), 'byoc' (self-hosted BYOC runner in the account); an empty value means automatic selection (prefers an online BYOC runner, falls back to the cloud sandbox). [cloud, byoc]
+  - environment_name (string) — Display name of the runtime environment the rule pins, resolved from 'environment_id' on single-rule responses (create, get, update); omitted on list rows and when the rule pins no environment.
   - execution_location (object) — Read-only description of where the rule runs.
     - chat_name (string) — Name of the bound chat. Present only when 'place=im' and the name is known.
     - conversation_mode (string) — Conversation type of the bound chat: 'direct' (one-to-one chat with the bot), 'group_chat' (a group chat), 'group_thread' (a thread in a group chat), 'war_room_chat' (an incident war room). Present only when 'place=im'. [direct, group_chat, group_thread, war_room_chat]

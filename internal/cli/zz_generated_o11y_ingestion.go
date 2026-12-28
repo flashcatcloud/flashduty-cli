@@ -704,7 +704,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - end (string) (required) — Actual checked window end (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - start (string) (required) — Actual checked window start (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
 `,
-		Example: `  flashduty o11y ingest-diagnostic-object-list --data '{"end":"now","start":"now-1h"}'`,
+		Example: `  flashduty o11y ingest-diagnostic-object-list --data '{"end":1718438400000,"start":1718434800000}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -821,7 +821,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
   - start (string) (required) — Effective range start (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - timezone (string) (required) — Effective timezone used for the range.
 `,
-		Example: `  flashduty o11y ingest-diagnostic-list --data '{"end":"now","start":"now-1h"}'`,
+		Example: `  flashduty o11y ingest-diagnostic-list --data '{"end":1718438400000,"start":1718434800000}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -975,7 +975,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - rewrite_removed_bytes (integer) (required) — Bytes removed by rewrite rules (negative if rewrites grew payload size).
   - timezone (string) (required) — Effective timezone used for the range.
 `,
-		Example: `  flashduty o11y process-usage-list --data '{"end":"now/h","group_by":"credential","start":"now-24h/h"}'`,
+		Example: `  flashduty o11y process-usage-list --data '{"end":1718438400000,"group_by":"credential","start":1718434800000}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -1198,7 +1198,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
   - summary (array<object>) (required) — Usage totals aggregated over the full window using the same group_by key (no hour field).
   - timezone (string) (required) — Effective timezone used for the range.
 `,
-		Example: `  flashduty o11y usage-list --data '{"end":"now/h","group_by":"source","start":"now-24h/h"}'`,
+		Example: `  flashduty o11y usage-list --data '{"end":1718438400000,"group_by":"source","start":1718434800000}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {

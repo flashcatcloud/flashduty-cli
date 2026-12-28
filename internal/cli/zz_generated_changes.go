@@ -243,6 +243,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - title (string) (required) — Change title.
   - search_after_ctx (string) — Cursor for the next page of a search ('query' set); omitted for a plain windowed list.
   - total (integer) (required) — Total number of matching changes.
+  - total_capped (boolean) — Present and 'true' when the result set is larger than the search count cap (150), in which case 'total' is capped at 150 and is a lower bound. Omitted otherwise.
 `,
 		Example: `  flashduty change list --data '{"asc":false,"end_time":1717046400,"include_events":false,"integration_ids":[362],"limit":10,"orderby":"start_time","p":1,"start_time":1716960000}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {

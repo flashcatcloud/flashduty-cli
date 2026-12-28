@@ -159,7 +159,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - turn_complete (boolean) (required) — True on the terminal event of a turn.
     - usage_metadata (object) — Per-turn token usage metadata.
   - has_more_older (boolean) (required) — True when older events remain beyond this page.
-  - mode (string) — "mate" when the session was opened as a Mate ('mode: "mate"' on session create or message); omitted for a classic session. A Mate answers from what it can read and runs investigations as tasks, each a session of its own. [mate]
+  - mode (string) — 'mate' when this is a Mate (router) session; omitted for a classic session.
   - pending_messages (array<object>) (required) — Human messages queued but not yet picked up by the agent, in execution order. Always an array — empty when nothing is queued.
     - client_msg_id (string) — Client-supplied message ID, echoed back for de-duplication. Omitted when absent.
     - invocation_id (string) (required) — Invocation ID of the queued message.
@@ -181,6 +181,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - id (string) (required) — Environment identifier: a cloud sandbox ID for 'cloud' bindings, a runner/environment ID for 'byoc' bindings.
       - kind (string) (required) — Environment kind bound to the session: 'cloud' (managed sandbox) or 'byoc' (self-hosted runner). [cloud, byoc]
       - name (string) — Human-readable environment name; empty for cloud bindings using the default allowlist.
+      - personal (boolean) — Present and 'true' when the binding is a BYOC personal environment (one member's own machine); omitted otherwise.
       - status (string) — Live health of the binding. Omitted when unknown. For 'byoc': - 'online': runner connected and ready - 'degraded': runner connected but its executor is unhealthy; messages are still accepted - 'pending': runner has never connected - 'offline': runner heartbeat lost; messages cannot be served - 'deleted': the environment no longer exists; choose another For 'cloud': - 'available': the sandbox can serve the next message (paused or starting sandboxes resume automatically) - 'rebuilding': the sandbox is being resumed or recreated - 'expired': the sandbox failed permanently and cannot recover by itself - 'deleted': the selected cloud environment template was deleted [online, degraded, pending, offline, deleted, available, rebuilding, expired]
       - team_id (integer) — Team that owns the bound environment; 0 for account-scope environments.
     - can_continue (boolean) (required) — True when the caller can add a new turn to this session.
@@ -233,11 +234,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - reasoning_tokens (integer) (required) — Total reasoning/thinking tokens.
     - turn_in_flight (boolean) (required) — 'true' while a turn is executing. 'is_running' additionally covers dispatched sub-task rounds that are still open.
     - updated_at (string) (required) — Unix timestamp in milliseconds of the last session update. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
-  - workers (array<object>) — Investigation tasks this Mate dispatched, the 32 most recently updated first; each is a session of its own (read it with this endpoint). Action tasks are not listed. Mate sessions only; omitted otherwise.
-    - session_id (string) (required) — Session ID of the task.
-    - status (string) (required) — Task status: running, idle, following, completed, stopped or failed. [running, idle, following, completed, stopped, failed]
-    - title (string) (required) — Task title the Mate gave it.
-    - updated_at (string) (required) — Last update time, Unix milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+  - workers (array<object>) — Tasks a Mate session dispatched, newest first; each worker is a session of its own. Mate sessions only.
+    - session_id (string) (required) — ID of the worker session running this task.
+    - status (string) (required) — Current status of the worker task as stored on the Chat Board.
+    - title (string) (required) — Task title shown on the Chat Board.
+    - updated_at (string) (required) — Last update time of the worker task, Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
 `,
 		Args:    requireBodyFieldOrExactArg("session_id", "session-id"),
 		Example: `  flashduty safari session-get --data '{"num_recent_events":50,"session_id":"sess_f8oDvqiG64uur6sBNsTc4u"}'`,
@@ -347,6 +348,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - id (string) (required) — Environment identifier: a cloud sandbox ID for 'cloud' bindings, a runner/environment ID for 'byoc' bindings.
       - kind (string) (required) — Environment kind bound to the session: 'cloud' (managed sandbox) or 'byoc' (self-hosted runner). [cloud, byoc]
       - name (string) — Human-readable environment name; empty for cloud bindings using the default allowlist.
+      - personal (boolean) — Present and 'true' when the binding is a BYOC personal environment (one member's own machine); omitted otherwise.
       - status (string) — Live health of the binding. Omitted when unknown. For 'byoc': - 'online': runner connected and ready - 'degraded': runner connected but its executor is unhealthy; messages are still accepted - 'pending': runner has never connected - 'offline': runner heartbeat lost; messages cannot be served - 'deleted': the environment no longer exists; choose another For 'cloud': - 'available': the sandbox can serve the next message (paused or starting sandboxes resume automatically) - 'rebuilding': the sandbox is being resumed or recreated - 'expired': the sandbox failed permanently and cannot recover by itself - 'deleted': the selected cloud environment template was deleted [online, degraded, pending, offline, deleted, available, rebuilding, expired]
       - team_id (integer) — Team that owns the bound environment; 0 for account-scope environments.
     - can_continue (boolean) (required) — True when the caller can add a new turn to this session.
