@@ -195,6 +195,7 @@ func genApplicationsReadListCmd() *cobra.Command {
 	var fLimit int64
 	var fSearchAfterCtx string
 	var fAsc bool
+	var fIsMyStarred bool
 	var fIsMyTeam bool
 	var fOrderby string
 	var fQuery string
@@ -209,10 +210,11 @@ Return a paginated list of RUM applications accessible to the current user.
 API: POST /rum/application/list (rum-application-read-list)
 
 Request fields:
-  --page int — Page number (1-based). Default: 1. (min 1)
+  --page int — Page number, starting at 1. Defaults to 1; at most 100000 (page × limit is bounded to avoid int overflow). (1-100000)
   --limit int — Page size. Range: 1–100. Default: 20. (1-100)
   --search-after-ctx string
   --asc bool — Sort ascending if 'true'; default 'false' (descending).
+  --is-my-starred bool — When true, return only applications the caller starred. Cannot be combined with 'is_my_team: true'.
   --is-my-team bool — If 'true', return only applications owned by teams the caller belongs to. When the caller belongs to no team, the list is empty.
   --orderby string — Sort field: 'created_at' (creation time) or 'updated_at' (last update time); defaults to 'updated_at' when omitted. [created_at, updated_at]
   --query string — Substring match on the application name (SQL 'LIKE', so '%' and '_' act as wildcards).
@@ -279,6 +281,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("asc") {
 						body["asc"] = fAsc
 					}
+					if cmd.Flags().Changed("is-my-starred") {
+						body["is_my_starred"] = fIsMyStarred
+					}
 					if cmd.Flags().Changed("is-my-team") {
 						body["is_my_team"] = fIsMyTeam
 					}
@@ -308,10 +313,11 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 			})
 		},
 	}
-	cmd.Flags().Int64Var(&fP, "page", 0, "Page number (1-based). Default: 1. (min 1)")
+	cmd.Flags().Int64Var(&fP, "page", 0, "Page number, starting at 1. Defaults to 1; at most 100000 (page × limit is bounded to avoid int overflow). (1-100000)")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Page size. Range: 1–100. Default: 20. (1-100)")
 	cmd.Flags().StringVar(&fSearchAfterCtx, "search-after-ctx", "", "Request field ")
 	cmd.Flags().BoolVar(&fAsc, "asc", false, "Sort ascending if 'true'; default 'false' (descending).")
+	cmd.Flags().BoolVar(&fIsMyStarred, "is-my-starred", false, "When true, return only applications the caller starred. Cannot be combined with 'is_my_team: true'.")
 	cmd.Flags().BoolVar(&fIsMyTeam, "is-my-team", false, "If 'true', return only applications owned by teams the caller belongs to. When the caller belongs to no team, the list is empty.")
 	cmd.Flags().StringVar(&fOrderby, "orderby", "", "Sort field: 'created_at' (creation time) or 'updated_at' (last update time); defaults to 'updated_at' when omitted. [created_at, updated_at]")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Substring match on the application name (SQL 'LIKE', so '%' and '_' act as wildcards).")

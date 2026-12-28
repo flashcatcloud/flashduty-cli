@@ -95,7 +95,7 @@ Request fields:
   --team-ids []int (required) — List of team IDs to look up.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
-  - items (array<object>) (required) — Brief info for the matched teams, including deleted ones; 'null' when no ID matches.
+  - items (array<object>) (required) — Brief info for the matched teams, including deleted ones; empty array when no ID matches.
     - person_ids (array<integer>) (required) — Array of person IDs belonging to the team; empty array (never null) when the team has no members.
     - team_id (integer) (required) — Team ID, one of the requested 'team_ids'.
     - team_name (string) (required) — Team name. Deleted teams are included, so this can be the name of a team that no longer appears in 'POST /team/list'.

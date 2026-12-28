@@ -337,6 +337,7 @@ Request fields:
 
 func genIssuesReadInfoCmd() *cobra.Command {
 	var dataJSON string
+	var fIncludeLatestError bool
 	var fIssueID string
 	cmd := &cobra.Command{
 		Use:   "issue-info <issue-id>",
@@ -348,6 +349,7 @@ Retrieve full details of a single issue by 'issue_id'.
 API: POST /rum/issue/info (rum-issue-read-info)
 
 Request fields:
+  --include-latest-error bool — Whether to also return 'latest_error': the issue's most recent error event with its stack symbolicated. Defaults to 'false'.
   --issue-id string (required) — Issue ID. Get issue IDs via 'POST /rum/issue/list'.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
@@ -368,6 +370,42 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - last_seen (object) (required) — Information about the issue's most recent occurrence (time and application version).
     - timestamp (string) — Client time of the most recent error event, Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - version (string) — Application version at the most recent occurrence; empty string when the event carries no version.
+  - latest_error (object) — The issue's most recent error event. Returned only by 'POST /rum/issue/info' with 'include_latest_error: true'; omitted when the event is past its retention period.
+    - error_id (string) (required) — Unique ID of the error event.
+    - frames (array<object>) (required) — Stack frames after symbolication, the same as 'POST /sourcemap/stack/enrich' returns; a frame with no matching symbols has 'converted: false'. Empty array when the event carries no stack or version, or symbolication failed; use 'stack' then.
+      - address (string) — iOS or native memory address.
+      - class_name (string) — Android Java/Kotlin class name.
+      - code_snippets (array<object>) — Source-code snippets around this frame. Omitted when no snippet was extracted (for example the source content was unavailable or 'near' was not requested).
+        - code (string) (required) — Source code on that line.
+        - line (integer) (required) — Source line number.
+      - column (integer) — Column number for JavaScript or Flutter frames.
+      - converted (boolean) (required) — Whether the frame was successfully symbolicated or deobfuscated.
+      - file (string) — Source file, URL, or module path.
+      - function (string) — Function or method name.
+      - line (integer) — Line number.
+      - method_name (string) — Android Java/Kotlin method name without class prefix.
+      - module (string) — iOS Swift/Objective-C module name.
+      - native_address (string) — Unity IL native address.
+      - offset (integer) — Symbol offset from function start.
+      - original_frame (object) — The original minified/obfuscated frame before enrichment. Omitted when the processor did not retain one.
+        - address (string) — iOS or native memory address.
+        - class_name (string) — Android Java/Kotlin class name.
+        - column (integer) — Column number for JavaScript or Flutter frames.
+        - file (string) — Source file, URL, or module path.
+        - function (string) — Function or method name.
+        - line (integer) — Line number.
+        - method_name (string) — Android Java/Kotlin method name without class prefix.
+        - module (string) — iOS Swift/Objective-C module name.
+        - native_address (string) — Unity IL native address.
+        - offset (integer) — Symbol offset from function start.
+      - third_party (boolean) — Whether the frame is from third-party or system libraries (Android and native symbolication only). Omitted when 'false'.
+    - message (string) (required) — Error message of this event.
+    - session_id (string) (required) — ID of the session the error occurred in.
+    - stack (string) (required) — Raw stack trace as reported, before symbolication.
+    - timestamp (string) (required) — Client time of the error event, Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+    - type (string) (required) — Error type reported by the SDK.
+    - version (string) (required) — Application version of the error event; empty string when the event carries no version.
+    - view_url (string) (required) — URL of the view the error occurred in.
   - regression (object) — Regression record. Present only after a resolved issue was reopened because its error recurred; cleared when the issue is resolved again.
     - regressed_at (string) — Time the regression was detected, Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - regressed_at_version (string) — Application version in which the regression was observed.
@@ -396,6 +434,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if err := genFoldPositional(args, body, "issue_id", "string"); err != nil {
 						return err
 					}
+					if cmd.Flags().Changed("include-latest-error") {
+						body["include_latest_error"] = fIncludeLatestError
+					}
 					if cmd.Flags().Changed("issue-id") {
 						body["issue_id"] = fIssueID
 					}
@@ -416,6 +457,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 			})
 		},
 	}
+	cmd.Flags().BoolVar(&fIncludeLatestError, "include-latest-error", false, "Whether to also return 'latest_error': the issue's most recent error event with its stack symbolicated. Defaults to 'false'.")
 	cmd.Flags().StringVar(&fIssueID, "issue-id", "", "Issue ID. Get issue IDs via 'POST /rum/issue/list'. (required)")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
@@ -489,6 +531,30 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - last_seen (object) (required) — Information about the issue's most recent occurrence (time and application version).
       - timestamp (string) — Client time of the most recent error event, Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - version (string) — Application version at the most recent occurrence; empty string when the event carries no version.
+    - latest_error (object) — The issue's most recent error event. Returned only by 'POST /rum/issue/info' with 'include_latest_error: true'; omitted when the event is past its retention period.
+      - error_id (string) (required) — Unique ID of the error event.
+      - frames (array<object>) (required) — Stack frames after symbolication, the same as 'POST /sourcemap/stack/enrich' returns; a frame with no matching symbols has 'converted: false'. Empty array when the event carries no stack or version, or symbolication failed; use 'stack' then.
+        - address (string) — iOS or native memory address.
+        - class_name (string) — Android Java/Kotlin class name.
+        - code_snippets (array<object>) — Source-code snippets around this frame. Omitted when no snippet was extracted (for example the source content was unavailable or 'near' was not requested).
+        - column (integer) — Column number for JavaScript or Flutter frames.
+        - converted (boolean) (required) — Whether the frame was successfully symbolicated or deobfuscated.
+        - file (string) — Source file, URL, or module path.
+        - function (string) — Function or method name.
+        - line (integer) — Line number.
+        - method_name (string) — Android Java/Kotlin method name without class prefix.
+        - module (string) — iOS Swift/Objective-C module name.
+        - native_address (string) — Unity IL native address.
+        - offset (integer) — Symbol offset from function start.
+        - original_frame (object) — The original minified/obfuscated frame before enrichment. Omitted when the processor did not retain one.
+        - third_party (boolean) — Whether the frame is from third-party or system libraries (Android and native symbolication only). Omitted when 'false'.
+      - message (string) (required) — Error message of this event.
+      - session_id (string) (required) — ID of the session the error occurred in.
+      - stack (string) (required) — Raw stack trace as reported, before symbolication.
+      - timestamp (string) (required) — Client time of the error event, Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+      - type (string) (required) — Error type reported by the SDK.
+      - version (string) (required) — Application version of the error event; empty string when the event carries no version.
+      - view_url (string) (required) — URL of the view the error occurred in.
     - regression (object) — Regression record. Present only after a resolved issue was reopened because its error recurred; cleared when the issue is resolved again.
       - regressed_at (string) — Time the regression was detected, Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - regressed_at_version (string) — Application version in which the regression was observed.

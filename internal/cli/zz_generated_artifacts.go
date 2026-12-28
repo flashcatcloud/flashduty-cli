@@ -147,6 +147,8 @@ func genArtifactsReadListCmd() *cobra.Command {
 	var fPage int64
 	var fQuery string
 	var fScope string
+	var fSessionID string
+	var fShareToken string
 	var fTeamIDs []int
 	cmd := &cobra.Command{
 		Use:   "artifact-gallery-list",
@@ -164,6 +166,8 @@ Request fields:
   --page int — Page number, 1-based. Values below 1 are treated as 1.
   --query string — Case-insensitive substring match on the artifact title.
   --scope string — Visibility scope. 'all' (default) lists the caller's own personal artifacts plus artifacts of every team the caller belongs to; 'personal' lists only the caller's own; 'team' lists only team-owned artifacts of the caller's teams. [all, personal, team]
+  --session-id string — Session ID; lists the artifacts that one session published (the session details card). The caller must be able to view that session, otherwise the call returns 'AccessDenied'.
+  --share-token string — Share token of a public artifact link; lists artifacts visible through that share link.
   --team-ids []int — Restrict to artifacts owned by these team IDs, intersected with the 'scope' filter. Non-positive IDs are ignored; teams the caller does not belong to return nothing, and personal artifacts are excluded whenever this is set.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
@@ -218,6 +222,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 					if cmd.Flags().Changed("scope") {
 						body["scope"] = fScope
 					}
+					if cmd.Flags().Changed("session-id") {
+						body["session_id"] = fSessionID
+					}
+					if cmd.Flags().Changed("share-token") {
+						body["share_token"] = fShareToken
+					}
 					if cmd.Flags().Changed("team-ids") {
 						body["team_ids"] = fTeamIDs
 					}
@@ -244,6 +254,8 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().Int64Var(&fPage, "page", 0, "Page number, 1-based. Values below 1 are treated as 1.")
 	cmd.Flags().StringVar(&fQuery, "query", "", "Case-insensitive substring match on the artifact title.")
 	cmd.Flags().StringVar(&fScope, "scope", "", "Visibility scope. 'all' (default) lists the caller's own personal artifacts plus artifacts of every team the caller belongs to; 'personal' lists only the caller's own; 'team' lists only team-owned artifacts of the caller's teams. [all, personal, team]")
+	cmd.Flags().StringVar(&fSessionID, "session-id", "", "Session ID; lists the artifacts that one session published (the session details card). The caller must be able to view that session, otherwise the call returns 'AccessDenied'.")
+	cmd.Flags().StringVar(&fShareToken, "share-token", "", "Share token of a public artifact link; lists artifacts visible through that share link.")
 	cmd.Flags().IntSliceVar(&fTeamIDs, "team-ids", nil, "Restrict to artifacts owned by these team IDs, intersected with the 'scope' filter. Non-positive IDs are ignored; teams the caller does not belong to return nothing, and personal artifacts are excluded whenever this is set.")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd

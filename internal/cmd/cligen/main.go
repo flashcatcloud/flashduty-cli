@@ -2217,7 +2217,14 @@ func fileName(svc string) string {
 			b.WriteRune(r)
 		}
 	}
-	return b.String()
+	name := b.String()
+	// Avoid Go's implicit GOOS filename build constraint (e.g. *_windows.go).
+	for _, osSuffix := range []string{"_windows", "_linux", "_darwin", "_freebsd", "_openbsd", "_netbsd", "_unix", "_android", "_ios", "_js", "_wasip1"} {
+		if strings.HasSuffix(name, osSuffix) {
+			return name + "_cmds"
+		}
+	}
+	return name
 }
 
 func writeGo(path, src string) error {

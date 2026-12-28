@@ -278,6 +278,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - unit (string) (required) — Counting unit: 'session' counts sessions, 'visitor' counts visitors. [session, visitor]
     - window_hours (integer) — Conversion window for 'unit=visitor': '24' or '168' hours. Must be set for visitors and is ignored for sessions.
   - funnel_id (string) (required) — Funnel ID (a short UUID assigned at creation).
+  - group (string) — Group name the funnel is filed under; empty when the funnel has no group.
   - name (string) (required) — Funnel name. 1-128 characters. (1-128 chars)
   - updated_at (string) (required) — Last update time, Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - updated_by (integer) (required) — Person ID of the member who last changed the funnel.
@@ -347,6 +348,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - unit (string) (required) — Counting unit: 'session' counts sessions, 'visitor' counts visitors. [session, visitor]
       - window_hours (integer) — Conversion window for 'unit=visitor': '24' or '168' hours. Must be set for visitors and is ignored for sessions.
     - funnel_id (string) (required) — Funnel ID (a short UUID assigned at creation).
+    - group (string) — Group name the funnel is filed under; empty when the funnel has no group.
     - name (string) (required) — Funnel name. 1-128 characters. (1-128 chars)
     - updated_at (string) (required) — Last update time, Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - updated_by (integer) (required) — Person ID of the member who last changed the funnel.
@@ -898,6 +900,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 func genFunnelsWriteCreateCmd() *cobra.Command {
 	var dataJSON string
 	var fApplicationID string
+	var fGroup string
 	var fName string
 	cmd := &cobra.Command{
 		Use:   "funnel-create <application-id>",
@@ -910,6 +913,7 @@ API: POST /rum/funnel/create (rum-funnel-write-create)
 
 Request fields:
   --application-id string (required) — RUM application ID. The caller needs read access to it; for write operations, manage access.
+  --group string — Optional group name used to file the funnel in the list, up to 64 characters after trimming. Empty files it without a group.
   --name string (required) — Funnel name. 1-128 characters. (1-128 chars)
   definition (object, via --data) (required) — Funnel definition: the ordered steps, the counting unit and optional filters. 2 to 10 steps.
     - filters (array<object>) — Filters applied before counting. Omit for no filtering.
@@ -944,6 +948,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - unit (string) (required) — Counting unit: 'session' counts sessions, 'visitor' counts visitors. [session, visitor]
     - window_hours (integer) — Conversion window for 'unit=visitor': '24' or '168' hours. Must be set for visitors and is ignored for sessions.
   - funnel_id (string) (required) — Funnel ID (a short UUID assigned at creation).
+  - group (string) — Group name the funnel is filed under; empty when the funnel has no group.
   - name (string) (required) — Funnel name. 1-128 characters. (1-128 chars)
   - updated_at (string) (required) — Last update time, Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - updated_by (integer) (required) — Person ID of the member who last changed the funnel.
@@ -958,6 +963,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					}
 					if cmd.Flags().Changed("application-id") {
 						body["application_id"] = fApplicationID
+					}
+					if cmd.Flags().Changed("group") {
+						body["group"] = fGroup
 					}
 					if cmd.Flags().Changed("name") {
 						body["name"] = fName
@@ -980,6 +988,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 		},
 	}
 	cmd.Flags().StringVar(&fApplicationID, "application-id", "", "RUM application ID. The caller needs read access to it; for write operations, manage access. (required)")
+	cmd.Flags().StringVar(&fGroup, "group", "", "Optional group name used to file the funnel in the list, up to 64 characters after trimming. Empty files it without a group.")
 	cmd.Flags().StringVar(&fName, "name", "", "Funnel name. 1-128 characters. (required) (1-128 chars)")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd
@@ -1039,6 +1048,7 @@ func genFunnelsWriteUpdateCmd() *cobra.Command {
 	var dataJSON string
 	var fApplicationID string
 	var fFunnelID string
+	var fGroup string
 	var fName string
 	cmd := &cobra.Command{
 		Use:   "funnel-update",
@@ -1052,6 +1062,7 @@ API: POST /rum/funnel/update (rum-funnel-write-update)
 Request fields:
   --application-id string (required) — RUM application ID. The caller needs read access to it; for write operations, manage access.
   --funnel-id string (required) — Funnel to update. Required by the handler; the call fails with 'InvalidParameter' when it is missing.
+  --group string — Optional group name used to file the funnel in the list, up to 64 characters after trimming. Empty files it without a group.
   --name string (required) — New funnel name. 1-128 characters. (1-128 chars)
   definition (object, via --data) (required) — Funnel definition: the ordered steps, the counting unit and optional filters. 2 to 10 steps.
     - filters (array<object>) — Filters applied before counting. Omit for no filtering.
@@ -1086,6 +1097,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - unit (string) (required) — Counting unit: 'session' counts sessions, 'visitor' counts visitors. [session, visitor]
     - window_hours (integer) — Conversion window for 'unit=visitor': '24' or '168' hours. Must be set for visitors and is ignored for sessions.
   - funnel_id (string) (required) — Funnel ID (a short UUID assigned at creation).
+  - group (string) — Group name the funnel is filed under; empty when the funnel has no group.
   - name (string) (required) — Funnel name. 1-128 characters. (1-128 chars)
   - updated_at (string) (required) — Last update time, Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - updated_by (integer) (required) — Person ID of the member who last changed the funnel.
@@ -1099,6 +1111,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					}
 					if cmd.Flags().Changed("funnel-id") {
 						body["funnel_id"] = fFunnelID
+					}
+					if cmd.Flags().Changed("group") {
+						body["group"] = fGroup
 					}
 					if cmd.Flags().Changed("name") {
 						body["name"] = fName
@@ -1122,6 +1137,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	}
 	cmd.Flags().StringVar(&fApplicationID, "application-id", "", "RUM application ID. The caller needs read access to it; for write operations, manage access. (required)")
 	cmd.Flags().StringVar(&fFunnelID, "funnel-id", "", "Funnel to update. Required by the handler; the call fails with 'InvalidParameter' when it is missing. (required)")
+	cmd.Flags().StringVar(&fGroup, "group", "", "Optional group name used to file the funnel in the list, up to 64 characters after trimming. Empty files it without a group.")
 	cmd.Flags().StringVar(&fName, "name", "", "New funnel name. 1-128 characters. (required) (1-128 chars)")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
 	return cmd

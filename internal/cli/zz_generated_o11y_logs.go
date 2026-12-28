@@ -142,7 +142,7 @@ Request fields:
     - expr (string) (required) — Expression computing the calculated field value.
     - name (string) (required) — Name of the calculated field.
 `,
-		Example: `  flashduty o11y log-export-csv --data '{"end":"now","limit":1000,"query":"service:payment-api status:error","start":"-15m"}'`,
+		Example: `  flashduty o11y log-export-csv --data '{"end":1718438400000,"limit":1000,"query":"service:payment-api status:error","start":1718434800000}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -539,7 +539,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - field (string) — Optional JSON field path associated with the warning.
     - message (string) (required) — Human-readable explanation of the warning.
 `,
-		Example: `  flashduty o11y log-export-task-create --data '{"end":"now","format":"csv","query":"status:error","start":"-1h"}'`,
+		Example: `  flashduty o11y log-export-task-create --data '{"end":1718438400000,"format":"csv","query":"status:error","start":1718434800000}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -647,7 +647,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - field (string) — Optional JSON field path associated with the warning.
     - message (string) (required) — Human-readable explanation of the warning.
 `,
-		Example: `  flashduty o11y log-facet-key-list --data '{"end":"now","limit":100,"start":"-15m"}'`,
+		Example: `  flashduty o11y log-facet-key-list --data '{"end":1718438400000,"limit":100,"start":1718434800000}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -756,7 +756,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - field (string) — Optional JSON field path associated with the warning.
     - message (string) (required) — Human-readable explanation of the warning.
 `,
-		Example: `  flashduty o11y log-facet-value-list --data '{"end":"now","field":"service","limit":10,"start":"-15m"}'`,
+		Example: `  flashduty o11y log-facet-value-list --data '{"end":1718438400000,"field":"service","limit":10,"start":1718434800000}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -869,7 +869,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - field (string) — Optional JSON field path associated with the warning.
     - message (string) (required) — Human-readable explanation of the warning.
 `,
-		Example: `  flashduty o11y log-facet-range --data '{"end":"now","field":"@duration_ms","query":"service:payment-api","start":"-15m"}'`,
+		Example: `  flashduty o11y log-facet-range --data '{"end":1718438400000,"field":"@duration_ms","query":"service:payment-api","start":1718434800000}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -1062,7 +1062,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - field (string) — Optional JSON field path associated with the warning.
     - message (string) (required) — Human-readable explanation of the warning.
 `,
-		Example: `  flashduty o11y log-pattern-info --data '{"end":"now","field":"body","json_body":false,"pattern":"timeout connecting to \u003cIP\u003e","requested_field":"body","start":"-1h","values":["payment-api","error"]}'`,
+		Example: `  flashduty o11y log-pattern-info --data '{"end":1718438400000,"field":"body","json_body":false,"pattern":"timeout connecting to \u003cIP\u003e","requested_field":"body","start":1718434800000,"values":["payment-api","error"]}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -1213,7 +1213,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - field (string) — Optional JSON field path associated with the warning.
     - message (string) (required) — Human-readable explanation of the warning.
 `,
-		Example: `  flashduty o11y log-pattern-list --data '{"end":"now","limit":50,"query":"status:error","start":"-1h"}'`,
+		Example: `  flashduty o11y log-pattern-list --data '{"end":1718438400000,"limit":50,"query":"status:error","start":1718434800000}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -1377,7 +1377,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - field (string) — Optional JSON field path associated with the warning.
     - message (string) (required) — Human-readable explanation of the warning.
 `,
-		Example: `  flashduty o11y log-pattern-simulate --data '{"end":"now","field":"body","json_body":false,"match":[{"field":"service","op":"eq","value":"payment-api"}],"pattern":"timeout connecting to \u003cIP\u003e","requested_field":"body","start":"-1h","top":5,"values":["payment-api","error"]}'`,
+		Example: `  flashduty o11y log-pattern-simulate --data '{"end":1718438400000,"field":"body","json_body":false,"match":[{"field":"service","op":"eq","value":"payment-api"}],"pattern":"timeout connecting to \u003cIP\u003e","requested_field":"body","start":1718434800000,"top":5,"values":["payment-api","error"]}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -1536,7 +1536,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - field (string) — Optional JSON field path associated with the warning.
     - message (string) (required) — Human-readable explanation of the warning.
 `,
-		Example: `  flashduty o11y log-aggregate --data '{"end":"now","group_by":[{"field":"service"}],"limit":10,"queries":[{"aggregate":{"fn":"count"},"name":"a","query":"status:error"}],"sort_order":"desc","start":"-1h","step":60}'`,
+		Example: `  flashduty o11y log-aggregate --data '{"end":1718438400000,"group_by":[{"field":"service"}],"limit":10,"queries":[{"aggregate":{"fn":"count"},"name":"a","query":"status:error"}],"sort_order":"desc","start":1718434800000,"step":60}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -1783,7 +1783,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - field (string) — Optional JSON field path associated with the warning.
     - message (string) (required) — Human-readable explanation of the warning.
 `,
-		Example: `  flashduty o11y log-histogram --data '{"breakdown":"status","end":"now","query":"","start":"-15m","step":60}'`,
+		Example: `  flashduty o11y log-histogram --data '{"breakdown":"status","end":1718438400000,"query":"","start":1718434800000,"step":60}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -1904,7 +1904,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - field (string) — Optional JSON field path associated with the warning.
     - message (string) (required) — Human-readable explanation of the warning.
 `,
-		Example: `  flashduty o11y log-list --data '{"end":"now","limit":50,"query":"status:error","start":"-15m"}'`,
+		Example: `  flashduty o11y log-list --data '{"end":1718438400000,"limit":50,"query":"status:error","start":1718434800000}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
@@ -2230,7 +2230,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - unparsed_records (integer) — Received records marked unparsed when group_by=service.
   - timezone (string) (required) — Resolved IANA timezone name.
 `,
-		Example: `  flashduty o11y log-usage-list --data '{"end":"now","group_by":"protocol","start":"-24h"}'`,
+		Example: `  flashduty o11y log-usage-list --data '{"end":1718438400000,"group_by":"protocol","start":1718434800000}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommand(cmd, args, func(ctx *RunContext) error {
 				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
