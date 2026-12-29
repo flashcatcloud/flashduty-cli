@@ -100,10 +100,15 @@ Update escalation rule
 ## Key concepts
 
 - **`layers`** (required via `--data` on create/update): each layer needs
-  `target` (with `person_ids` / `team_ids` / `schedule_to_role_ids` /
-  `emails` + `by`, OR `webhooks`) and optionally `notify_step`, `max_times`,
-  `escalate_window`, `force_escalate`. To look up IM group `chat_id` values
-  for a DingTalk / Feishu / Slack / Teams integration, use
+  `target` with **both** at least one recipient (`person_ids`, `team_ids`,
+  `schedule_to_role_ids`, or `emails`) **and** at least one delivery method
+  (`by` and/or `webhooks`) — passing `webhooks` alone without any recipient
+  fails validation. To notify only group webhooks without paging individuals,
+  keep a recipient field alongside `webhooks` and omit `by` (or pass
+  `"by": {}`). Optional layer
+  fields: `notify_step`, `max_times`, `escalate_window`, `force_escalate`. To
+  look up IM group `chat_id` values for a DingTalk / Feishu / Slack / Teams
+  integration, use
   `flashduty datasource {dingtalk,feishu,slack,teams}-self-chat-list <data-source-id> --output-format toon`
   (see `reference/integration.md`).
 - **`filters`** (optional) scope the rule to matching incidents — read
@@ -116,6 +121,10 @@ Update escalation rule
 
 - **`escalate-rule-create` needs `layers` via `--data`** — it is required and
   cannot be expressed as a flat flag. Omitting it returns a validation error.
+- **`escalate-rule-update` replaces `filters` and `time_filters` when
+  omitted** — leaving either out clears the stored value. Read the existing
+  rule with `escalate-rule-info` first and pass back any `filters` or
+  `time_filters` you intend to preserve.
 - **`channel-id` is positional ONLY on `escalate-rule-list`**; every other
   `escalate-rule-*` verb takes it as the `--channel-id` flag.
 - **`rule-id` is a MongoDB ObjectID string**, not an integer. Retrieve it
