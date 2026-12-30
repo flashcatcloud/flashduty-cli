@@ -11,7 +11,7 @@ allowed-tools: bash, read
 
 ## Auth & availability
 
-- **Auth.** Set your Flashduty app key once — `export FLASHDUTY_APP_KEY=<key>` — or pass `--app-key <key>` per call. Then just call the verb. Without a terminal, `flashduty login` exits at once unless given `--app-key` or `--browser`; it never waits for input.
+- **Auth.** Set your Flashduty app key once — `export FLASHDUTY_APP_KEY=<key>` — or pass `--app-key <key>` per call. Then just call the verb. To sign a human in without a key in the chat, run `flashduty login --device` (in the background if your shell times out within 10 minutes): show the user the URL and code it prints, they approve on their own signed-in device, and the command saves the sign-in. Without a terminal, plain `flashduty login` does the same; it never waits for typed input.
 - **No curl for the API.** The CLI is the only supported path to Flashduty — never hand-roll an HTTP call.
 - **If `flashduty: command not found`** (rare — it is normally on PATH at startup): install from the Flashduty CDN into a user-writable dir (no sudo, no hang), then tell the user — don't work around it: `curl -sSL https://static.flashduty.com/flashduty-cli/install.sh | FLASHDUTY_INSTALL_DIR="$HOME/.local/bin" sh && export PATH="$HOME/.local/bin:$PATH"`.
 - **If `jq` is missing** and you genuinely need JSON filtering, it is fine to install it into a user-writable dir the same way (`$HOME/.local/bin`) and continue. But first ask whether you can avoid `jq` entirely by using `--output-format toon`, `--fields`, a returned `total`, or a server-side aggregation verb (`insight`, `rule-counter-*`, etc.).

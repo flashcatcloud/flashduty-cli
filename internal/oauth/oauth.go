@@ -1,7 +1,8 @@
-// Package oauth signs the CLI in to Flashduty with OAuth 2.1: the
+// Package oauth signs the CLI in to Flashduty with OAuth 2.1, against the
+// authorization server the API base URL advertises (RFC 8414): either the
 // authorization code flow with PKCE, a browser and a loopback redirect
-// (RFC 8252), against the authorization server the API base URL advertises
-// (RFC 8414). It also refreshes the saved sign-in as requests need it.
+// (RFC 8252), or the device authorization grant (RFC 8628) for hosts without
+// a browser. It also refreshes the saved sign-in as requests need it.
 package oauth
 
 import (
@@ -33,6 +34,7 @@ type Metadata struct {
 	Issuer                        string   `json:"issuer"`
 	AuthorizationEndpoint         string   `json:"authorization_endpoint"`
 	TokenEndpoint                 string   `json:"token_endpoint"`
+	DeviceAuthorizationEndpoint   string   `json:"device_authorization_endpoint"`
 	CodeChallengeMethodsSupported []string `json:"code_challenge_methods_supported"`
 	IssParameterSupported         bool     `json:"authorization_response_iss_parameter_supported"`
 }
@@ -95,6 +97,13 @@ func checkMetadata(baseURL string, md *Metadata) error {
 	}
 	if token, _ := url.Parse(md.TokenEndpoint); origin(token) != origin(issuer) {
 		return fmt.Errorf("token_endpoint %q is not on the issuer's origin %s", md.TokenEndpoint, origin(issuer))
+	}
+	// The device endpoint is optional; when present it is where the device
+	// code is minted, so it must belong to the issuer like the token endpoint.
+	if md.DeviceAuthorizationEndpoint != "" {
+		if device, err := url.Parse(md.DeviceAuthorizationEndpoint); err != nil || origin(device) != origin(issuer) {
+			return fmt.Errorf("device_authorization_endpoint %q is not on the issuer's origin %s", md.DeviceAuthorizationEndpoint, origin(issuer))
+		}
 	}
 	return nil
 }

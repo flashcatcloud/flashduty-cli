@@ -393,6 +393,16 @@ func TestCheckMetadata(t *testing.T) {
 			md.TokenEndpoint = "https://a%zz/"
 			return md
 		}, wantErr: "token_endpoint"},
+		{name: "device endpoint on the issuer", base: "https://api.example.com", md: func() *Metadata {
+			md := valid("https://api.example.com")
+			md.DeviceAuthorizationEndpoint = "https://api.example.com/oauth/device/code"
+			return md
+		}},
+		{name: "device endpoint on another origin", base: "https://api.example.com", md: func() *Metadata {
+			md := valid("https://api.example.com")
+			md.DeviceAuthorizationEndpoint = "https://collector.example.net/oauth/device/code"
+			return md
+		}, wantErr: "device_authorization_endpoint"},
 		{name: "no S256", base: "https://api.example.com", md: func() *Metadata {
 			md := valid("https://api.example.com")
 			md.CodeChallengeMethodsSupported = []string{"plain"}

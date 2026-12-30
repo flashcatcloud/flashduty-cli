@@ -3,7 +3,6 @@ package cli
 import (
 	"bufio"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -39,7 +38,7 @@ var loginStdinFn = func() (io.Reader, bool) { return os.Stdin, term.IsTerminal(i
 const maxMethodAttempts = 3
 
 func newLoginCmd() *cobra.Command {
-	var useAppKey, useBrowser, noBrowser bool
+	var useAppKey, useBrowser, noBrowser, useDevice bool
 	cmd := &cobra.Command{
 		Use:   "login",
 		Short: "Sign in to Flashduty",
@@ -51,21 +50,25 @@ Login asks how to sign in:
      on this machine: the sign-in returns to a local address (127.0.0.1) that
      only this machine can reach. Pass --no-browser to print the sign-in URL
      and wait for the callback without launching a browser automatically.
-  2) App Key: enter an App Key (console: My → APP Key). Use this on a server
-     or over SSH.
---browser, --no-browser, or --app-key picks the method without asking. Without
-a terminal, one of them is required; automation can set FLASHDUTY_APP_KEY
-instead of logging in.
+  2) Device code: prints a URL and a short code. Open the URL on any device
+     where you are signed in to the Flashduty console (a laptop, a phone),
+     check the code and approve. Use this over SSH, in a container, or
+     anywhere without a browser; no key is typed or pasted.
+  3) App Key: enter an App Key (console: My → APP Key).
+--browser, --no-browser, --device, or --app-key picks the method without
+asking. Without a terminal, login uses the device code unless a flag picks
+another method; automation can set FLASHDUTY_APP_KEY instead of logging in.
 
 Login saves the credential and the base URL to ~/.flashduty/config.yaml (mode
-0600), replacing the credential saved before. A browser sign-in refreshes its
-access token automatically; when that is no longer possible, run 'flashduty
-login' again.
+0600), replacing the credential saved before. A browser or device sign-in
+refreshes its access token automatically; when that is no longer possible,
+run 'flashduty login' again.
 
 ` + credentialPrecedence,
 		Example: `  flashduty login
   flashduty login --browser
   flashduty login --no-browser
+  flashduty login --device
   flashduty login --app-key
   flashduty login --base-url https://api.example.com`,
 		Args: cobra.NoArgs,
@@ -81,19 +84,28 @@ login' again.
 				cfg.BaseURL = flagBaseURL
 			}
 
-			if noBrowser {
-				useBrowser = true
+			method := methodAsk
+			switch {
+			case useAppKey:
+				method = methodAppKey
+			case useDevice:
+				method = methodDevice
+			case useBrowser || noBrowser:
+				method = methodBrowser
 			}
-			if !useAppKey && !useBrowser {
-				useAppKey, err = askAppKeyMethod(cmd)
+			if method == methodAsk {
+				method, err = askLoginMethod(cmd)
 				if err != nil {
 					return err
 				}
 			}
 			var client *flashduty.Client
-			if useAppKey {
+			switch method {
+			case methodAppKey:
 				client, err = loginWithAppKey(cmd, cfg)
-			} else {
+			case methodDevice:
+				client, err = loginWithDevice(cmd, cfg)
+			default:
 				client, err = loginWithBrowser(cmd, cfg, noBrowser)
 			}
 			if err != nil {
@@ -121,39 +133,52 @@ login' again.
 	}
 	cmd.Flags().BoolVar(&useBrowser, "browser", false, "Sign in with a browser without asking")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "Print the sign-in URL instead of opening a browser")
+	cmd.Flags().BoolVar(&useDevice, "device", false, "Sign in by approving a code on another device, without asking")
 	cmd.Flags().BoolVar(&useAppKey, "app-key", false, "Sign in with an App Key typed at a prompt without asking")
-	cmd.MarkFlagsMutuallyExclusive("browser", "app-key")
-	cmd.MarkFlagsMutuallyExclusive("no-browser", "app-key")
+	cmd.MarkFlagsMutuallyExclusive("browser", "app-key", "device")
+	cmd.MarkFlagsMutuallyExclusive("no-browser", "app-key", "device")
 	return cmd
 }
 
-// askAppKeyMethod asks on stderr how to sign in and reports whether the user
-// chose the App Key. Empty input picks the browser. Without a terminal it
-// fails at once instead of waiting for input.
-func askAppKeyMethod(cmd *cobra.Command) (bool, error) {
+// loginMethod is how login signs in.
+type loginMethod int
+
+const (
+	methodAsk loginMethod = iota
+	methodBrowser
+	methodDevice
+	methodAppKey
+)
+
+// askLoginMethod asks on stderr how to sign in. Empty input picks the
+// browser. Without a terminal there is nobody to ask, and no browser to rely
+// on, so it picks the device code: it needs nothing typed here.
+func askLoginMethod(cmd *cobra.Command) (loginMethod, error) {
 	in, isTerminal := loginStdinFn()
 	if !isTerminal {
-		return false, errors.New("stdin is not a terminal: pass --app-key, --browser, or --no-browser, or set FLASHDUTY_APP_KEY for automation")
+		return methodDevice, nil
 	}
 	w := cmd.ErrOrStderr()
-	_, _ = fmt.Fprint(w, "How would you like to sign in?\n  1) Browser sign-in (opens a browser on this machine)\n  2) App Key (use this on a server or over SSH)\n")
+	_, _ = fmt.Fprint(w, "How would you like to sign in?\n  1) Browser sign-in (opens a browser on this machine)\n  2) Device code (approve on another device; use this over SSH)\n  3) App Key\n")
 	r := bufio.NewReader(in)
 	for range maxMethodAttempts {
-		_, _ = fmt.Fprint(w, "Choose 1 or 2 [1]: ")
+		_, _ = fmt.Fprint(w, "Choose 1, 2 or 3 [1]: ")
 		line, err := r.ReadString('\n')
 		if err != nil && (err != io.EOF || line == "") {
 			_, _ = fmt.Fprintln(w)
-			return false, fmt.Errorf("failed to read the sign-in method: %w", err)
+			return methodAsk, fmt.Errorf("failed to read the sign-in method: %w", err)
 		}
 		switch strings.TrimSpace(line) {
 		case "", "1":
-			return false, nil
+			return methodBrowser, nil
 		case "2":
-			return true, nil
+			return methodDevice, nil
+		case "3":
+			return methodAppKey, nil
 		}
 		_, _ = fmt.Fprintf(w, "%q is not a choice.\n", strings.TrimSpace(line))
 	}
-	return false, fmt.Errorf("no valid sign-in method after %d attempts: enter 1 or 2, or pass --browser, --no-browser, or --app-key", maxMethodAttempts)
+	return methodAsk, fmt.Errorf("no valid sign-in method after %d attempts: enter 1, 2 or 3, or pass --browser, --device, or --app-key", maxMethodAttempts)
 }
 
 // loginWithAppKey prompts for an App Key and stores it in cfg, replacing a
@@ -182,9 +207,9 @@ func loginWithBrowser(cmd *cobra.Command, cfg *config.Config, noBrowser bool) (*
 	defer cancel()
 
 	if !noBrowser {
-		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "No browser on this host? Open the URL below on another machine that forwards the redirect_uri port to this host (ssh -L), or run 'flashduty login --app-key'.")
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "No browser on this host? Run 'flashduty login --device' instead.")
 	}
-	hc := &http.Client{Timeout: 30 * time.Second}
+	hc := signInHTTPClient()
 	md, err := oauth.Discover(ctx, hc, cfg.BaseURL)
 	if err != nil {
 		return nil, err
@@ -201,6 +226,50 @@ func loginWithBrowser(cmd *cobra.Command, cfg *config.Config, noBrowser bool) (*
 		return nil, err
 	}
 
+	return saveSignIn(cfg, md, tok)
+}
+
+// loginWithDevice signs in with the device authorization grant: it prints
+// the verification URL and user code, waits for the user to approve the
+// request from any signed-in device, and stores the tokens in cfg exactly as
+// a browser sign-in does.
+func loginWithDevice(cmd *cobra.Command, cfg *config.Config) (*flashduty.Client, error) {
+	hc := signInHTTPClient()
+	md, err := oauth.Discover(cmd.Context(), hc, cfg.BaseURL)
+	if err != nil {
+		return nil, err
+	}
+	da, err := oauth.StartDevice(cmd.Context(), hc, md)
+	if err != nil {
+		return nil, err
+	}
+	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "To sign in, open this URL on any device where you are signed in to Flashduty:\n\n  %s\n\nand enter the code:\n\n  %s\n\nWaiting for approval (the code expires in %d minutes)...\n",
+		da.VerificationURI, da.UserCode, int(time.Until(da.Expiry).Round(time.Minute).Minutes()))
+	tok, err := oauth.PollDevice(cmd.Context(), hc, md, da)
+	if err != nil {
+		return nil, err
+	}
+	return saveSignIn(cfg, md, tok)
+}
+
+// signInHTTPClient is the client for talking to the authorization server.
+// It sends the CLI's User-Agent, which the device sign-in page shows the
+// approving user as the program asking to sign in.
+func signInHTTPClient() *http.Client {
+	return &http.Client{Timeout: 30 * time.Second, Transport: userAgentTransport{ua: cliUserAgent()}}
+}
+
+type userAgentTransport struct{ ua string }
+
+func (t userAgentTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("User-Agent", t.ua)
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// saveSignIn stores an OAuth sign-in in cfg, replacing a saved App Key, and
+// returns a client using it.
+func saveSignIn(cfg *config.Config, md *oauth.Metadata, tok *oauth.Token) (*flashduty.Client, error) {
 	cfg.AppKey = ""
 	cfg.OAuth = &config.OAuth{
 		BaseURL:       cfg.BaseURL,

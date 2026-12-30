@@ -66,8 +66,9 @@ func failAppKey(t *testing.T) func() ([]byte, error) {
 type fakeFlashduty struct {
 	srv *httptest.Server
 
-	mu       sync.Mutex
-	lastAuth string
+	mu          sync.Mutex
+	lastAuth    string
+	devicePolls int
 }
 
 func newFakeFlashduty(t *testing.T) *fakeFlashduty {
@@ -75,15 +76,53 @@ func newFakeFlashduty(t *testing.T) *fakeFlashduty {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/oauth-authorization-server", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"issuer":                           f.srv.URL,
-			"authorization_endpoint":           f.srv.URL + "/oauth/authorize",
-			"token_endpoint":                   f.srv.URL + "/oauth/token",
-			"code_challenge_methods_supported": []string{"S256"},
+			"issuer":                                         f.srv.URL,
+			"authorization_endpoint":                         f.srv.URL + "/oauth/authorize",
+			"token_endpoint":                                 f.srv.URL + "/oauth/token",
+			"device_authorization_endpoint":                  f.srv.URL + "/oauth/device/code",
+			"code_challenge_methods_supported":               []string{"S256"},
 			"authorization_response_iss_parameter_supported": true,
+		})
+	})
+	mux.HandleFunc("/oauth/device/code", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		if !strings.HasPrefix(r.Header.Get("User-Agent"), "flashduty-cli/") {
+			t.Errorf("device request User-Agent = %q, want the CLI's", r.Header.Get("User-Agent"))
+		}
+		if r.PostForm.Get("client_id") != oauth.ClientID {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":"invalid_client"}`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"device_code":               "dc-1",
+			"user_code":                 "BCDF-GHJK",
+			"verification_uri":          f.srv.URL + "/oauth/device",
+			"verification_uri_complete": f.srv.URL + "/oauth/device?user_code=BCDF-GHJK",
+			"expires_in":                600,
+			"interval":                  1,
 		})
 	})
 	mux.HandleFunc("/oauth/token", func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
+		if r.PostForm.Get("grant_type") == oauth.DeviceCodeGrantType {
+			f.mu.Lock()
+			f.devicePolls++
+			polls := f.devicePolls
+			f.mu.Unlock()
+			switch {
+			case r.PostForm.Get("device_code") != "dc-1" || r.PostForm.Get("client_id") != oauth.ClientID:
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
+			case polls == 1:
+				// The user has not approved yet.
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"authorization_pending"}`))
+			default:
+				_, _ = w.Write([]byte(`{"access_token":"oauth:a1","token_type":"Bearer","expires_in":3600,"refresh_token":"oauth:r1"}`))
+			}
+			return
+		}
 		if r.PostForm.Get("code") != "code-1" || r.PostForm.Get("client_id") != oauth.ClientID {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
@@ -149,10 +188,10 @@ func TestLoginWithBrowserSavesSignIn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("login: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "1) Browser sign-in") || !strings.Contains(out, "2) App Key") {
+	if !strings.Contains(out, "1) Browser sign-in") || !strings.Contains(out, "2) Device code") || !strings.Contains(out, "3) App Key") {
 		t.Errorf("output = %q, want the sign-in method prompt", out)
 	}
-	if !strings.Contains(out, "No browser on this host?") || !strings.Contains(out, "flashduty login --app-key") {
+	if !strings.Contains(out, "No browser on this host?") || !strings.Contains(out, "flashduty login --device") {
 		t.Errorf("output = %q, want the hint for hosts without a browser", out)
 	}
 	if !strings.Contains(out, "Logged in successfully.") || !strings.Contains(out, "Ada") {
@@ -188,7 +227,7 @@ func TestLoginWithAppKeyReplacesSignIn(t *testing.T) {
 	}
 	readAppKeyFn = func() ([]byte, error) { return []byte("key-1"), nil }
 	openBrowserFn = failBrowser(t)
-	typeAtTerminal("2\n")
+	typeAtTerminal("3\n")
 
 	out, err := execCommand("login")
 	if err != nil {
@@ -210,8 +249,8 @@ func TestLoginMethodPrompt(t *testing.T) {
 		wantAppKey bool
 	}{
 		{name: "empty input picks the browser", input: "\n"},
-		{name: "invalid input asks again", input: "3\nbrowser\n2\n", wantAppKey: true},
-		{name: "last line without newline", input: "2", wantAppKey: true},
+		{name: "invalid input asks again", input: "4\nbrowser\n3\n", wantAppKey: true},
+		{name: "last line without newline", input: "3", wantAppKey: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -230,7 +269,7 @@ func TestLoginMethodPrompt(t *testing.T) {
 			if err != nil {
 				t.Fatalf("login: %v\n%s", err, out)
 			}
-			if !strings.Contains(out, "Choose 1 or 2 [1]:") {
+			if !strings.Contains(out, "Choose 1, 2 or 3 [1]:") {
 				t.Errorf("output = %q, want the sign-in method prompt", out)
 			}
 			if cfg := readConfig(t); (cfg.AppKey == "key-1") != tt.wantAppKey || (cfg.OAuth != nil) == tt.wantAppKey {
@@ -244,13 +283,13 @@ func TestLoginMethodPromptGivesUpAfterThreeInvalidChoices(t *testing.T) {
 	setupAuthTest(t)
 	readAppKeyFn = failAppKey(t)
 	openBrowserFn = failBrowser(t)
-	typeAtTerminal("3\n4\n5\n2\n")
+	typeAtTerminal("4\n5\n6\n3\n")
 
 	out, err := execCommand("login")
 	if err == nil || !strings.Contains(err.Error(), "no valid sign-in method after 3 attempts") {
 		t.Fatalf("error = %v, want giving up after 3 attempts\n%s", err, out)
 	}
-	if n := strings.Count(out, "Choose 1 or 2"); n != 3 {
+	if n := strings.Count(out, "Choose 1, 2 or 3"); n != 3 {
 		t.Errorf("prompt shown %d times, want 3\n%s", n, out)
 	}
 }
@@ -407,19 +446,61 @@ func TestLoginWithNoBrowserPrintsURLWithoutOpeningBrowser(t *testing.T) {
 	}
 }
 
-func TestLoginWithoutTerminalNeedsMethodFlag(t *testing.T) {
-	setupAuthTest(t)
-	readAppKeyFn = failAppKey(t)
-	openBrowserFn = failBrowser(t)
-	// setupAuthTest left a terminal-less stdin that fails the test when read.
-
-	_, err := execCommand("login")
-	if err == nil {
-		t.Fatal("login without a terminal succeeded, want an error")
+func TestLoginWithDeviceSavesSignIn(t *testing.T) {
+	cases := []struct {
+		name  string
+		args  []string
+		stdin func()
+	}{
+		{name: "device flag", args: []string{"login", "--device"}},
+		{name: "prompt choice", args: []string{"login"}, stdin: func() { typeAtTerminal("2\n") }},
+		// setupAuthTest leaves a terminal-less stdin: nobody to ask and no
+		// browser to rely on, so login uses the device code.
+		{name: "no terminal", args: []string{"login"}},
 	}
-	for _, want := range []string{"--app-key", "--browser", "FLASHDUTY_APP_KEY"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error = %q, want it to mention %s", err, want)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAuthTest(t)
+			f := newFakeFlashduty(t)
+			if err := config.Save(&config.Config{AppKey: "old-key"}); err != nil {
+				t.Fatal(err)
+			}
+			openBrowserFn = failBrowser(t)
+			readAppKeyFn = failAppKey(t)
+			if tc.stdin != nil {
+				tc.stdin()
+			}
+
+			out, err := execCommand(append(tc.args, "--base-url", f.srv.URL)...)
+			if err != nil {
+				t.Fatalf("login: %v\n%s", err, out)
+			}
+			for _, want := range []string{f.srv.URL + "/oauth/device\n", "BCDF-GHJK", "Logged in successfully.", "Ada"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("output = %q, want it to contain %q", out, want)
+				}
+			}
+			// Only the address and the code are printed, never a link that
+			// carries the code.
+			if strings.Contains(out, "user_code=") || strings.Contains(out, "dc-1") {
+				t.Errorf("output = %q, want neither the complete URI nor the device code", out)
+			}
+			cfg := readConfig(t)
+			if cfg.AppKey != "" || cfg.OAuth == nil || cfg.OAuth.AccessToken != "oauth:a1" || cfg.OAuth.RefreshToken != "oauth:r1" ||
+				cfg.OAuth.TokenEndpoint != f.srv.URL+"/oauth/token" || cfg.OAuth.BaseURL != f.srv.URL {
+				t.Fatalf("saved config = %+v / %+v, want the device sign-in replacing the app key", cfg, cfg.OAuth)
+			}
+		})
+	}
+}
+
+func TestLoginRejectsDeviceWithOtherMethods(t *testing.T) {
+	for _, other := range []string{"--browser", "--no-browser", "--app-key"} {
+		setupAuthTest(t)
+		readAppKeyFn = failAppKey(t)
+		openBrowserFn = failBrowser(t)
+		if _, err := execCommand("login", "--device", other); err == nil || !strings.Contains(err.Error(), "none of the others can be") {
+			t.Errorf("login --device %s: error = %v, want the flags rejected together", other, err)
 		}
 	}
 }
