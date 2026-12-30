@@ -9,7 +9,7 @@
 
 **Flashduty CLI**（`flashduty`）是 [Flashduty](https://www.flashduty.com) 故障管理与值班平台的官方开源命令行工具。在终端、Shell 脚本或 AI 编程助手里，都可以用它处理故障和告警、查询值班、发布状态页更新、管理监控和 RUM，以及调用 AI SRE。
 
-[官网](https://www.flashduty.com) · [CLI 文档](https://docs.flashduty.com/zh/developer/cli) · [API 参考](https://docs.flashduty.com/zh/openapi/introduction) · [控制台](https://console.flashcat.cloud) · [博客：写给人和 Agent 的 CLI](https://www.flashduty.com/zh/now/blog/flashduty-cli) · [版本发布](https://github.com/flashcatcloud/flashduty-cli/releases)
+[官网](https://www.flashduty.com) · [CLI 文档](https://docs.flashduty.com/zh/developer/cli) · [API 参考](https://docs.flashduty.com/zh/openapi/introduction) · [控制台](https://console.flashduty.com) · [博客：写给人和 Agent 的 CLI](https://www.flashduty.com/zh/now/blog/flashduty-cli) · [版本发布](https://github.com/flashcatcloud/flashduty-cli/releases)
 
 ## 特点
 
@@ -27,7 +27,7 @@
 | 手动下载 | [GitHub Releases](https://github.com/flashcatcloud/flashduty-cli/releases)：解压后把 `flashduty` 放到 `PATH` 中 |
 | 登录 | `flashduty login --browser`：在同一台机器的浏览器中用 OAuth 登录（登录完成后回跳到 `127.0.0.1`），最多等待 5 分钟；加 `--no-browser`（或单独传 `--no-browser`）仅打印登录链接而不自动拉起浏览器。`flashduty login --app-key`：在隐藏输入中键入 APP Key（控制台：我的 → APP Key），适用于服务器或 SSH。不带参数的 `flashduty login` 会询问用哪种，需要终端 |
 | 脚本与 CI | 设置 `FLASHDUTY_APP_KEY`，无需登录。凭据优先级见[认证与配置](#认证与配置) |
-| 私有化部署 | `--base-url`、`FLASHDUTY_BASE_URL` 或 `flashduty config set base_url <url>`（默认 `https://api.flashcat.cloud`），设置后再登录 |
+| 私有化部署 | `--base-url`、`FLASHDUTY_BASE_URL` 或 `flashduty config set base_url <url>`（默认 `https://api.flashduty.com`），设置后再登录 |
 
 ### 安装并登录
 
@@ -131,7 +131,7 @@ flashduty status-page change-create <page_id> --type incident \
 3. `~/.flashduty/config.yaml`，由 `flashduty login` 写入，权限 `0600`：浏览器登录得到的令牌或 APP Key。令牌只发往登录时的 API 地址。
 
 ```yaml
-base_url: https://api.flashcat.cloud
+base_url: https://api.flashduty.com
 app_key: your_app_key        # flashduty login --app-key 之后
 # 或者 flashduty login 之后：
 # oauth: {base_url: ..., token_endpoint: ..., access_token: ..., refresh_token: ..., expiry: ...}
@@ -147,7 +147,7 @@ flashduty config set base_url URL  # 修改 API 地址
 | 环境变量 | 用途 |
 |----------|------|
 | `FLASHDUTY_APP_KEY` | APP Key |
-| `FLASHDUTY_BASE_URL` | API 地址（默认 `https://api.flashcat.cloud`） |
+| `FLASHDUTY_BASE_URL` | API 地址（默认 `https://api.flashduty.com`） |
 | `FLASHDUTY_NO_UPDATE_CHECK=1` | 关闭每天一次的后台更新检查 |
 | `FLASHDUTY_UPDATE_BASE_URL` | `flashduty update` 和更新检查使用的镜像地址 |
 
