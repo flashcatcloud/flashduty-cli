@@ -80,7 +80,7 @@ bytes moved.
 API: POST /safari/artifact/gallery/get, POST /safari/artifact/sign, GET /safari/artifact/stream`,
 		Example: `  flashduty safari artifact-download art_VnfrWic8UbB9q3EfYR4Gmg
   flashduty safari artifact-download pf_SdhEA5fbZJGnHzwrNJMMSB --output report.html
-  flashduty safari artifact-download "https://console.flashcat.cloud/ai-sre/artifacts/art_VnfrWic8UbB9q3EfYR4Gmg" -o - | head`,
+  flashduty safari artifact-download "https://console.flashduty.com/ai-sre/artifacts/art_VnfrWic8UbB9q3EfYR4Gmg" -o - | head`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			kind, id, err := parseArtifactRef(args[0])

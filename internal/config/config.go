@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	DefaultBaseURL = "https://api.flashcat.cloud"
+	DefaultBaseURL = "https://api.flashduty.com"
 	configDirName  = ".flashduty"
 	configFileName = "config.yaml"
 )

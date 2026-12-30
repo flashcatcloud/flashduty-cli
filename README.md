@@ -9,7 +9,7 @@ English | [中文](README_zh.md)
 
 **Flashduty CLI** (`flashduty`) is the official open-source command-line tool for [Flashduty](https://www.flashduty.com), the incident management and on-call platform. From a terminal, a shell script, or an AI coding agent you can triage incidents and alerts, query on-call schedules, publish status page updates, manage monitors and RUM, and drive the AI SRE.
 
-[Website](https://www.flashduty.com) · [CLI documentation](https://docs.flashduty.com/en/developer/cli) · [API reference](https://docs.flashduty.com/en/openapi/introduction) · [Console](https://console.flashcat.cloud) · [Blog: a CLI for humans and agents](https://www.flashduty.com/en/now/blog/flashduty-cli) · [Releases](https://github.com/flashcatcloud/flashduty-cli/releases)
+[Website](https://www.flashduty.com) · [CLI documentation](https://docs.flashduty.com/en/developer/cli) · [API reference](https://docs.flashduty.com/en/openapi/introduction) · [Console](https://console.flashduty.com) · [Blog: a CLI for humans and agents](https://www.flashduty.com/en/now/blog/flashduty-cli) · [Releases](https://github.com/flashcatcloud/flashduty-cli/releases)
 
 ## Highlights
 
@@ -27,7 +27,7 @@ English | [中文](README_zh.md)
 | Manual download | [GitHub Releases](https://github.com/flashcatcloud/flashduty-cli/releases): extract the archive and put `flashduty` on `PATH` |
 | Sign in | `flashduty login --browser`: OAuth in a browser on the same machine (the sign-in returns to `127.0.0.1`); waits up to 5 minutes. Add `--no-browser` (or pass `--no-browser` alone) to print the sign-in URL without launching a browser automatically. `flashduty login --app-key`: type an APP key (console: My → APP Key) at a hidden prompt; use it on a server or over SSH. Plain `flashduty login` asks which, and needs a terminal |
 | Scripts and CI | Set `FLASHDUTY_APP_KEY` instead of logging in. Which credential wins: [Authentication and configuration](#authentication-and-configuration) |
-| Private deployment | `--base-url`, `FLASHDUTY_BASE_URL`, or `flashduty config set base_url <url>` (default `https://api.flashcat.cloud`); log in after setting it |
+| Private deployment | `--base-url`, `FLASHDUTY_BASE_URL`, or `flashduty config set base_url <url>` (default `https://api.flashduty.com`); log in after setting it |
 
 ### Install and sign in
 
@@ -131,7 +131,7 @@ Credentials are resolved in this order:
 3. `~/.flashduty/config.yaml`, written by `flashduty login` with `0600` permissions: a browser sign-in or an APP key. A sign-in is only used against the base URL it was made for.
 
 ```yaml
-base_url: https://api.flashcat.cloud
+base_url: https://api.flashduty.com
 app_key: your_app_key        # after flashduty login --app-key
 # or, after flashduty login:
 # oauth: {base_url: ..., token_endpoint: ..., access_token: ..., refresh_token: ..., expiry: ...}
@@ -147,7 +147,7 @@ flashduty config set base_url URL  # Override the API endpoint
 | Environment variable | Purpose |
 |----------------------|---------|
 | `FLASHDUTY_APP_KEY` | APP key |
-| `FLASHDUTY_BASE_URL` | API endpoint (default `https://api.flashcat.cloud`) |
+| `FLASHDUTY_BASE_URL` | API endpoint (default `https://api.flashduty.com`) |
 | `FLASHDUTY_NO_UPDATE_CHECK=1` | Disable the daily background update check |
 | `FLASHDUTY_UPDATE_BASE_URL` | Mirror used by `flashduty update` and the update check |
 

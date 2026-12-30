@@ -164,7 +164,7 @@ func TestJSONOnListCommand(t *testing.T) {
 
 func TestBaseURLValidOverride(t *testing.T) {
 	// Test 91: --base-url with valid URL succeeds
-	r := runCLI(t, "channel", "list", "--base-url", "https://api.flashcat.cloud")
+	r := runCLI(t, "channel", "list", "--base-url", "https://api.flashduty.com")
 	requireSuccess(t, r)
 }
 

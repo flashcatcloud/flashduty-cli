@@ -75,12 +75,12 @@ func getE2EAppKey(t *testing.T) string {
 }
 
 // getE2EBaseURL returns the base URL from the environment, defaulting to
-// https://api.flashcat.cloud when the variable is unset.
+// https://api.flashduty.com when the variable is unset.
 func getE2EBaseURL() string {
 	if v := os.Getenv("FLASHDUTY_E2E_BASE_URL"); v != "" {
 		return v
 	}
-	return "https://api.flashcat.cloud"
+	return "https://api.flashduty.com"
 }
 
 // ---------------------------------------------------------------------------
