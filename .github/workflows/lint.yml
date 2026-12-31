@@ -39,6 +39,6 @@ jobs:
           # the repo. Pinning to go.mod means lint only moves when we move.
           go-version-file: "go.mod"
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v2.11
