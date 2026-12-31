@@ -419,7 +419,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
         - sessionReplaySampleRate (integer) — Percentage of sessions that record Session Replay (0–100). (0-100)
         - sessionSampleRate (integer) — Percentage of sessions collected (0–100). (0-100)
         - traceSampleRate (integer) — Percentage of sessions that inject trace headers into their requests (0–100). Decided per session: a session traces all of its requests or none. (0-100)
-      - enabled (boolean) — Kill switch. When 'false' the SDK config endpoint returns no values and SDKs fall back to their init values; 'default' and 'rules' are kept. Treated as 'false' when omitted.
+      - enabled (boolean) — Kill switch. When 'false' the SDK config endpoint returns no values and SDKs fall back to their init values; 'default' and 'rules' are kept. Required when publishing or previewing a configuration: a request without it is rejected.
       - refresh_on_foreground (boolean) — If 'true', clients re-check the configuration when they return to the foreground instead of waiting for the next poll. Default 'false'; omitted from responses when 'false'.
       - rules (array<object>) — Targeting rules, evaluated in order; the first match wins. At most 20. Can be 'null' when the configuration was saved without rules.
         - match (object) (required) — Conditions on what the SDK reports in its config request, combined with AND and compared as exact strings. Keys are limited to 'env', 'app_version' and 'sdk'; values are 1–256 bytes. A key the SDK does not report never matches.
@@ -518,7 +518,7 @@ Request fields:
       - sessionReplaySampleRate (integer) — Percentage of sessions that record Session Replay (0–100). (0-100)
       - sessionSampleRate (integer) — Percentage of sessions collected (0–100). (0-100)
       - traceSampleRate (integer) — Percentage of sessions that inject trace headers into their requests (0–100). Decided per session: a session traces all of its requests or none. (0-100)
-    - enabled (boolean) — Kill switch. When 'false' the SDK config endpoint returns no values and SDKs fall back to their init values; 'default' and 'rules' are kept. Treated as 'false' when omitted.
+    - enabled (boolean) — Kill switch. When 'false' the SDK config endpoint returns no values and SDKs fall back to their init values; 'default' and 'rules' are kept. Required when publishing or previewing a configuration: a request without it is rejected.
     - refresh_on_foreground (boolean) — If 'true', clients re-check the configuration when they return to the foreground instead of waiting for the next poll. Default 'false'; omitted from responses when 'false'.
     - rules (array<object>) — Targeting rules, evaluated in order; the first match wins. At most 20. Can be 'null' when the configuration was saved without rules.
       - match (object) (required) — Conditions on what the SDK reports in its config request, combined with AND and compared as exact strings. Keys are limited to 'env', 'app_version' and 'sdk'; values are 1–256 bytes. A key the SDK does not report never matches.
@@ -680,7 +680,7 @@ Request fields:
       - sessionReplaySampleRate (integer) — Percentage of sessions that record Session Replay (0–100). (0-100)
       - sessionSampleRate (integer) — Percentage of sessions collected (0–100). (0-100)
       - traceSampleRate (integer) — Percentage of sessions that inject trace headers into their requests (0–100). Decided per session: a session traces all of its requests or none. (0-100)
-    - enabled (boolean) — Kill switch. When 'false' the SDK config endpoint returns no values and SDKs fall back to their init values; 'default' and 'rules' are kept. Treated as 'false' when omitted.
+    - enabled (boolean) — Kill switch. When 'false' the SDK config endpoint returns no values and SDKs fall back to their init values; 'default' and 'rules' are kept. Required when publishing or previewing a configuration: a request without it is rejected.
     - refresh_on_foreground (boolean) — If 'true', clients re-check the configuration when they return to the foreground instead of waiting for the next poll. Default 'false'; omitted from responses when 'false'.
     - rules (array<object>) — Targeting rules, evaluated in order; the first match wins. At most 20. Can be 'null' when the configuration was saved without rules.
       - match (object) (required) — Conditions on what the SDK reports in its config request, combined with AND and compared as exact strings. Keys are limited to 'env', 'app_version' and 'sdk'; values are 1–256 bytes. A key the SDK does not report never matches.

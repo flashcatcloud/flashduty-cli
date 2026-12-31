@@ -112,6 +112,8 @@ func genSessionReplaySegmentsCmd() *cobra.Command {
 
 Page through the recorded replay segments of a session, as presigned URLs or a raw stream.
 
+By default the segments themselves are written to stdout as newline-delimited JSON, one per line, and the cursor of the next page to stderr. With --url-mode the response fields below are printed instead.
+
 API: POST /rum/session-replay/segments (rum-session-replay-read-segments)
 
 Request fields:
@@ -164,6 +166,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 				req := new(flashduty.RUMSessionReplaySegmentsRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
+				}
+				if !req.URLMode {
+					return streamReplaySegments(ctx, req)
 				}
 				out, _, err := ctx.Client.SessionReplay.Segments(cmdContext(ctx.Cmd), req)
 				if err != nil {
