@@ -43,6 +43,8 @@ func newIncidentCmd() *cobra.Command {
 	cmd.AddCommand(newIncidentFeedCmd())
 	cmd.AddCommand(newIncidentDetailCmd())
 	cmd.AddCommand(newIncidentPostMortemContentResetCmd())
+	cmd.AddCommand(newIncidentRecallCmd())
+	cmd.AddCommand(newIncidentThemeCmd())
 	return cmd
 }
 
