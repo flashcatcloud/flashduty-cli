@@ -126,7 +126,7 @@ Request fields:
   --view-id string — Restrict results to segments belonging to this view. Omit to page through the entire session.
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
-  - items (array<string>) — Presigned URLs (valid 1 hour) for downloading each segment object. The object body is zlib-compressed; decompress it to get the segment JSON.
+  - items (array<string>) — Presigned URLs (valid 1 hour) for downloading each segment object. The object body is zlib-compressed; decompress it to get the segment JSON. Send the console's address as 'Referer' when downloading ('Referer: https://console.flashduty.com/'); without it the storage answers 403.
   - search_after_ctx (string) — Cursor to pass as 'search_after_ctx' on the next call. Set whenever this page returned 'limit' segments (the next page may then be empty); empty string when fewer were returned.
 `,
 		Args:    requireBodyFieldOrExactArg("session_id", "session-id"),
