@@ -870,6 +870,13 @@ func (w *specWalker) responseTree(op map[string]any, respType reflect.Type) ([]s
 // ---- reflection over the compiled SDK -------------------------------------
 
 // pushURLFileUsage is the --push-url-file help on every command that gets it.
+// replaySegmentsOp answers with a JSON page of URLs or, by default, with an NDJSON
+// stream the typed SDK method cannot carry.
+const replaySegmentsOp = "rum-session-replay-read-segments"
+
+const replaySegmentsNote = "By default the segments themselves are written to stdout as newline-delimited JSON, one per line, " +
+	"and the cursor of the next page to stderr. With --url-mode the response fields below are printed instead."
+
 const pushURLFileUsage = "Write the integration's push address (push_url) to this file with mode 0600, " +
 	"and print the address and integration key masked as '******'. " +
 	"Lets a monitoring tool read the address from a file without the key appearing in output."
@@ -1511,6 +1518,9 @@ func emitCmd(fn string, s service, o specOp, mi methodInfo) string {
 
 	switch {
 	case mi.HasData:
+		if o.OpID == replaySegmentsOp {
+			b.WriteString("\t\t\t\tif !req.URLMode {\n\t\t\t\t\treturn streamReplaySegments(ctx, req)\n\t\t\t\t}\n")
+		}
 		fmt.Fprintf(&b, "\t\t\t\tout, _, err := %s\n", call)
 		b.WriteString("\t\t\t\tif err != nil {\n\t\t\t\t\treturn err\n\t\t\t\t}\n")
 		if pushURL {
@@ -1734,6 +1744,9 @@ func longHelp(o specOp, scalars []scalarField, complexFields []string, byWire ma
 	}
 	if o.Desc != "" && o.Desc != o.Summary {
 		b.WriteString("\n" + o.Desc + "\n")
+	}
+	if o.OpID == replaySegmentsOp {
+		b.WriteString("\n" + replaySegmentsNote + "\n")
 	}
 	fmt.Fprintf(&b, "\nAPI: %s %s (%s)\n", o.HTTP, o.Path, o.OpID)
 	if len(scalars) > 0 || len(complexFields) > 0 {
