@@ -81,8 +81,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - created_by (integer) (required) — Member ID of the creator.
   - description (string) (required) — Folder description.
   - id (integer) (required) — Folder ID.
-  - mine (boolean) (required) — Whether this folder belongs to the caller's scope.
+  - mine (boolean) (required) — True if the caller or one of their teams manages this folder or an ancestor. Includes all folders for the account principal.
   - name (string) (required) — Folder name.
+  - owner_id (integer) (required) — Direct owner ID, or 0 if unset. The creator has no separate grant. (min 0)
   - parent_id (integer) (required) — Parent folder ID (0 for top-level folders).
   - team_id (integer) (required) — Owning team ID (0 if not assigned to a team).
   - team_lookup_failed (boolean) (required) — True if team membership lookup failed and writable/mine fell back to no teams.
@@ -140,13 +141,15 @@ Request fields:
   --view string — Visibility view. One of: all, mine (default all). mine includes ancestors of matching folders. [all, mine]
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
+  - can_transfer (boolean) (required) — Whether the caller is an admin or the account principal. Write permission and App Key scope still apply.
   - items (array<object>) (required) — Matching folders.
     - created_at (string) (required) — Creation time as a Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - created_by (integer) (required) — Member ID of the creator (0 for the account principal).
     - description (string) (required) — Folder description (up to 1000 characters).
     - id (integer) (required) — Folder ID.
-    - mine (boolean) (required) — Whether this folder belongs to the caller's personal or team scope.
+    - mine (boolean) (required) — True if the caller or one of their teams manages this folder or an ancestor. Includes all folders for the account principal.
     - name (string) (required) — Folder name (1 to 100 characters, unique within its parent).
+    - owner_id (integer) (required) — Direct owner ID, or 0 if unset. The creator has no separate grant. (min 0)
     - parent_id (integer) (required) — Parent folder ID (0 for top-level folders).
     - team_id (integer) (required) — Owning team ID (0 if not assigned to a team).
     - updated_at (string) (required) — Last update time as a Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
@@ -275,6 +278,7 @@ func genO11yFoldersWriteCreateCmd() *cobra.Command {
 	var dataJSON string
 	var fDescription string
 	var fName string
+	var fOwnerID int64
 	var fParentID int64
 	var fTeamID int64
 	cmd := &cobra.Command{
@@ -289,6 +293,7 @@ API: POST /o11y/folder/create (o11y-folder-write-create)
 Request fields:
   --description string — Optional folder description (up to 1000 characters).
   --name string (required) — Folder name (required, 1 to 100 characters).
+  --owner-id int — Only the account owner or an admin can set this field. Use an active member ID or 0 for no individual owner. Defaults to the creator, or 0 for the account principal. (min 0)
   --parent-id int — Parent folder ID (0 or omitted creates a top-level folder).
   --team-id int — Optional owning team ID (0 means unassigned).
 
@@ -298,10 +303,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - created_by (integer) (required) — Member ID of the creator.
   - description (string) (required) — Folder description.
   - id (integer) (required) — Folder ID.
-  - mine (boolean) (required) — Whether this folder belongs to the caller's scope.
+  - mine (boolean) (required) — True if the caller or one of their teams manages this folder or an ancestor. Includes all folders for the account principal.
   - name (string) (required) — Folder name.
+  - owner_id (integer) (required) — Direct owner ID, or 0 if unset. The creator has no separate grant. (min 0)
   - parent_id (integer) (required) — Parent folder ID (0 for top-level folders).
   - team_id (integer) (required) — Owning team ID (0 if not assigned to a team).
+  - team_lookup_failed (boolean) (required) — True if team membership lookup failed and writable/mine fell back to no teams.
   - updated_at (string) (required) — Last update time as a Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - updated_by (integer) (required) — Member ID of the last updater.
   - version (integer) (required) — Optimistic concurrency version number.
@@ -317,6 +324,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("name") {
 						body["name"] = fName
 					}
+					if cmd.Flags().Changed("owner-id") {
+						body["owner_id"] = fOwnerID
+					}
 					if cmd.Flags().Changed("parent-id") {
 						body["parent_id"] = fParentID
 					}
@@ -326,6 +336,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genRejectNullField(body, "owner_id"); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yFolderCreateRequest)
@@ -342,6 +355,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	}
 	cmd.Flags().StringVar(&fDescription, "description", "", "Optional folder description (up to 1000 characters).")
 	cmd.Flags().StringVar(&fName, "name", "", "Folder name (required, 1 to 100 characters). (required)")
+	cmd.Flags().Int64Var(&fOwnerID, "owner-id", 0, "Only the account owner or an admin can set this field. Use an active member ID or 0 for no individual owner. Defaults to the creator, or 0 for the account principal. (min 0)")
 	cmd.Flags().Int64Var(&fParentID, "parent-id", 0, "Parent folder ID (0 or omitted creates a top-level folder).")
 	cmd.Flags().Int64Var(&fTeamID, "team-id", 0, "Optional owning team ID (0 means unassigned).")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
@@ -430,10 +444,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - created_by (integer) (required) — Member ID of the creator.
   - description (string) (required) — Folder description.
   - id (integer) (required) — Folder ID.
-  - mine (boolean) (required) — Whether this folder belongs to the caller's scope.
+  - mine (boolean) (required) — True if the caller or one of their teams manages this folder or an ancestor. Includes all folders for the account principal.
   - name (string) (required) — Folder name.
+  - owner_id (integer) (required) — Direct owner ID, or 0 if unset. The creator has no separate grant. (min 0)
   - parent_id (integer) (required) — Parent folder ID (0 for top-level folders).
   - team_id (integer) (required) — Owning team ID (0 if not assigned to a team).
+  - team_lookup_failed (boolean) (required) — True if team membership lookup failed and writable/mine fell back to no teams.
   - updated_at (string) (required) — Last update time as a Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - updated_by (integer) (required) — Member ID of the last updater.
   - version (integer) (required) — Optimistic concurrency version number.
@@ -569,11 +585,68 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	return cmd
 }
 
+func genO11yFoldersWriteTransferCmd() *cobra.Command {
+	var dataJSON string
+	var fFromOwnerID int64
+	var fOwnerID int64
+	cmd := &cobra.Command{
+		Use:   "folder-transfer",
+		Short: "Transfer folder ownership",
+		Long: `Transfer folder ownership.
+
+Change or clear the direct owner of selected folders in one transaction. Team grants and unselected folders keep their settings. Descendants inherit the new permissions.
+
+API: POST /o11y/folder/transfer (o11y-folder-write-transfer)
+
+Request fields:
+  --from-owner-id int (required) — Current direct owner ID, including a former member. (min 1)
+  --owner-id int (required) — A different active member of this account, or 0 to clear ownership. (min 0)
+  items (array<object>, via --data) (required) — Each folder ID must appear once.
+    - folder_id (integer) (required) — Folder ID. (min 1)
+    - version (integer) (required) — Current folder version. (min 1)
+
+Response fields ('data' envelope is unwrapped — these fields are at the top level):
+  - changed (boolean) (required) — True when the whole transfer succeeds.
+`,
+		Example: `  flashduty o11y folder-transfer --data '{"from_owner_id":1001,"items":[{"folder_id":12,"version":2}],"owner_id":1002}'`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runCommand(cmd, args, func(ctx *RunContext) error {
+				body, err := genAssembleBody(dataJSON, func(body map[string]any) error {
+					if cmd.Flags().Changed("from-owner-id") {
+						body["from_owner_id"] = fFromOwnerID
+					}
+					if cmd.Flags().Changed("owner-id") {
+						body["owner_id"] = fOwnerID
+					}
+					return nil
+				})
+				if err != nil {
+					return err
+				}
+				req := new(flashduty.O11yFolderTransferRequest)
+				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
+					return err
+				}
+				out, _, err := ctx.Client.O11yFolders.WriteTransfer(cmdContext(ctx.Cmd), req)
+				if err != nil {
+					return err
+				}
+				return printGenericResult(ctx, out, body, listDefaultsFor("O11yFolders", "WriteTransfer"))
+			})
+		},
+	}
+	cmd.Flags().Int64Var(&fFromOwnerID, "from-owner-id", 0, "Current direct owner ID, including a former member. (required) (min 1)")
+	cmd.Flags().Int64Var(&fOwnerID, "owner-id", 0, "A different active member of this account, or 0 to clear ownership. (required) (min 0)")
+	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
+	return cmd
+}
+
 func genO11yFoldersWriteUpdateCmd() *cobra.Command {
 	var dataJSON string
 	var fDescription string
 	var fFolderID int64
 	var fName string
+	var fOwnerID int64
 	var fTeamID int64
 	var fVersion int64
 	cmd := &cobra.Command{
@@ -581,7 +654,7 @@ func genO11yFoldersWriteUpdateCmd() *cobra.Command {
 		Short: "Update a folder",
 		Long: `Update a folder.
 
-Replace a folder's name, description, and owning team using optimistic concurrency checking.
+Update the folder name, description, team and optional individual owner using its current version.
 
 API: POST /o11y/folder/update (o11y-folder-write-update)
 
@@ -589,6 +662,7 @@ Request fields:
   --description string — Folder description (up to 1000 characters; defaults to empty when omitted).
   --folder-id int (required) — ID of the folder to update.
   --name string (required) — Folder name (required, 1 to 100 characters).
+  --owner-id int — Only the account owner or an admin can set this field. Use an active member ID or 0 for no individual owner. Omit to keep the current owner. (min 0)
   --team-id int — Owning team ID (defaults to 0 when omitted).
   --version int (required) — Current folder version for optimistic concurrency check.
 
@@ -598,10 +672,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - created_by (integer) (required) — Member ID of the creator.
   - description (string) (required) — Folder description.
   - id (integer) (required) — Folder ID.
-  - mine (boolean) (required) — Whether this folder belongs to the caller's scope.
+  - mine (boolean) (required) — True if the caller or one of their teams manages this folder or an ancestor. Includes all folders for the account principal.
   - name (string) (required) — Folder name.
+  - owner_id (integer) (required) — Direct owner ID, or 0 if unset. The creator has no separate grant. (min 0)
   - parent_id (integer) (required) — Parent folder ID (0 for top-level folders).
   - team_id (integer) (required) — Owning team ID (0 if not assigned to a team).
+  - team_lookup_failed (boolean) (required) — True if team membership lookup failed and writable/mine fell back to no teams.
   - updated_at (string) (required) — Last update time as a Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - updated_by (integer) (required) — Member ID of the last updater.
   - version (integer) (required) — Optimistic concurrency version number.
@@ -624,6 +700,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					if cmd.Flags().Changed("name") {
 						body["name"] = fName
 					}
+					if cmd.Flags().Changed("owner-id") {
+						body["owner_id"] = fOwnerID
+					}
 					if cmd.Flags().Changed("team-id") {
 						body["team_id"] = fTeamID
 					}
@@ -633,6 +712,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 					return nil
 				})
 				if err != nil {
+					return err
+				}
+				if err := genRejectNullField(body, "owner_id"); err != nil {
 					return err
 				}
 				req := new(flashduty.O11yFolderUpdateRequest)
@@ -650,6 +732,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fDescription, "description", "", "Folder description (up to 1000 characters; defaults to empty when omitted).")
 	cmd.Flags().Int64Var(&fFolderID, "folder-id", 0, "ID of the folder to update. (required)")
 	cmd.Flags().StringVar(&fName, "name", "", "Folder name (required, 1 to 100 characters). (required)")
+	cmd.Flags().Int64Var(&fOwnerID, "owner-id", 0, "Only the account owner or an admin can set this field. Use an active member ID or 0 for no individual owner. Omit to keep the current owner. (min 0)")
 	cmd.Flags().Int64Var(&fTeamID, "team-id", 0, "Owning team ID (defaults to 0 when omitted).")
 	cmd.Flags().Int64Var(&fVersion, "version", 0, "Current folder version for optimistic concurrency check. (required)")
 	cmd.Flags().StringVar(&dataJSON, "data", "", "Full request body as JSON; positional arguments and typed flags override its fields. Accepts inline JSON, or - to read stdin.")
@@ -666,5 +749,6 @@ func registerGeneratedO11yFolders(root *cobra.Command) {
 	genAddLeaf(gO11y, genO11yFoldersWriteDeleteCmd())
 	genAddLeaf(gO11y, genO11yFoldersWriteMoveCmd())
 	genAddLeaf(gO11y, genO11yFoldersWriteSaveCmd())
+	genAddLeaf(gO11y, genO11yFoldersWriteTransferCmd())
 	genAddLeaf(gO11y, genO11yFoldersWriteUpdateCmd())
 }
