@@ -345,6 +345,7 @@ var generatedOpIDs = []string{
 	"o11y-folder-write-delete",
 	"o11y-folder-write-move",
 	"o11y-folder-write-save",
+	"o11y-folder-write-transfer",
 	"o11y-folder-write-update",
 	"o11y-infra-type-read-list",
 	"o11y-ingest-diagnostic-object-read-list",

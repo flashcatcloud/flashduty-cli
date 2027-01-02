@@ -1591,6 +1591,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
+    - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
     - recovery_threshold (number) — Optional recovery threshold.
     - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
     - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -1779,6 +1780,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
       - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
       - operation (string) — Optional operation filter (null means all, empty string means unset).
+      - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
       - recovery_threshold (number) — Optional recovery threshold.
       - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
       - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -2247,6 +2249,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
       - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
       - operation (string) — Optional operation filter (null means all, empty string means unset).
+      - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
       - recovery_threshold (number) — Optional recovery threshold.
       - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
       - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -2465,6 +2468,7 @@ Request fields:
     - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
+    - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
     - recovery_threshold (number) — Optional recovery threshold.
     - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
     - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -2575,6 +2579,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
+    - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
     - recovery_threshold (number) — Optional recovery threshold.
     - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
     - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -2814,6 +2819,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
+    - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
     - recovery_threshold (number) — Optional recovery threshold.
     - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
     - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -2980,6 +2986,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
+    - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
     - recovery_threshold (number) — Optional recovery threshold.
     - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
     - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -3289,6 +3296,7 @@ Request fields:
     - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
+    - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
     - recovery_threshold (number) — Optional recovery threshold.
     - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
     - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -3399,6 +3407,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
+    - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
     - recovery_threshold (number) — Optional recovery threshold.
     - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
     - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).

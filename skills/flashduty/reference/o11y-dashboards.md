@@ -135,9 +135,10 @@ Batch delete folders
 Create a folder
 - `--description` string — Optional folder description (up to 1000 characters).
 - `--name` string (required) — Folder name (required, 1 to 100 characters).
+- `--owner-id` int64 — Only the account owner or an admin can set this field. Use an active member ID or 0 for no individual owner. Defaults to the creator, or 0 for the account principal. (min 0)
 - `--parent-id` int64 — Parent folder ID (0 or omitted creates a top-level folder).
 - `--team-id` int64 — Optional owning team ID (0 means unassigned).
-- response: single object (`data` unwrapped to the top level) — fields: changed (boolean); created_at (string); created_by (integer); description (string); id (integer); mine (boolean); name (string); parent_id (integer); team_id (integer); updated_at (string); updated_by (integer); version (integer); writable (boolean)
+- response: single object (`data` unwrapped to the top level) — fields: changed (boolean); created_at (string); created_by (integer); description (string); id (integer); mine (boolean); name (string); owner_id (integer); parent_id (integer); team_id (integer); team_lookup_failed (boolean); updated_at (string); updated_by (integer); version (integer); writable (boolean)
 
 ### folder-delete <folder-id>
 Delete a folder
@@ -154,12 +155,12 @@ Export folders
 ### folder-info <folder-id>
 Get folder details
 - `<folder-id>` (positional, required) int64 — ID of the folder to retrieve.
-- response: single object (`data` unwrapped to the top level) — fields: created_at (string); created_by (integer); description (string); id (integer); mine (boolean); name (string); parent_id (integer); team_id (integer); team_lookup_failed (boolean); updated_at (string); updated_by (integer); version (integer); writable (boolean)
+- response: single object (`data` unwrapped to the top level) — fields: created_at (string); created_by (integer); description (string); id (integer); mine (boolean); name (string); owner_id (integer); parent_id (integer); team_id (integer); team_lookup_failed (boolean); updated_at (string); updated_by (integer); version (integer); writable (boolean)
 
 ### folder-list
 List folders
 - `--view` string — Visibility view. One of: all, mine (default all). mine includes ancestors of matching folders. · enum: all | mine
-- response: `{items: [...], team_lookup_failed}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: created_at (string); created_by (integer); description (string); id (integer); mine (boolean); name (string); parent_id (integer); team_id (integer); updated_at (string); updated_by (integer); version (integer); writable (boolean)
+- response: `{items: [...], can_transfer, team_lookup_failed}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: created_at (string); created_by (integer); description (string); id (integer); mine (boolean); name (string); owner_id (integer); parent_id (integer); team_id (integer); updated_at (string); updated_by (integer); version (integer); writable (boolean)
 
 ### folder-move
 Move a folder
@@ -174,11 +175,19 @@ Batch save folders
 - body-only (`--data`): documents (array<object>) (required)
 - response: `{items: [...], changed, documents, dry_run, summary}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: action (string); contents (object); diff (array<object>); hints (array<object>); id (integer); index (integer); kind (string); message (string); name (string); path (string); reason (string); status (string); version (integer); violations (array<object>); create (integer); delete (integer); failed (integer); unchanged (integer); update (integer)
 
+### folder-transfer
+Transfer folder ownership
+- `--from-owner-id` int64 (required) — Current direct owner ID, including a former member. (min 1)
+- `--owner-id` int64 (required) — A different active member of this account, or 0 to clear ownership. (min 0)
+- body-only (`--data`): items (array<object>) (required)
+- response: single object (`data` unwrapped to the top level) — fields: changed (boolean)
+
 ### folder-update <folder-id>
 Update a folder
 - `--description` string — Folder description (up to 1000 characters; defaults to empty when omitted).
 - `<folder-id>` (positional, required) int64 — ID of the folder to update.
 - `--name` string (required) — Folder name (required, 1 to 100 characters).
+- `--owner-id` int64 — Only the account owner or an admin can set this field. Use an active member ID or 0 for no individual owner. Omit to keep the current owner. (min 0)
 - `--team-id` int64 — Owning team ID (defaults to 0 when omitted).
 - `--version` int64 (required) — Current folder version for optimistic concurrency check.
 - response: same shape as `folder-create` above

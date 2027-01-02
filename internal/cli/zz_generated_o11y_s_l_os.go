@@ -75,6 +75,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - latency_threshold (string) — Latency threshold duration (e.g. "300ms", "1.5s"), required when objective is latency.
         - objective (string) — SLI objective: availability or latency. [availability, latency]
         - operation (string) — Operation name filter.
+        - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
         - service_name (string) (required) — Service name.
         - service_namespace (string) — Service namespace filter (null means all namespaces, empty string means unset).
         - service_version (string) — Service version filter.
@@ -507,6 +508,7 @@ Request fields:
         - latency_threshold (string) — Latency threshold duration (e.g. "300ms", "1.5s"), required when objective is latency.
         - objective (string) — SLI objective: availability or latency. [availability, latency]
         - operation (string) — Operation name filter.
+        - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
         - service_name (string) (required) — Service name.
         - service_namespace (string) — Service namespace filter (null means all namespaces, empty string means unset).
         - service_version (string) — Service version filter.
@@ -566,6 +568,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - latency_threshold (string) — Latency threshold duration (e.g. "300ms", "1.5s"), required when objective is latency.
         - objective (string) — SLI objective: availability or latency. [availability, latency]
         - operation (string) — Operation name filter.
+        - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
         - service_name (string) (required) — Service name.
         - service_namespace (string) — Service namespace filter (null means all namespaces, empty string means unset).
         - service_version (string) — Service version filter.
@@ -740,6 +743,7 @@ Request fields:
         - latency_threshold (string) — Latency threshold duration (e.g. "300ms", "1.5s"), required when objective is latency.
         - objective (string) — SLI objective: availability or latency. [availability, latency]
         - operation (string) — Operation name filter.
+        - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
         - service_name (string) (required) — Service name.
         - service_namespace (string) — Service namespace filter (null means all namespaces, empty string means unset).
         - service_version (string) — Service version filter.
@@ -799,6 +803,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - latency_threshold (string) — Latency threshold duration (e.g. "300ms", "1.5s"), required when objective is latency.
         - objective (string) — SLI objective: availability or latency. [availability, latency]
         - operation (string) — Operation name filter.
+        - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
         - service_name (string) (required) — Service name.
         - service_namespace (string) — Service namespace filter (null means all namespaces, empty string means unset).
         - service_version (string) — Service version filter.
