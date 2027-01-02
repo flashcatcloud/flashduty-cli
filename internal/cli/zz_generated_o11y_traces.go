@@ -503,7 +503,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
   - items (array<object>) — Change markers ordered oldest first.
     - deploy (object) — Deployment details when type is deploy.
       - last_seen_at (string) — Last seen time for this version (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
-      - previous_version (string) — Previously observed version in the same environment, or null.
+      - previous_version (string) — Preceding version in the same environment by first observation time. When there is none, the API returns null and the Go SDK and CLI use an empty string. The regression baseline can differ.
       - service_version (string) — Newly observed service version.
       - spans (integer) — Stored span count for this version so far (0 if seen only pre-sampling).
     - env (string) — Deployment environment name.
@@ -867,8 +867,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - groups (array<object>) — Grouped RED stats when split_by is set.
     - avg_ms (number) — Average latency in milliseconds.
     - calls (number) — Total call count.
-    - error_rate (number) — Error ratio (errors / calls).
+    - client_error_rate (number) — Client-side error ratio.
+    - client_errors (number) — Client-side error count.
+    - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
     - errors (number) — Total error count.
+    - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
     - kind (string) — Operation span kind (server or consumer).
     - name (string) — Operation span name when split by name.
     - p50_ms (number) — P50 latency in milliseconds.
@@ -880,7 +883,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - calls (number) — Total call count in the bucket.
       - client_error_rate (number) — Client-side error ratio.
       - client_errors (number) — Client-side error count.
-      - error_rate (number) — Error ratio (errors / calls).
+      - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
       - errors (number) — Total error call count in the bucket.
       - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
       - p50_ms (number) — P50 latency in milliseconds.
@@ -888,17 +891,19 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - p95_ms (number) — P95 latency in milliseconds.
       - p99_ms (number) — P99 latency in milliseconds.
       - rate (number) — Call rate in calls per second.
-      - server_fault_rate (number) — Server-side fault ratio.
+      - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
       - server_faults (number) — Server-side fault count.
       - timestamp (string) — Bucket start (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - rate (number) — Call rate in calls per second.
+    - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
+    - server_faults (number) — Server-side fault count.
     - service_version (string) — Service version when split by service_version.
   - points (array<object>) — Time-series RED points when split_by is empty.
     - avg_ms (number) — Average latency in milliseconds.
     - calls (number) — Total call count in the bucket.
     - client_error_rate (number) — Client-side error ratio.
     - client_errors (number) — Client-side error count.
-    - error_rate (number) — Error ratio (errors / calls).
+    - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
     - errors (number) — Total error call count in the bucket.
     - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
     - p50_ms (number) — P50 latency in milliseconds.
@@ -906,7 +911,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - p95_ms (number) — P95 latency in milliseconds.
     - p99_ms (number) — P99 latency in milliseconds.
     - rate (number) — Call rate in calls per second.
-    - server_fault_rate (number) — Server-side fault ratio.
+    - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
     - server_faults (number) — Server-side fault count.
     - timestamp (string) — Bucket start (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - service_name (string) — Service name.

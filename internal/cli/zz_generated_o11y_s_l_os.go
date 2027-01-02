@@ -73,8 +73,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - service (object) — Service RED SLI configuration.
         - env (string) — Environment filter (null means all environments, empty string means unset).
         - latency_threshold (string) — Latency threshold duration (e.g. "300ms", "1.5s"), required when objective is latency.
-        - objective (string) — SLI objective: availability or latency. [availability, latency]
+        - objective (string) — The availability objective counts requests without server faults. The latency objective also requires a duration below the threshold. Both use all matching requests, including HTTP 4xx, as the denominator. HTTP 5xx always count as faults. HTTP 4xx do not. Other requests and message processing use span ERROR. [availability, latency]
         - operation (string) — Operation name filter.
+        - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
         - service_name (string) (required) — Service name.
         - service_namespace (string) — Service namespace filter (null means all namespaces, empty string means unset).
         - service_version (string) — Service version filter.
@@ -250,7 +251,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
         - message (string) (required) — Human-readable warning message.
       - window (object) (required) — Evaluated time window (null while computing).
         - end (string) (required) — Window end Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
-        - partial (boolean) (required) — True when available data covers less than the configured window.
+        - partial (boolean) (required) — True when the evaluation window has incomplete coverage, for example when historical service data lacks fault classification.
         - start (string) (required) — Window start Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - worst_group (object) — Labels of the worst-performing group.
     - target (number) (required) — Target percentage.
@@ -413,7 +414,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - message (string) (required) — Human-readable warning message.
   - window (object) (required) — Evaluated time window (null while computing).
     - end (string) (required) — Window end Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
-    - partial (boolean) (required) — True when available data covers less than the configured window.
+    - partial (boolean) (required) — True when the evaluation window has incomplete coverage, for example when historical service data lacks fault classification.
     - start (string) (required) — Window start Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
   - worst_group (object) — Labels of the worst-performing group.
 `,
@@ -505,8 +506,9 @@ Request fields:
       - service (object) — Service RED SLI configuration.
         - env (string) — Environment filter (null means all environments, empty string means unset).
         - latency_threshold (string) — Latency threshold duration (e.g. "300ms", "1.5s"), required when objective is latency.
-        - objective (string) — SLI objective: availability or latency. [availability, latency]
+        - objective (string) — The availability objective counts requests without server faults. The latency objective also requires a duration below the threshold. Both use all matching requests, including HTTP 4xx, as the denominator. HTTP 5xx always count as faults. HTTP 4xx do not. Other requests and message processing use span ERROR. [availability, latency]
         - operation (string) — Operation name filter.
+        - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
         - service_name (string) (required) — Service name.
         - service_namespace (string) — Service namespace filter (null means all namespaces, empty string means unset).
         - service_version (string) — Service version filter.
@@ -564,8 +566,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - service (object) — Service RED SLI configuration.
         - env (string) — Environment filter (null means all environments, empty string means unset).
         - latency_threshold (string) — Latency threshold duration (e.g. "300ms", "1.5s"), required when objective is latency.
-        - objective (string) — SLI objective: availability or latency. [availability, latency]
+        - objective (string) — The availability objective counts requests without server faults. The latency objective also requires a duration below the threshold. Both use all matching requests, including HTTP 4xx, as the denominator. HTTP 5xx always count as faults. HTTP 4xx do not. Other requests and message processing use span ERROR. [availability, latency]
         - operation (string) — Operation name filter.
+        - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
         - service_name (string) (required) — Service name.
         - service_namespace (string) — Service namespace filter (null means all namespaces, empty string means unset).
         - service_version (string) — Service version filter.
@@ -738,8 +741,9 @@ Request fields:
       - service (object) — Service RED SLI configuration.
         - env (string) — Environment filter (null means all environments, empty string means unset).
         - latency_threshold (string) — Latency threshold duration (e.g. "300ms", "1.5s"), required when objective is latency.
-        - objective (string) — SLI objective: availability or latency. [availability, latency]
+        - objective (string) — The availability objective counts requests without server faults. The latency objective also requires a duration below the threshold. Both use all matching requests, including HTTP 4xx, as the denominator. HTTP 5xx always count as faults. HTTP 4xx do not. Other requests and message processing use span ERROR. [availability, latency]
         - operation (string) — Operation name filter.
+        - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
         - service_name (string) (required) — Service name.
         - service_namespace (string) — Service namespace filter (null means all namespaces, empty string means unset).
         - service_version (string) — Service version filter.
@@ -797,8 +801,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - service (object) — Service RED SLI configuration.
         - env (string) — Environment filter (null means all environments, empty string means unset).
         - latency_threshold (string) — Latency threshold duration (e.g. "300ms", "1.5s"), required when objective is latency.
-        - objective (string) — SLI objective: availability or latency. [availability, latency]
+        - objective (string) — The availability objective counts requests without server faults. The latency objective also requires a duration below the threshold. Both use all matching requests, including HTTP 4xx, as the denominator. HTTP 5xx always count as faults. HTTP 4xx do not. Other requests and message processing use span ERROR. [availability, latency]
         - operation (string) — Operation name filter.
+        - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
         - service_name (string) (required) — Service name.
         - service_namespace (string) — Service namespace filter (null means all namespaces, empty string means unset).
         - service_version (string) — Service version filter.

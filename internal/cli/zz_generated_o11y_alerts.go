@@ -509,6 +509,8 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - firing (object) (required) — Firing alert instances.
     - items (array<object>) (required) — Currently firing alerts (up to 100).
       - alert_key (string) (required) — Alert instance identifier.
+      - labels (object) — Instance labels for object alerts. Service alert lists omit this field.
+      - related_only_reasons (array<string>) — Service queries only. namespace means the namespace label is missing and the service cannot be uniquely identified. environment means an environment filter is set but the alert lacks an environment label. Both may apply. Omitted for attributable alerts. [namespace, environment]
       - rule_id (string) (required) — Alert rule UUID.
       - rule_name (string) (required) — Alert rule name (empty if deleted).
       - severity (string) (required) — Severity level. [Critical, Warning, Info]
@@ -1587,10 +1589,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - levels (array<object>) (required) — Severity threshold levels.
       - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
       - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-    - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-    - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+    - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+    - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
+    - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
     - recovery_threshold (number) — Optional recovery threshold.
     - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
     - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -1775,10 +1778,11 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - levels (array<object>) (required) — Severity threshold levels.
         - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
         - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-      - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-      - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+      - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+      - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
       - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
       - operation (string) — Optional operation filter (null means all, empty string means unset).
+      - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
       - recovery_threshold (number) — Optional recovery threshold.
       - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
       - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -2243,10 +2247,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - levels (array<object>) (required) — Severity threshold levels.
         - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
         - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-      - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-      - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+      - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+      - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
       - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
       - operation (string) — Optional operation filter (null means all, empty string means unset).
+      - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
       - recovery_threshold (number) — Optional recovery threshold.
       - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
       - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -2461,10 +2466,11 @@ Request fields:
     - levels (array<object>) (required) — Severity threshold levels.
       - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
       - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-    - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-    - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+    - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+    - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
+    - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
     - recovery_threshold (number) — Optional recovery threshold.
     - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
     - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -2571,10 +2577,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - levels (array<object>) (required) — Severity threshold levels.
       - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
       - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-    - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-    - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+    - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+    - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
+    - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
     - recovery_threshold (number) — Optional recovery threshold.
     - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
     - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -2810,10 +2817,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - levels (array<object>) (required) — Severity threshold levels.
       - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
       - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-    - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-    - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+    - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+    - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
+    - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
     - recovery_threshold (number) — Optional recovery threshold.
     - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
     - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -2976,10 +2984,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - levels (array<object>) (required) — Severity threshold levels.
       - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
       - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-    - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-    - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+    - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+    - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
+    - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
     - recovery_threshold (number) — Optional recovery threshold.
     - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
     - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -3285,10 +3294,11 @@ Request fields:
     - levels (array<object>) (required) — Severity threshold levels.
       - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
       - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-    - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-    - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+    - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+    - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
+    - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
     - recovery_threshold (number) — Optional recovery threshold.
     - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
     - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -3395,10 +3405,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - levels (array<object>) (required) — Severity threshold levels.
       - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
       - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-    - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-    - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+    - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+    - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
+    - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
     - recovery_threshold (number) — Optional recovery threshold.
     - service_name (string) — Service name filter; empty when watching all services with 'service' in 'group_by'.
     - service_namespace (string) — Optional service namespace filter (null means all, empty string means unset).
@@ -3522,7 +3533,7 @@ func genO11yAlertsServiceReadListInstancesCmd() *cobra.Command {
 		Short: "List Service Alert Instances",
 		Long: `List Service Alert Instances.
 
-List up to 100 currently firing alert instances matching a service identity and optional environment filter.
+List firing alerts for a service, prioritizing attributable alerts. Related-only alerts include reasons and do not affect service health.
 
 API: POST /o11y/alert/service/instance/list (o11y-alert-service-read-list-instances)
 
@@ -3532,14 +3543,18 @@ Request fields:
   --service-namespace string — Optional service namespace.
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
-  - items (array<object>) (required) — Firing alert instances sorted by severity and start time (up to 100).
+  - ambiguous_jobs (array<string>) — Job values matching multiple services. Alerts matched solely by these jobs are excluded from results and counts.
+  - items (array<object>) (required) — Attributable alerts first, then related-only alerts. Each group is sorted by descending severity, then earliest start time. Returns up to 100 alerts.
     - alert_key (string) (required) — Alert instance identifier.
+    - labels (object) — Instance labels for object alerts. Service alert lists omit this field.
+    - related_only_reasons (array<string>) — Service queries only. namespace means the namespace label is missing and the service cannot be uniquely identified. environment means an environment filter is set but the alert lacks an environment label. Both may apply. Omitted for attributable alerts. [namespace, environment]
     - rule_id (string) (required) — Alert rule UUID.
     - rule_name (string) (required) — Alert rule name (empty if deleted).
     - severity (string) (required) — Severity level. [Critical, Warning, Info]
     - started_at (string) (required) — Lifecycle start time. Unix timestamp in milliseconds. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - title (string) (required) — Rendered alert title.
-  - total (integer) (required) — Total matching firing alert instances.
+  - related_only_count (integer) — Total firing alerts shown for context only. They do not affect service health. Omitted when zero.
+  - total (integer) (required) — Total matching firing alerts before truncation, including related-only alerts.
   - warnings (array<object>) — Optional warnings.
     - code (string) (required) — Stable warning code.
     - field (string) — Optional JSON field path associated with the warning.
@@ -3590,7 +3605,7 @@ func genO11yAlertsServiceReadSummaryCmd() *cobra.Command {
 		Short: "Summarize Firing Alerts by Service",
 		Long: `Summarize Firing Alerts by Service.
 
-Batch count firing alert instances and highest severity for up to 1000 services with an optional environment filter.
+Summarize firing alerts for up to 1,000 services. Only attributable alerts affect the firing count and highest severity. An environment label is not required when querying all environments.
 
 API: POST /o11y/alert/service/summary (o11y-alert-service-read-summary)
 
@@ -3602,8 +3617,10 @@ Request fields:
 
 Response fields ('data' envelope is unwrapped — rows are nested under items[]; pipe 'jq '.items[]'', NOT '.data.items[]'):
   - items (array<object>) (required) — Per-service firing alert summary.
-    - firing_count (integer) (required) — Number of firing alert instances.
-    - highest_severity (string) (required) — Highest firing severity (empty if none).
+    - ambiguous_jobs (array<string>) — Job values matching multiple services. Alerts matched solely by these jobs are excluded from results and counts.
+    - firing_count (integer) (required) — Number of firing alerts attributable to this service within the selected environment scope. Excludes related-only alerts.
+    - highest_severity (string) (required) — Highest severity among attributable alerts, or an empty string if none.
+    - related_only_count (integer) — Total firing alerts shown for context only. They do not affect service health. Omitted when zero.
     - service_name (string) (required) — Service name.
     - service_namespace (string) (required) — Service namespace.
   - warnings (array<object>) — Optional warnings.

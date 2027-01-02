@@ -210,7 +210,7 @@ Request fields:
   --env string — Environment filter; null or omit for all, empty string for unset.
   --mode string — Optional mode; omit or pass overview for the service overview page. [overview]
   --service-name string (required) — Service name (service.name).
-  --service-namespace string — Service namespace (required when mode is overview; empty string for none).
+  --service-namespace string — Service namespace. Pass an empty string for a service without a namespace. Omit to resolve by service name. Required in overview mode.
   --start int — Range start (Unix timestamp in milliseconds or relative expression such as -1h).
   --timezone string — IANA timezone name used for calendar alignment (default UTC).
   --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
@@ -218,11 +218,13 @@ Request fields:
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - alerts (object) — Firing alerts for the service.
-    - firing_count (integer) — Total firing alert count.
-    - highest_severity (string) — Highest severity among firing alerts.
-    - items (array<object>) — Firing alert briefs ordered by severity and duration.
+    - ambiguous_jobs (array<string>) — Job values matching multiple services. Alerts matched solely by these jobs are excluded from results and counts.
+    - firing_count (integer) — Number of firing alerts attributable to this service within the selected environment scope. Excludes related-only alerts.
+    - highest_severity (string) — Highest severity among attributable alerts, or an empty string if none.
+    - items (array<object>) — Attributable alerts first, then related-only alerts. Each group is sorted by descending severity, then earliest start time.
       - alert_key (string) — Unique firing alert instance key.
-      - labels (object) — Alert instance label key-value pairs.
+      - labels (object) — Service overviews omit this field. See the alert instance details for labels.
+      - related_only_reasons (array<string>) — Service queries only. namespace means the namespace label is missing and the service cannot be uniquely identified. environment means an environment filter is set but the alert lacks an environment label. Both may apply. Omitted for attributable alerts. [namespace, environment]
       - rule_id (string) — Alert rule ID.
       - rule_name (string) — Alert rule name (empty if rule was deleted).
       - severity (string) — Alert severity (Critical, Warning, Info).
@@ -230,6 +232,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - title (string) — Rendered alert title.
     - message (string) — Failure message when status is error.
     - reason (string) — Failure reason code when status is error.
+    - related_only_count (integer) — Total firing alerts shown for context only. They do not affect service health. Omitted when zero.
     - status (string) — Section status: ok or error. [ok, error]
   - async_hints (object) — Background/non-entry error hints.
     - baseline_end (string) — Baseline window end (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
@@ -317,38 +320,44 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - health (object) — Rule-based health assessment.
     - comparison_skipped (string) — Reason day-over-day comparison was skipped or partial.
     - diagnostics (array<object>) — Additional diagnostic insights (e.g. deploy regressions) not altering main status.
+      - baseline_share (number) — Baseline share of requests in the preceding 30 minutes (0 to 1). The total includes requests without a version. (0-1)
+      - baseline_version (string) — Regression baseline. This version handled at least 100 requests and over 70% of traffic for the same service and environment in the 30 minutes preceding the first minute of the new version.
+      - comparison_mode (string) — overlap compares only minutes with requests for both versions. With no common minutes, before_after compares the baseline before deployment with the new version after deployment. [overlap, before_after]
       - current (number) — Current metric value.
-      - deployed_at (string) — Deployment time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+      - deployed_at (string) — Time the new version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+      - env (string) — Environment for the regression diagnostic. An empty string means the environment was unset.
       - firing_count (integer) — Firing alert count for alerts_firing insights.
       - highest_severity (string) — Highest firing alert severity.
       - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
-      - measure (string) — Compared metric name (e.g., server_fault_rate, error_rate, p95_ms).
+      - measure (string) — Metric used for comparison, such as server_fault_rate (0–1) or p95_ms.
       - message (string) — Human-readable explanation of the insight.
       - operation (string) — Operation name for operation_hotspot.
       - operation_kind (string) — Operation span kind.
       - previous (number) — Baseline or previous metric value.
-      - previous_version (string) — Previous service version for deploy_regression.
       - service_version (string) — New service version for deploy_regression.
       - severity (string) — Insight severity: warning or critical. [warning, critical]
       - share (number) — Share of total change contributed by this operation (0 to 1).
-    - failures (integer) — Failure count in the health evaluation window.
+    - failures (integer) — Server faults in the evaluation window. Omitted if the count cannot be determined.
     - historical (boolean) — True when the window ends more than 5 minutes ago.
     - insights (array<object>) — Structured evidence behind the health status.
+      - baseline_share (number) — Baseline share of requests in the preceding 30 minutes (0 to 1). The total includes requests without a version. (0-1)
+      - baseline_version (string) — Regression baseline. This version handled at least 100 requests and over 70% of traffic for the same service and environment in the 30 minutes preceding the first minute of the new version.
+      - comparison_mode (string) — overlap compares only minutes with requests for both versions. With no common minutes, before_after compares the baseline before deployment with the new version after deployment. [overlap, before_after]
       - current (number) — Current metric value.
-      - deployed_at (string) — Deployment time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+      - deployed_at (string) — Time the new version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+      - env (string) — Environment for the regression diagnostic. An empty string means the environment was unset.
       - firing_count (integer) — Firing alert count for alerts_firing insights.
       - highest_severity (string) — Highest firing alert severity.
       - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
-      - measure (string) — Compared metric name (e.g., server_fault_rate, error_rate, p95_ms).
+      - measure (string) — Metric used for comparison, such as server_fault_rate (0–1) or p95_ms.
       - message (string) — Human-readable explanation of the insight.
       - operation (string) — Operation name for operation_hotspot.
       - operation_kind (string) — Operation span kind.
       - previous (number) — Baseline or previous metric value.
-      - previous_version (string) — Previous service version for deploy_regression.
       - service_version (string) — New service version for deploy_regression.
       - severity (string) — Insight severity: warning or critical. [warning, critical]
       - share (number) — Share of total change contributed by this operation (0 to 1).
-    - reason (string) — Reason when status is unknown: red_unavailable, no_requests, or alerts_unavailable.
+    - reason (string) — When status is unknown, the reason is red_unavailable, no_requests, alerts_unavailable or fault_classification_unavailable.
     - recent_hour (boolean) — True when a >24h window was evaluated using only the latest hour.
     - requests (integer) — Request count in the health evaluation window.
     - status (string) — Overall health status: ok, warning, critical, or unknown. [ok, warning, critical, unknown]
@@ -356,8 +365,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - items (array<object>) — Operation-level RED breakdown.
       - avg_ms (number) — Average latency in milliseconds.
       - calls (number) — Total call count.
-      - error_rate (number) — Error ratio (errors / calls).
+      - client_error_rate (number) — Client-side error ratio.
+      - client_errors (number) — Client-side error count.
+      - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
       - errors (number) — Total error count.
+      - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
       - kind (string) — Operation span kind (server or consumer).
       - name (string) — Operation span name when split by name.
       - p50_ms (number) — P50 latency in milliseconds.
@@ -369,7 +381,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - calls (number) — Total call count in the bucket.
         - client_error_rate (number) — Client-side error ratio.
         - client_errors (number) — Client-side error count.
-        - error_rate (number) — Error ratio (errors / calls).
+        - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
         - errors (number) — Total error call count in the bucket.
         - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
         - p50_ms (number) — P50 latency in milliseconds.
@@ -377,10 +389,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - p95_ms (number) — P95 latency in milliseconds.
         - p99_ms (number) — P99 latency in milliseconds.
         - rate (number) — Call rate in calls per second.
-        - server_fault_rate (number) — Server-side fault ratio.
+        - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
         - server_faults (number) — Server-side fault count.
         - timestamp (string) — Bucket start (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - rate (number) — Call rate in calls per second.
+      - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
+      - server_faults (number) — Server-side fault count.
       - service_version (string) — Service version when split by service_version.
     - message (string) — Failure message when status is error.
     - reason (string) — Failure reason code when status is error.
@@ -388,23 +402,23 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - truncated (boolean) — True when more operations exist.
   - red (object) — RED metrics in the requested window.
     - client_error_rate (number) — Client error ratio (0 to 1).
-    - error_rate (number) — Error ratio (0 to 1).
+    - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
     - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
     - message (string) — Failure message when status is error.
     - p95_ms (number) — P95 latency in milliseconds.
     - reason (string) — Failure reason code when status is error.
     - request_rate (number) — Request rate in requests per second.
-    - server_fault_rate (number) — Server fault ratio (0 to 1).
+    - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
     - status (string) — Section status: ok or error. [ok, error]
   - red_previous_day (object) — RED metrics in the same window one day earlier.
     - client_error_rate (number) — Client error ratio (0 to 1).
-    - error_rate (number) — Error ratio (0 to 1).
+    - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
     - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
     - message (string) — Failure message when status is error.
     - p95_ms (number) — P95 latency in milliseconds.
     - reason (string) — Failure reason code when status is error.
     - request_rate (number) — Request rate in requests per second.
-    - server_fault_rate (number) — Server fault ratio (0 to 1).
+    - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
     - status (string) — Section status: ok or error. [ok, error]
   - service_name (string) — Service name.
   - service_namespace (string) — Resolved service namespace.
@@ -436,9 +450,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - current_version (string) — Current service version.
     - deploys (array<object>) — Deployments observed in the window.
       - env (string) — Deployment environment name.
-      - previous_version (string) — Previously observed version in the same environment, or null.
+      - previous_version (string) — Preceding version in the same environment by first observation time. When there is none, the API returns null and the Go SDK and CLI use an empty string. The regression baseline can differ.
       - service_version (string) — Deployed service version.
-      - timestamp (string) — First observed deploy time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+      - timestamp (string) — Time the version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - message (string) — Failure message when status is error.
     - reason (string) — Failure reason code when status is error.
     - status (string) — Section status: ok or error. [ok, error]
@@ -446,8 +460,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - items (array<object>) — Top versions with RED stats.
       - avg_ms (number) — Average latency in milliseconds.
       - calls (number) — Total call count.
-      - error_rate (number) — Error ratio (errors / calls).
+      - client_error_rate (number) — Client-side error ratio.
+      - client_errors (number) — Client-side error count.
+      - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
       - errors (number) — Total error count.
+      - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
       - kind (string) — Operation span kind (server or consumer).
       - name (string) — Operation span name when split by name.
       - p50_ms (number) — P50 latency in milliseconds.
@@ -459,7 +476,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - calls (number) — Total call count in the bucket.
         - client_error_rate (number) — Client-side error ratio.
         - client_errors (number) — Client-side error count.
-        - error_rate (number) — Error ratio (errors / calls).
+        - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
         - errors (number) — Total error call count in the bucket.
         - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
         - p50_ms (number) — P50 latency in milliseconds.
@@ -467,10 +484,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - p95_ms (number) — P95 latency in milliseconds.
         - p99_ms (number) — P99 latency in milliseconds.
         - rate (number) — Call rate in calls per second.
-        - server_fault_rate (number) — Server-side fault ratio.
+        - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
         - server_faults (number) — Server-side fault count.
         - timestamp (string) — Bucket start (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - rate (number) — Call rate in calls per second.
+      - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
+      - server_faults (number) — Server-side fault count.
       - service_version (string) — Service version when split by service_version.
     - message (string) — Failure message when status is error.
     - reason (string) — Failure reason code when status is error.
@@ -513,6 +532,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
+				if err := genRejectNullField(body, "service_namespace"); err != nil {
+					return err
+				}
 				req := new(flashduty.O11yServiceInfoRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -529,7 +551,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fEnv, "env", "", "Environment filter; null or omit for all, empty string for unset.")
 	cmd.Flags().StringVar(&fMode, "mode", "", "Optional mode; omit or pass overview for the service overview page. [overview]")
 	cmd.Flags().StringVar(&fServiceName, "service-name", "", "Service name (service.name). (required)")
-	cmd.Flags().StringVar(&fServiceNamespace, "service-namespace", "", "Service namespace (required when mode is overview; empty string for none).")
+	cmd.Flags().StringVar(&fServiceNamespace, "service-namespace", "", "Service namespace. Pass an empty string for a service without a namespace. Omit to resolve by service name. Required in overview mode.")
 	cmd.Flags().Int64Var(&fStart, "start", 0, "Range start (Unix timestamp in milliseconds or relative expression such as -1h).")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name used for calendar alignment (default UTC).")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
@@ -569,7 +591,7 @@ Request fields:
   --search string — Substring filter matched against service names.
   --series bool — Whether to include mini trend series (default true).
   --service-namespace string — Namespace filter; null or omit for all, empty string for unset.
-  --sort-by string — Sort field: attention (default), name, request_rate, error_rate, or p95. [attention, name, request_rate, error_rate, p95]
+  --sort-by string — Defaults to attention. Other options include name, request_rate and p95. Use server_fault_rate to rank by service faults, or error_rate for raw span errors. [attention, name, request_rate, server_fault_rate, error_rate, p95]
   --sort-order string — Sort direction: asc or desc (not applicable to attention). [asc, desc]
   --start int — Range start (Unix timestamp in milliseconds or relative expression such as -1h).
   --timezone string — IANA timezone name used for calendar alignment (default UTC).
@@ -584,64 +606,73 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
   - environments (array<string>) — All environment candidates in the window before filtering.
   - items (array<object>) — Matching services.
     - alerts (object) — Firing alert summary.
-      - firing_count (integer) — Number of firing alerts for the service.
-      - highest_severity (string) — Highest firing alert severity (Critical, Warning, Info, or empty).
+      - ambiguous_jobs (array<string>) — Job values matching multiple services. Alerts matched solely by these jobs are excluded from results and counts.
+      - firing_count (integer) — Number of firing alerts attributable to this service within the selected environment scope. Excludes related-only alerts.
+      - highest_severity (string) — Highest severity among attributable alerts, or an empty string if none.
       - message (string) — Failure message when status is error.
       - reason (string) — Failure reason code when status is error.
+      - related_only_count (integer) — Total firing alerts shown for context only. They do not affect service health. Omitted when zero.
       - status (string) — Alert section status: ok or error. [ok, error]
     - environments (array<string>) — Environments observed for the service.
     - health (object) — Rule-based health assessment.
       - comparison_skipped (string) — Reason day-over-day comparison was skipped or partial.
       - diagnostics (array<object>) — Additional diagnostic insights (e.g. deploy regressions) not altering main status.
+        - baseline_share (number) — Baseline share of requests in the preceding 30 minutes (0 to 1). The total includes requests without a version. (0-1)
+        - baseline_version (string) — Regression baseline. This version handled at least 100 requests and over 70% of traffic for the same service and environment in the 30 minutes preceding the first minute of the new version.
+        - comparison_mode (string) — overlap compares only minutes with requests for both versions. With no common minutes, before_after compares the baseline before deployment with the new version after deployment. [overlap, before_after]
         - current (number) — Current metric value.
-        - deployed_at (string) — Deployment time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - deployed_at (string) — Time the new version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - env (string) — Environment for the regression diagnostic. An empty string means the environment was unset.
         - firing_count (integer) — Firing alert count for alerts_firing insights.
         - highest_severity (string) — Highest firing alert severity.
         - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
-        - measure (string) — Compared metric name (e.g., server_fault_rate, error_rate, p95_ms).
+        - measure (string) — Metric used for comparison, such as server_fault_rate (0–1) or p95_ms.
         - message (string) — Human-readable explanation of the insight.
         - operation (string) — Operation name for operation_hotspot.
         - operation_kind (string) — Operation span kind.
         - previous (number) — Baseline or previous metric value.
-        - previous_version (string) — Previous service version for deploy_regression.
         - service_version (string) — New service version for deploy_regression.
         - severity (string) — Insight severity: warning or critical. [warning, critical]
         - share (number) — Share of total change contributed by this operation (0 to 1).
-      - failures (integer) — Failure count in the health evaluation window.
+      - failures (integer) — Server faults in the evaluation window. Omitted if the count cannot be determined.
       - historical (boolean) — True when the window ends more than 5 minutes ago.
       - insights (array<object>) — Structured evidence behind the health status.
+        - baseline_share (number) — Baseline share of requests in the preceding 30 minutes (0 to 1). The total includes requests without a version. (0-1)
+        - baseline_version (string) — Regression baseline. This version handled at least 100 requests and over 70% of traffic for the same service and environment in the 30 minutes preceding the first minute of the new version.
+        - comparison_mode (string) — overlap compares only minutes with requests for both versions. With no common minutes, before_after compares the baseline before deployment with the new version after deployment. [overlap, before_after]
         - current (number) — Current metric value.
-        - deployed_at (string) — Deployment time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - deployed_at (string) — Time the new version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - env (string) — Environment for the regression diagnostic. An empty string means the environment was unset.
         - firing_count (integer) — Firing alert count for alerts_firing insights.
         - highest_severity (string) — Highest firing alert severity.
         - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
-        - measure (string) — Compared metric name (e.g., server_fault_rate, error_rate, p95_ms).
+        - measure (string) — Metric used for comparison, such as server_fault_rate (0–1) or p95_ms.
         - message (string) — Human-readable explanation of the insight.
         - operation (string) — Operation name for operation_hotspot.
         - operation_kind (string) — Operation span kind.
         - previous (number) — Baseline or previous metric value.
-        - previous_version (string) — Previous service version for deploy_regression.
         - service_version (string) — New service version for deploy_regression.
         - severity (string) — Insight severity: warning or critical. [warning, critical]
         - share (number) — Share of total change contributed by this operation (0 to 1).
-      - reason (string) — Reason when status is unknown: red_unavailable, no_requests, or alerts_unavailable.
+      - reason (string) — When status is unknown, the reason is red_unavailable, no_requests, alerts_unavailable or fault_classification_unavailable.
       - recent_hour (boolean) — True when a >24h window was evaluated using only the latest hour.
       - requests (integer) — Request count in the health evaluation window.
       - status (string) — Overall health status: ok, warning, critical, or unknown. [ok, warning, critical, unknown]
     - last_seen_at (string) — Last seen time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - red (object) — RED summary for the service.
       - client_error_rate (number) — Client error ratio (0 to 1).
-      - error_rate (number) — Error ratio (0 to 1).
+      - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
       - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
       - message (string) — Failure message when status is error.
       - p95_ms (number) — P95 latency in milliseconds.
       - reason (string) — Failure reason code when status is error.
       - request_rate (number) — Request rate in requests per second.
-      - server_fault_rate (number) — Server fault ratio (0 to 1).
+      - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
       - status (string) — Section status: ok or error. [ok, error]
     - series (object) — Mini trend series, or null when omitted or unavailable.
-      - error_rate (array<number>) — Error rate per bucket; null when no requests.
+      - error_rate (array<number>) — Fraction of entry spans marked ERROR (0–1) per bucket. Null for no traffic.
       - request_rate (array<number>) — Request rate per bucket (calls/s).
+      - server_fault_rate (array<number>) — Server fault rate (0–1) per bucket. Null for no traffic or incomplete classification.
       - step_ms (integer) — Bucket step width in milliseconds.
     - service_name (string) — Service name (service.name).
     - service_namespace (string) — Service namespace (service.namespace).
@@ -650,9 +681,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - current_version (string) — Current service version.
       - deploys (array<object>) — Deployments observed in the window.
         - env (string) — Deployment environment name.
-        - previous_version (string) — Previously observed version in the same environment, or null.
+        - previous_version (string) — Preceding version in the same environment by first observation time. When there is none, the API returns null and the Go SDK and CLI use an empty string. The regression baseline can differ.
         - service_version (string) — Deployed service version.
-        - timestamp (string) — First observed deploy time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - timestamp (string) — Time the version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - message (string) — Failure message when status is error.
       - reason (string) — Failure reason code when status is error.
       - status (string) — Section status: ok or error. [ok, error]
@@ -732,7 +763,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().StringVar(&fSearch, "search", "", "Substring filter matched against service names.")
 	cmd.Flags().BoolVar(&fSeries, "series", false, "Whether to include mini trend series (default true).")
 	cmd.Flags().StringVar(&fServiceNamespace, "service-namespace", "", "Namespace filter; null or omit for all, empty string for unset.")
-	cmd.Flags().StringVar(&fSortBy, "sort-by", "", "Sort field: attention (default), name, request_rate, error_rate, or p95. [attention, name, request_rate, error_rate, p95]")
+	cmd.Flags().StringVar(&fSortBy, "sort-by", "", "Defaults to attention. Other options include name, request_rate and p95. Use server_fault_rate to rank by service faults, or error_rate for raw span errors. [attention, name, request_rate, server_fault_rate, error_rate, p95]")
 	cmd.Flags().StringVar(&fSortOrder, "sort-order", "", "Sort direction: asc or desc (not applicable to attention). [asc, desc]")
 	cmd.Flags().Int64Var(&fStart, "start", 0, "Range start (Unix timestamp in milliseconds or relative expression such as -1h).")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name used for calendar alignment (default UTC).")
@@ -814,10 +845,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - node_kinds (array<string>) — Normalized node kinds filter.
   - nodes (array<object>) — Map nodes.
     - alerts (object) — Alert summary for service nodes.
-      - firing_count (integer) — Number of firing alerts for the service.
-      - highest_severity (string) — Highest firing alert severity (Critical, Warning, Info, or empty).
+      - ambiguous_jobs (array<string>) — Job values matching multiple services. Alerts matched solely by these jobs are excluded from results and counts.
+      - firing_count (integer) — Number of firing alerts attributable to this service within the selected environment scope. Excludes related-only alerts.
+      - highest_severity (string) — Highest severity among attributable alerts, or an empty string if none.
       - message (string) — Failure message when status is error.
       - reason (string) — Failure reason code when status is error.
+      - related_only_count (integer) — Total firing alerts shown for context only. They do not affect service health. Omitted when zero.
       - status (string) — Alert section status: ok or error. [ok, error]
     - cross_env (boolean) — True when the node belongs to a different environment.
     - db_endpoint (string) — Database endpoint string.
@@ -834,38 +867,44 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - health (object) — Health summary for service nodes.
       - comparison_skipped (string) — Reason day-over-day comparison was skipped or partial.
       - diagnostics (array<object>) — Additional diagnostic insights (e.g. deploy regressions) not altering main status.
+        - baseline_share (number) — Baseline share of requests in the preceding 30 minutes (0 to 1). The total includes requests without a version. (0-1)
+        - baseline_version (string) — Regression baseline. This version handled at least 100 requests and over 70% of traffic for the same service and environment in the 30 minutes preceding the first minute of the new version.
+        - comparison_mode (string) — overlap compares only minutes with requests for both versions. With no common minutes, before_after compares the baseline before deployment with the new version after deployment. [overlap, before_after]
         - current (number) — Current metric value.
-        - deployed_at (string) — Deployment time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - deployed_at (string) — Time the new version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - env (string) — Environment for the regression diagnostic. An empty string means the environment was unset.
         - firing_count (integer) — Firing alert count for alerts_firing insights.
         - highest_severity (string) — Highest firing alert severity.
         - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
-        - measure (string) — Compared metric name (e.g., server_fault_rate, error_rate, p95_ms).
+        - measure (string) — Metric used for comparison, such as server_fault_rate (0–1) or p95_ms.
         - message (string) — Human-readable explanation of the insight.
         - operation (string) — Operation name for operation_hotspot.
         - operation_kind (string) — Operation span kind.
         - previous (number) — Baseline or previous metric value.
-        - previous_version (string) — Previous service version for deploy_regression.
         - service_version (string) — New service version for deploy_regression.
         - severity (string) — Insight severity: warning or critical. [warning, critical]
         - share (number) — Share of total change contributed by this operation (0 to 1).
-      - failures (integer) — Failure count in the health evaluation window.
+      - failures (integer) — Server faults in the evaluation window. Omitted if the count cannot be determined.
       - historical (boolean) — True when the window ends more than 5 minutes ago.
       - insights (array<object>) — Structured evidence behind the health status.
+        - baseline_share (number) — Baseline share of requests in the preceding 30 minutes (0 to 1). The total includes requests without a version. (0-1)
+        - baseline_version (string) — Regression baseline. This version handled at least 100 requests and over 70% of traffic for the same service and environment in the 30 minutes preceding the first minute of the new version.
+        - comparison_mode (string) — overlap compares only minutes with requests for both versions. With no common minutes, before_after compares the baseline before deployment with the new version after deployment. [overlap, before_after]
         - current (number) — Current metric value.
-        - deployed_at (string) — Deployment time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - deployed_at (string) — Time the new version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - env (string) — Environment for the regression diagnostic. An empty string means the environment was unset.
         - firing_count (integer) — Firing alert count for alerts_firing insights.
         - highest_severity (string) — Highest firing alert severity.
         - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
-        - measure (string) — Compared metric name (e.g., server_fault_rate, error_rate, p95_ms).
+        - measure (string) — Metric used for comparison, such as server_fault_rate (0–1) or p95_ms.
         - message (string) — Human-readable explanation of the insight.
         - operation (string) — Operation name for operation_hotspot.
         - operation_kind (string) — Operation span kind.
         - previous (number) — Baseline or previous metric value.
-        - previous_version (string) — Previous service version for deploy_regression.
         - service_version (string) — New service version for deploy_regression.
         - severity (string) — Insight severity: warning or critical. [warning, critical]
         - share (number) — Share of total change contributed by this operation (0 to 1).
-      - reason (string) — Reason when status is unknown: red_unavailable, no_requests, or alerts_unavailable.
+      - reason (string) — When status is unknown, the reason is red_unavailable, no_requests, alerts_unavailable or fault_classification_unavailable.
       - recent_hour (boolean) — True when a >24h window was evaluated using only the latest hour.
       - requests (integer) — Request count in the health evaluation window.
       - status (string) — Overall health status: ok, warning, critical, or unknown. [ok, warning, critical, unknown]
@@ -875,13 +914,13 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - peer_type (string) — Peer protocol type (db, mq, rpc, http).
     - red (object) — RED summary for service nodes.
       - client_error_rate (number) — Client error ratio (0 to 1).
-      - error_rate (number) — Error ratio (0 to 1).
+      - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
       - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
       - message (string) — Failure message when status is error.
       - p95_ms (number) — P95 latency in milliseconds.
       - reason (string) — Failure reason code when status is error.
       - request_rate (number) — Request rate in requests per second.
-      - server_fault_rate (number) — Server fault ratio (0 to 1).
+      - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
       - status (string) — Section status: ok or error. [ok, error]
     - rollup (object) — External HTTP rollup summary.
       - avg_ms (number) — Average latency in milliseconds.

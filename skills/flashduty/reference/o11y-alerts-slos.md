@@ -260,13 +260,13 @@ List Service Alert Instances
 - `--env` string — Optional environment filter (null means all, empty string means unset).
 - `--service-name` string (required) — Service name.
 - `--service-namespace` string — Optional service namespace.
-- response: `{items: [...], total, warnings}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: alert_key (string); rule_id (string); rule_name (string); severity (string); started_at (string); title (string); code (string); field (string); message (string)
+- response: `{items: [...], ambiguous_jobs, related_only_count, total, warnings}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: alert_key (string); labels (object); related_only_reasons (array<string>); rule_id (string); rule_name (string); severity (string); started_at (string); title (string); code (string); field (string); message (string)
 
 ### alert-service-summary
 Summarize Firing Alerts by Service
 - `--env` string — Optional environment filter (null means all, empty string means unset).
 - body-only (`--data`): services (array<object>) (required)
-- response: `{items: [...], warnings}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: firing_count (integer); highest_severity (string); service_name (string); service_namespace (string); code (string); field (string); message (string)
+- response: `{items: [...], warnings}` page wrapper — pipe `--json | jq '.items[]'` (NOT top-level `.[]`) — items fields: ambiguous_jobs (array<string>); firing_count (integer); highest_severity (string); related_only_count (integer); service_name (string); service_namespace (string); code (string); field (string); message (string)
 
 ### slo-create <folder-id>
 Create an SLO
