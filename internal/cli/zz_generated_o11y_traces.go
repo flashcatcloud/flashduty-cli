@@ -503,7 +503,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
   - items (array<object>) — Change markers ordered oldest first.
     - deploy (object) — Deployment details when type is deploy.
       - last_seen_at (string) — Last seen time for this version (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
-      - previous_version (string) — Previously observed version in the same environment, or null.
+      - previous_version (string) — Preceding version in the same environment by first observation time. When there is none, the API returns null and the Go SDK and CLI use an empty string. The regression baseline can differ.
       - service_version (string) — Newly observed service version.
       - spans (integer) — Stored span count for this version so far (0 if seen only pre-sampling).
     - env (string) — Deployment environment name.
