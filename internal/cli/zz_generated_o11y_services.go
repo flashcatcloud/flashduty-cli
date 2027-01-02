@@ -329,7 +329,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - firing_count (integer) — Firing alert count for alerts_firing insights.
       - highest_severity (string) — Highest firing alert severity.
       - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
-      - measure (string) — Compared metric name (e.g., server_fault_rate, error_rate, p95_ms).
+      - measure (string) — Metric used for comparison, such as server_fault_rate (0–1) or p95_ms.
       - message (string) — Human-readable explanation of the insight.
       - operation (string) — Operation name for operation_hotspot.
       - operation_kind (string) — Operation span kind.
@@ -337,7 +337,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - service_version (string) — New service version for deploy_regression.
       - severity (string) — Insight severity: warning or critical. [warning, critical]
       - share (number) — Share of total change contributed by this operation (0 to 1).
-    - failures (integer) — Failure count in the health evaluation window.
+    - failures (integer) — Server faults in the evaluation window. Omitted if the count cannot be determined.
     - historical (boolean) — True when the window ends more than 5 minutes ago.
     - insights (array<object>) — Structured evidence behind the health status.
       - baseline_share (number) — Baseline share of requests in the preceding 30 minutes (0 to 1). The total includes requests without a version. (0-1)
@@ -349,7 +349,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - firing_count (integer) — Firing alert count for alerts_firing insights.
       - highest_severity (string) — Highest firing alert severity.
       - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
-      - measure (string) — Compared metric name (e.g., server_fault_rate, error_rate, p95_ms).
+      - measure (string) — Metric used for comparison, such as server_fault_rate (0–1) or p95_ms.
       - message (string) — Human-readable explanation of the insight.
       - operation (string) — Operation name for operation_hotspot.
       - operation_kind (string) — Operation span kind.
@@ -357,7 +357,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - service_version (string) — New service version for deploy_regression.
       - severity (string) — Insight severity: warning or critical. [warning, critical]
       - share (number) — Share of total change contributed by this operation (0 to 1).
-    - reason (string) — Reason when status is unknown: red_unavailable, no_requests, or alerts_unavailable.
+    - reason (string) — When status is unknown, the reason is red_unavailable, no_requests, alerts_unavailable or fault_classification_unavailable.
     - recent_hour (boolean) — True when a >24h window was evaluated using only the latest hour.
     - requests (integer) — Request count in the health evaluation window.
     - status (string) — Overall health status: ok, warning, critical, or unknown. [ok, warning, critical, unknown]
@@ -365,8 +365,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - items (array<object>) — Operation-level RED breakdown.
       - avg_ms (number) — Average latency in milliseconds.
       - calls (number) — Total call count.
-      - error_rate (number) — Error ratio (errors / calls).
+      - client_error_rate (number) — Client-side error ratio.
+      - client_errors (number) — Client-side error count.
+      - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
       - errors (number) — Total error count.
+      - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
       - kind (string) — Operation span kind (server or consumer).
       - name (string) — Operation span name when split by name.
       - p50_ms (number) — P50 latency in milliseconds.
@@ -378,7 +381,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - calls (number) — Total call count in the bucket.
         - client_error_rate (number) — Client-side error ratio.
         - client_errors (number) — Client-side error count.
-        - error_rate (number) — Error ratio (errors / calls).
+        - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
         - errors (number) — Total error call count in the bucket.
         - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
         - p50_ms (number) — P50 latency in milliseconds.
@@ -386,10 +389,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - p95_ms (number) — P95 latency in milliseconds.
         - p99_ms (number) — P99 latency in milliseconds.
         - rate (number) — Call rate in calls per second.
-        - server_fault_rate (number) — Server-side fault ratio.
+        - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
         - server_faults (number) — Server-side fault count.
         - timestamp (string) — Bucket start (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - rate (number) — Call rate in calls per second.
+      - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
+      - server_faults (number) — Server-side fault count.
       - service_version (string) — Service version when split by service_version.
     - message (string) — Failure message when status is error.
     - reason (string) — Failure reason code when status is error.
@@ -397,23 +402,23 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - truncated (boolean) — True when more operations exist.
   - red (object) — RED metrics in the requested window.
     - client_error_rate (number) — Client error ratio (0 to 1).
-    - error_rate (number) — Error ratio (0 to 1).
+    - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
     - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
     - message (string) — Failure message when status is error.
     - p95_ms (number) — P95 latency in milliseconds.
     - reason (string) — Failure reason code when status is error.
     - request_rate (number) — Request rate in requests per second.
-    - server_fault_rate (number) — Server fault ratio (0 to 1).
+    - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
     - status (string) — Section status: ok or error. [ok, error]
   - red_previous_day (object) — RED metrics in the same window one day earlier.
     - client_error_rate (number) — Client error ratio (0 to 1).
-    - error_rate (number) — Error ratio (0 to 1).
+    - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
     - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
     - message (string) — Failure message when status is error.
     - p95_ms (number) — P95 latency in milliseconds.
     - reason (string) — Failure reason code when status is error.
     - request_rate (number) — Request rate in requests per second.
-    - server_fault_rate (number) — Server fault ratio (0 to 1).
+    - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
     - status (string) — Section status: ok or error. [ok, error]
   - service_name (string) — Service name.
   - service_namespace (string) — Resolved service namespace.
@@ -455,8 +460,11 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - items (array<object>) — Top versions with RED stats.
       - avg_ms (number) — Average latency in milliseconds.
       - calls (number) — Total call count.
-      - error_rate (number) — Error ratio (errors / calls).
+      - client_error_rate (number) — Client-side error ratio.
+      - client_errors (number) — Client-side error count.
+      - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
       - errors (number) — Total error count.
+      - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
       - kind (string) — Operation span kind (server or consumer).
       - name (string) — Operation span name when split by name.
       - p50_ms (number) — P50 latency in milliseconds.
@@ -468,7 +476,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - calls (number) — Total call count in the bucket.
         - client_error_rate (number) — Client-side error ratio.
         - client_errors (number) — Client-side error count.
-        - error_rate (number) — Error ratio (errors / calls).
+        - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
         - errors (number) — Total error call count in the bucket.
         - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
         - p50_ms (number) — P50 latency in milliseconds.
@@ -476,10 +484,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - p95_ms (number) — P95 latency in milliseconds.
         - p99_ms (number) — P99 latency in milliseconds.
         - rate (number) — Call rate in calls per second.
-        - server_fault_rate (number) — Server-side fault ratio.
+        - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
         - server_faults (number) — Server-side fault count.
         - timestamp (string) — Bucket start (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - rate (number) — Call rate in calls per second.
+      - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
+      - server_faults (number) — Server-side fault count.
       - service_version (string) — Service version when split by service_version.
     - message (string) — Failure message when status is error.
     - reason (string) — Failure reason code when status is error.
@@ -581,7 +591,7 @@ Request fields:
   --search string — Substring filter matched against service names.
   --series bool — Whether to include mini trend series (default true).
   --service-namespace string — Namespace filter; null or omit for all, empty string for unset.
-  --sort-by string — Sort field: attention (default), name, request_rate, error_rate, or p95. [attention, name, request_rate, error_rate, p95]
+  --sort-by string — Defaults to attention. Other options include name, request_rate and p95. Use server_fault_rate to rank by service faults, or error_rate for raw span errors. [attention, name, request_rate, server_fault_rate, error_rate, p95]
   --sort-order string — Sort direction: asc or desc (not applicable to attention). [asc, desc]
   --start int — Range start (Unix timestamp in milliseconds or relative expression such as -1h).
   --timezone string — IANA timezone name used for calendar alignment (default UTC).
@@ -616,7 +626,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
         - firing_count (integer) — Firing alert count for alerts_firing insights.
         - highest_severity (string) — Highest firing alert severity.
         - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
-        - measure (string) — Compared metric name (e.g., server_fault_rate, error_rate, p95_ms).
+        - measure (string) — Metric used for comparison, such as server_fault_rate (0–1) or p95_ms.
         - message (string) — Human-readable explanation of the insight.
         - operation (string) — Operation name for operation_hotspot.
         - operation_kind (string) — Operation span kind.
@@ -624,7 +634,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
         - service_version (string) — New service version for deploy_regression.
         - severity (string) — Insight severity: warning or critical. [warning, critical]
         - share (number) — Share of total change contributed by this operation (0 to 1).
-      - failures (integer) — Failure count in the health evaluation window.
+      - failures (integer) — Server faults in the evaluation window. Omitted if the count cannot be determined.
       - historical (boolean) — True when the window ends more than 5 minutes ago.
       - insights (array<object>) — Structured evidence behind the health status.
         - baseline_share (number) — Baseline share of requests in the preceding 30 minutes (0 to 1). The total includes requests without a version. (0-1)
@@ -636,7 +646,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
         - firing_count (integer) — Firing alert count for alerts_firing insights.
         - highest_severity (string) — Highest firing alert severity.
         - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
-        - measure (string) — Compared metric name (e.g., server_fault_rate, error_rate, p95_ms).
+        - measure (string) — Metric used for comparison, such as server_fault_rate (0–1) or p95_ms.
         - message (string) — Human-readable explanation of the insight.
         - operation (string) — Operation name for operation_hotspot.
         - operation_kind (string) — Operation span kind.
@@ -644,24 +654,25 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
         - service_version (string) — New service version for deploy_regression.
         - severity (string) — Insight severity: warning or critical. [warning, critical]
         - share (number) — Share of total change contributed by this operation (0 to 1).
-      - reason (string) — Reason when status is unknown: red_unavailable, no_requests, or alerts_unavailable.
+      - reason (string) — When status is unknown, the reason is red_unavailable, no_requests, alerts_unavailable or fault_classification_unavailable.
       - recent_hour (boolean) — True when a >24h window was evaluated using only the latest hour.
       - requests (integer) — Request count in the health evaluation window.
       - status (string) — Overall health status: ok, warning, critical, or unknown. [ok, warning, critical, unknown]
     - last_seen_at (string) — Last seen time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - red (object) — RED summary for the service.
       - client_error_rate (number) — Client error ratio (0 to 1).
-      - error_rate (number) — Error ratio (0 to 1).
+      - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
       - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
       - message (string) — Failure message when status is error.
       - p95_ms (number) — P95 latency in milliseconds.
       - reason (string) — Failure reason code when status is error.
       - request_rate (number) — Request rate in requests per second.
-      - server_fault_rate (number) — Server fault ratio (0 to 1).
+      - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
       - status (string) — Section status: ok or error. [ok, error]
     - series (object) — Mini trend series, or null when omitted or unavailable.
-      - error_rate (array<number>) — Error rate per bucket; null when no requests.
+      - error_rate (array<number>) — Fraction of entry spans marked ERROR (0–1) per bucket. Null for no traffic.
       - request_rate (array<number>) — Request rate per bucket (calls/s).
+      - server_fault_rate (array<number>) — Server fault rate (0–1) per bucket. Null for no traffic or incomplete classification.
       - step_ms (integer) — Bucket step width in milliseconds.
     - service_name (string) — Service name (service.name).
     - service_namespace (string) — Service namespace (service.namespace).
@@ -752,7 +763,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().StringVar(&fSearch, "search", "", "Substring filter matched against service names.")
 	cmd.Flags().BoolVar(&fSeries, "series", false, "Whether to include mini trend series (default true).")
 	cmd.Flags().StringVar(&fServiceNamespace, "service-namespace", "", "Namespace filter; null or omit for all, empty string for unset.")
-	cmd.Flags().StringVar(&fSortBy, "sort-by", "", "Sort field: attention (default), name, request_rate, error_rate, or p95. [attention, name, request_rate, error_rate, p95]")
+	cmd.Flags().StringVar(&fSortBy, "sort-by", "", "Defaults to attention. Other options include name, request_rate and p95. Use server_fault_rate to rank by service faults, or error_rate for raw span errors. [attention, name, request_rate, server_fault_rate, error_rate, p95]")
 	cmd.Flags().StringVar(&fSortOrder, "sort-order", "", "Sort direction: asc or desc (not applicable to attention). [asc, desc]")
 	cmd.Flags().Int64Var(&fStart, "start", 0, "Range start (Unix timestamp in milliseconds or relative expression such as -1h).")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name used for calendar alignment (default UTC).")
@@ -865,7 +876,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - firing_count (integer) — Firing alert count for alerts_firing insights.
         - highest_severity (string) — Highest firing alert severity.
         - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
-        - measure (string) — Compared metric name (e.g., server_fault_rate, error_rate, p95_ms).
+        - measure (string) — Metric used for comparison, such as server_fault_rate (0–1) or p95_ms.
         - message (string) — Human-readable explanation of the insight.
         - operation (string) — Operation name for operation_hotspot.
         - operation_kind (string) — Operation span kind.
@@ -873,7 +884,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - service_version (string) — New service version for deploy_regression.
         - severity (string) — Insight severity: warning or critical. [warning, critical]
         - share (number) — Share of total change contributed by this operation (0 to 1).
-      - failures (integer) — Failure count in the health evaluation window.
+      - failures (integer) — Server faults in the evaluation window. Omitted if the count cannot be determined.
       - historical (boolean) — True when the window ends more than 5 minutes ago.
       - insights (array<object>) — Structured evidence behind the health status.
         - baseline_share (number) — Baseline share of requests in the preceding 30 minutes (0 to 1). The total includes requests without a version. (0-1)
@@ -885,7 +896,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - firing_count (integer) — Firing alert count for alerts_firing insights.
         - highest_severity (string) — Highest firing alert severity.
         - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
-        - measure (string) — Compared metric name (e.g., server_fault_rate, error_rate, p95_ms).
+        - measure (string) — Metric used for comparison, such as server_fault_rate (0–1) or p95_ms.
         - message (string) — Human-readable explanation of the insight.
         - operation (string) — Operation name for operation_hotspot.
         - operation_kind (string) — Operation span kind.
@@ -893,7 +904,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - service_version (string) — New service version for deploy_regression.
         - severity (string) — Insight severity: warning or critical. [warning, critical]
         - share (number) — Share of total change contributed by this operation (0 to 1).
-      - reason (string) — Reason when status is unknown: red_unavailable, no_requests, or alerts_unavailable.
+      - reason (string) — When status is unknown, the reason is red_unavailable, no_requests, alerts_unavailable or fault_classification_unavailable.
       - recent_hour (boolean) — True when a >24h window was evaluated using only the latest hour.
       - requests (integer) — Request count in the health evaluation window.
       - status (string) — Overall health status: ok, warning, critical, or unknown. [ok, warning, critical, unknown]
@@ -903,13 +914,13 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - peer_type (string) — Peer protocol type (db, mq, rpc, http).
     - red (object) — RED summary for service nodes.
       - client_error_rate (number) — Client error ratio (0 to 1).
-      - error_rate (number) — Error ratio (0 to 1).
+      - error_rate (number) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
       - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable. [complete, partial, unavailable]
       - message (string) — Failure message when status is error.
       - p95_ms (number) — P95 latency in milliseconds.
       - reason (string) — Failure reason code when status is error.
       - request_rate (number) — Request rate in requests per second.
-      - server_fault_rate (number) — Server fault ratio (0 to 1).
+      - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
       - status (string) — Section status: ok or error. [ok, error]
     - rollup (object) — External HTTP rollup summary.
       - avg_ms (number) — Average latency in milliseconds.

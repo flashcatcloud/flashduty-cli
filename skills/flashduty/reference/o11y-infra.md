@@ -110,7 +110,7 @@ List objects
 - `--limit` int64 — Page size (1 to 1000, default 100).
 - `--object-type` string (required) — Object type identifier (e.g. host, k8s_pod, service).
 - `--since` string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
-- `--sort-by` string — Sort key (name, or a sortable golden metric / RED metric name).
+- `--sort-by` string — Sort by name or a sortable golden metric. Services support request_rate, server_fault_rate, error_rate and p95.
 - `--sort-order` string — Sort direction: asc or desc. · enum: asc | desc
 - `--start` int64 — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
 - `--timezone` string — IANA timezone name.
