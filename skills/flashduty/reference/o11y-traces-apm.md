@@ -24,7 +24,7 @@ Get service overview
 - `--env` string — Environment filter; null or omit for all, empty string for unset.
 - `--mode` string — Optional mode; omit or pass overview for the service overview page. · enum: overview
 - `--service-name` string (required) — Service name (service.name).
-- `--service-namespace` string — Service namespace (required when mode is overview; empty string for none).
+- `--service-namespace` string — Service namespace. Pass an empty string for a service without a namespace. Omit to resolve by service name. Required in overview mode.
 - `--since` string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
 - `--start` int64 — Range start (Unix timestamp in milliseconds or relative expression such as -1h).
 - `--timezone` string — IANA timezone name used for calendar alignment (default UTC).
