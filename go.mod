@@ -3,7 +3,7 @@ module github.com/flashcatcloud/flashduty-cli
 go 1.26.0
 
 require (
-	github.com/flashcatcloud/go-flashduty v0.30.2-0.20270102001903-e18b0c3af8f2
+	github.com/flashcatcloud/go-flashduty v0.30.2-0.20270102013652-41e13a632991
 	github.com/mattn/go-runewidth v0.0.33
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0

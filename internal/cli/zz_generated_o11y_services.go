@@ -210,7 +210,7 @@ Request fields:
   --env string — Environment filter; null or omit for all, empty string for unset.
   --mode string — Optional mode; omit or pass overview for the service overview page. [overview]
   --service-name string (required) — Service name (service.name).
-  --service-namespace string — Service namespace (required when mode is overview; empty string for none).
+  --service-namespace string — Service namespace. Pass an empty string for a service without a namespace. Omit to resolve by service name. Required in overview mode.
   --start int — Range start (Unix timestamp in milliseconds or relative expression such as -1h).
   --timezone string — IANA timezone name used for calendar alignment (default UTC).
   --since string — Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.
@@ -218,11 +218,13 @@ Request fields:
 
 Response fields ('data' envelope is unwrapped — these fields are at the top level):
   - alerts (object) — Firing alerts for the service.
-    - firing_count (integer) — Total firing alert count.
-    - highest_severity (string) — Highest severity among firing alerts.
-    - items (array<object>) — Firing alert briefs ordered by severity and duration.
+    - ambiguous_jobs (array<string>) — Job values matching multiple services. Alerts matched solely by these jobs are excluded from results and counts.
+    - firing_count (integer) — Number of firing alerts attributable to this service within the selected environment scope. Excludes related-only alerts.
+    - highest_severity (string) — Highest severity among attributable alerts, or an empty string if none.
+    - items (array<object>) — Attributable alerts first, then related-only alerts. Each group is sorted by descending severity, then earliest start time.
       - alert_key (string) — Unique firing alert instance key.
-      - labels (object) — Alert instance label key-value pairs.
+      - labels (object) — Service overviews omit this field. See the alert instance details for labels.
+      - related_only_reasons (array<string>) — Service queries only. namespace means the namespace label is missing and the service cannot be uniquely identified. environment means an environment filter is set but the alert lacks an environment label. Both may apply. Omitted for attributable alerts. [namespace, environment]
       - rule_id (string) — Alert rule ID.
       - rule_name (string) — Alert rule name (empty if rule was deleted).
       - severity (string) — Alert severity (Critical, Warning, Info).
@@ -230,6 +232,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - title (string) — Rendered alert title.
     - message (string) — Failure message when status is error.
     - reason (string) — Failure reason code when status is error.
+    - related_only_count (integer) — Total firing alerts shown for context only. They do not affect service health. Omitted when zero.
     - status (string) — Section status: ok or error. [ok, error]
   - async_hints (object) — Background/non-entry error hints.
     - baseline_end (string) — Baseline window end (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
@@ -513,6 +516,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 				if err := genApplyRange(cmd, body, timeRange{Container: "", Start: "start", End: "end", Millis: true, Where: "--data or --start/--end"}, fSince, fUntil); err != nil {
 					return err
 				}
+				if err := genRejectNullField(body, "service_namespace"); err != nil {
+					return err
+				}
 				req := new(flashduty.O11yServiceInfoRequest)
 				if err := genBindBody(ctx.Cmd.ErrOrStderr(), body, req); err != nil {
 					return err
@@ -529,7 +535,7 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
 	cmd.Flags().StringVar(&fEnv, "env", "", "Environment filter; null or omit for all, empty string for unset.")
 	cmd.Flags().StringVar(&fMode, "mode", "", "Optional mode; omit or pass overview for the service overview page. [overview]")
 	cmd.Flags().StringVar(&fServiceName, "service-name", "", "Service name (service.name). (required)")
-	cmd.Flags().StringVar(&fServiceNamespace, "service-namespace", "", "Service namespace (required when mode is overview; empty string for none).")
+	cmd.Flags().StringVar(&fServiceNamespace, "service-namespace", "", "Service namespace. Pass an empty string for a service without a namespace. Omit to resolve by service name. Required in overview mode.")
 	cmd.Flags().Int64Var(&fStart, "start", 0, "Range start (Unix timestamp in milliseconds or relative expression such as -1h).")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name used for calendar alignment (default UTC).")
 	cmd.Flags().StringVar(&fSince, "since", "", "Window start, written to start (Unix milliseconds): a duration before now (30m, 2h, 7d), 'now', RFC3339, a date, a datetime, or Unix seconds/ms (one-second precision). Without --until the window ends now. Setting a field --data or --start/--end also sets is an error.")
@@ -584,10 +590,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
   - environments (array<string>) — All environment candidates in the window before filtering.
   - items (array<object>) — Matching services.
     - alerts (object) — Firing alert summary.
-      - firing_count (integer) — Number of firing alerts for the service.
-      - highest_severity (string) — Highest firing alert severity (Critical, Warning, Info, or empty).
+      - ambiguous_jobs (array<string>) — Job values matching multiple services. Alerts matched solely by these jobs are excluded from results and counts.
+      - firing_count (integer) — Number of firing alerts attributable to this service within the selected environment scope. Excludes related-only alerts.
+      - highest_severity (string) — Highest severity among attributable alerts, or an empty string if none.
       - message (string) — Failure message when status is error.
       - reason (string) — Failure reason code when status is error.
+      - related_only_count (integer) — Total firing alerts shown for context only. They do not affect service health. Omitted when zero.
       - status (string) — Alert section status: ok or error. [ok, error]
     - environments (array<string>) — Environments observed for the service.
     - health (object) — Rule-based health assessment.
@@ -814,10 +822,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - node_kinds (array<string>) — Normalized node kinds filter.
   - nodes (array<object>) — Map nodes.
     - alerts (object) — Alert summary for service nodes.
-      - firing_count (integer) — Number of firing alerts for the service.
-      - highest_severity (string) — Highest firing alert severity (Critical, Warning, Info, or empty).
+      - ambiguous_jobs (array<string>) — Job values matching multiple services. Alerts matched solely by these jobs are excluded from results and counts.
+      - firing_count (integer) — Number of firing alerts attributable to this service within the selected environment scope. Excludes related-only alerts.
+      - highest_severity (string) — Highest severity among attributable alerts, or an empty string if none.
       - message (string) — Failure message when status is error.
       - reason (string) — Failure reason code when status is error.
+      - related_only_count (integer) — Total firing alerts shown for context only. They do not affect service health. Omitted when zero.
       - status (string) — Alert section status: ok or error. [ok, error]
     - cross_env (boolean) — True when the node belongs to a different environment.
     - db_endpoint (string) — Database endpoint string.
