@@ -1589,8 +1589,8 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - levels (array<object>) (required) — Severity threshold levels.
       - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
       - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-    - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-    - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+    - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+    - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
     - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
@@ -1778,8 +1778,8 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - levels (array<object>) (required) — Severity threshold levels.
         - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
         - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-      - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-      - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+      - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+      - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
       - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
       - operation (string) — Optional operation filter (null means all, empty string means unset).
       - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
@@ -2247,8 +2247,8 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - levels (array<object>) (required) — Severity threshold levels.
         - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
         - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-      - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-      - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+      - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+      - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
       - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
       - operation (string) — Optional operation filter (null means all, empty string means unset).
       - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
@@ -2466,8 +2466,8 @@ Request fields:
     - levels (array<object>) (required) — Severity threshold levels.
       - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
       - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-    - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-    - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+    - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+    - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
     - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
@@ -2577,8 +2577,8 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - levels (array<object>) (required) — Severity threshold levels.
       - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
       - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-    - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-    - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+    - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+    - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
     - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
@@ -2817,8 +2817,8 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - levels (array<object>) (required) — Severity threshold levels.
       - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
       - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-    - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-    - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+    - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+    - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
     - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
@@ -2984,8 +2984,8 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - levels (array<object>) (required) — Severity threshold levels.
       - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
       - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-    - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-    - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+    - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+    - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
     - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
@@ -3294,8 +3294,8 @@ Request fields:
     - levels (array<object>) (required) — Severity threshold levels.
       - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
       - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-    - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-    - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+    - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+    - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
     - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]
@@ -3405,8 +3405,8 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - levels (array<object>) (required) — Severity threshold levels.
       - severity (string) (required) — Alert severity level: Critical, Warning, or Info. [Critical, Warning, Info]
       - threshold (number) (required) — Threshold value for this severity level, or null for thresholdless rules.
-    - measure (string) (required) — RED measure: request_rate, error_rate, p50, p90, p95, or p99. [request_rate, error_rate, p50, p90, p95, p99]
-    - min_requests (integer) — Minimum weighted request count in the window (0 disables; used for error_rate and latency).
+    - measure (string) (required) — Use server_fault_rate for service reliability or error_rate for entry spans marked ERROR. Both use percentages (0–100). The denominator includes all matching requests, including HTTP 4xx. request_rate is per second. p50, p90, p95 and p99 are in milliseconds. [request_rate, server_fault_rate, error_rate, p50, p90, p95, p99]
+    - min_requests (integer) — Minimum weighted requests per window for fault rate, error rate and latency. Omit to evaluate every group with calls. (1-1000000000)
     - op (string) (required) — Comparison operator: '>', '>=', '<', '<=', '==', or '!='. [>, >=, <, <=, ==, !=]
     - operation (string) — Optional operation filter (null means all, empty string means unset).
     - operation_kind (string) — Entry kind. Use server for incoming requests or consumer for message consumption. Omit, pass null or use an empty string for both. Can be used alone or together with operation. [server, consumer]

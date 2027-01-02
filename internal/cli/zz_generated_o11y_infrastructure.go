@@ -1131,13 +1131,13 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - object_type (string) (required) — Object type identifier.
     - red (object) — RED summary for service objects when sorted by metric.
       - client_error_rate (number) — Ratio of client-error requests.
-      - error_rate (number) (required) — Ratio of errored requests.
+      - error_rate (number) (required) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
       - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable.
       - message (string) — Human-readable error message.
       - p95_ms (number) (required) — P95 request latency in milliseconds.
       - reason (string) — Error reason code when unavailable.
       - request_rate (number) (required) — Requests per second.
-      - server_fault_rate (number) — Ratio of server-fault requests.
+      - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
       - status (string) (required) — Section status: ok, no_data, or error.
     - status (string) — Object status (e.g. active, stale, unknown, ok, degraded, abnormal).
     - version (object) — Version summary for service objects when sorted by metric.
@@ -1268,7 +1268,7 @@ Request fields:
   --end int — End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --limit int — Page size (1 to 1000, default 100).
   --object-type string (required) — Object type identifier (e.g. host, k8s_pod, service).
-  --sort-by string — Sort key (name, or a sortable golden metric / RED metric name).
+  --sort-by string — Sort by name or a sortable golden metric. Services support request_rate, server_fault_rate, error_rate and p95.
   --sort-order string — Sort direction: asc or desc. [asc, desc]
   --start int — Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. "1h", "now").
   --timezone string — IANA timezone name.
@@ -1382,13 +1382,13 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - object_type (string) (required) — Object type identifier.
     - red (object) — RED summary for service objects when sorted by metric.
       - client_error_rate (number) — Ratio of client-error requests.
-      - error_rate (number) (required) — Ratio of errored requests.
+      - error_rate (number) (required) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
       - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable.
       - message (string) — Human-readable error message.
       - p95_ms (number) (required) — P95 request latency in milliseconds.
       - reason (string) — Error reason code when unavailable.
       - request_rate (number) (required) — Requests per second.
-      - server_fault_rate (number) — Ratio of server-fault requests.
+      - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
       - status (string) (required) — Section status: ok, no_data, or error.
     - status (string) — Object status (e.g. active, stale, unknown, ok, degraded, abnormal).
     - version (object) — Version summary for service objects when sorted by metric.
@@ -1473,7 +1473,7 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
 	cmd.Flags().Int64Var(&fEnd, "end", 0, "End time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().Int64Var(&fLimit, "limit", 0, "Page size (1 to 1000, default 100).")
 	cmd.Flags().StringVar(&fObjectType, "object-type", "", "Object type identifier (e.g. host, k8s_pod, service). (required)")
-	cmd.Flags().StringVar(&fSortBy, "sort-by", "", "Sort key (name, or a sortable golden metric / RED metric name).")
+	cmd.Flags().StringVar(&fSortBy, "sort-by", "", "Sort by name or a sortable golden metric. Services support request_rate, server_fault_rate, error_rate and p95.")
 	cmd.Flags().StringVar(&fSortOrder, "sort-order", "", "Sort direction: asc or desc. [asc, desc]")
 	cmd.Flags().Int64Var(&fStart, "start", 0, "Start time: Unix timestamp in milliseconds, RFC 3339 string, or relative duration (e.g. \"1h\", \"now\").")
 	cmd.Flags().StringVar(&fTimezone, "timezone", "", "IANA timezone name.")
@@ -1712,13 +1712,13 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - object_type (string) (required) — Object type identifier.
       - red (object) — RED summary for service objects when sorted by metric.
         - client_error_rate (number) — Ratio of client-error requests.
-        - error_rate (number) (required) — Ratio of errored requests.
+        - error_rate (number) (required) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
         - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable.
         - message (string) — Human-readable error message.
         - p95_ms (number) (required) — P95 request latency in milliseconds.
         - reason (string) — Error reason code when unavailable.
         - request_rate (number) (required) — Requests per second.
-        - server_fault_rate (number) — Ratio of server-fault requests.
+        - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
         - status (string) (required) — Section status: ok, no_data, or error.
       - status (string) — Object status (e.g. active, stale, unknown, ok, degraded, abnormal).
       - version (object) — Version summary for service objects when sorted by metric.
@@ -1755,13 +1755,13 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - identity_kind (string) (required) — Identity resolution kind: declared or inferred.
       - red (object) (required) — Overall RED summary of the service.
         - client_error_rate (number) — Ratio of client-error requests.
-        - error_rate (number) (required) — Ratio of errored requests.
+        - error_rate (number) (required) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
         - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable.
         - message (string) — Human-readable error message.
         - p95_ms (number) (required) — P95 request latency in milliseconds.
         - reason (string) — Error reason code when unavailable.
         - request_rate (number) (required) — Requests per second.
-        - server_fault_rate (number) — Ratio of server-fault requests.
+        - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
         - status (string) (required) — Section status: ok, no_data, or error.
       - service_name (string) (required) — Service name.
       - service_namespace (string) (required) — Service namespace.
@@ -1872,13 +1872,13 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - identity_kind (string) (required) — Identity resolution kind: declared or inferred.
     - red (object) (required) — Overall RED summary of the service.
       - client_error_rate (number) — Ratio of client-error requests.
-      - error_rate (number) (required) — Ratio of errored requests.
+      - error_rate (number) (required) — Fraction of entry spans marked ERROR (0–1). May differ from server_fault_rate.
       - fault_classification (string) — Fault classification coverage: complete, partial, or unavailable.
       - message (string) — Human-readable error message.
       - p95_ms (number) (required) — P95 request latency in milliseconds.
       - reason (string) — Error reason code when unavailable.
       - request_rate (number) (required) — Requests per second.
-      - server_fault_rate (number) — Ratio of server-fault requests.
+      - server_fault_rate (number) — Server faults divided by all requests (0–1), including HTTP 4xx in the denominator. Omitted when there is no traffic or classification is incomplete.
       - status (string) (required) — Section status: ok, no_data, or error.
     - service_name (string) (required) — Service name.
     - service_namespace (string) (required) — Service namespace.
