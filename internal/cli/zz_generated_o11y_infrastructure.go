@@ -1145,9 +1145,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - current_version (string) (required) — Current active service version.
       - deploys (array<object>) (required) — Deployments observed in the window.
         - env (string) (required) — Deployment environment.
-        - previous_version (string) (required) — Previous version before deployment, or null.
+        - previous_version (string) (required) — Preceding version in the same environment by first observation time. When there is none, the API returns null and the Go SDK and CLI use an empty string. The regression baseline can differ.
         - service_version (string) (required) — Deployed service version.
-        - timestamp (string) (required) — Unix timestamp in milliseconds when the deployment occurred. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - timestamp (string) (required) — Time the version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - message (string) — Human-readable message.
       - reason (string) — Reason code when unavailable.
       - status (string) (required) — Section status.
@@ -1396,9 +1396,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - current_version (string) (required) — Current active service version.
       - deploys (array<object>) (required) — Deployments observed in the window.
         - env (string) (required) — Deployment environment.
-        - previous_version (string) (required) — Previous version before deployment, or null.
+        - previous_version (string) (required) — Preceding version in the same environment by first observation time. When there is none, the API returns null and the Go SDK and CLI use an empty string. The regression baseline can differ.
         - service_version (string) (required) — Deployed service version.
-        - timestamp (string) (required) — Unix timestamp in milliseconds when the deployment occurred. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - timestamp (string) (required) — Time the version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - message (string) — Human-readable message.
       - reason (string) — Reason code when unavailable.
       - status (string) (required) — Section status.
@@ -1888,9 +1888,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - current_version (string) (required) — Current active service version.
       - deploys (array<object>) (required) — Deployments observed in the window.
         - env (string) (required) — Deployment environment.
-        - previous_version (string) (required) — Previous version before deployment, or null.
+        - previous_version (string) (required) — Preceding version in the same environment by first observation time. When there is none, the API returns null and the Go SDK and CLI use an empty string. The regression baseline can differ.
         - service_version (string) (required) — Deployed service version.
-        - timestamp (string) (required) — Unix timestamp in milliseconds when the deployment occurred. CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - timestamp (string) (required) — Time the version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - message (string) — Human-readable message.
       - reason (string) — Reason code when unavailable.
       - status (string) (required) — Section status.

@@ -320,8 +320,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
   - health (object) — Rule-based health assessment.
     - comparison_skipped (string) — Reason day-over-day comparison was skipped or partial.
     - diagnostics (array<object>) — Additional diagnostic insights (e.g. deploy regressions) not altering main status.
+      - baseline_share (number) — Baseline share of requests in the preceding 30 minutes (0 to 1). The total includes requests without a version. (0-1)
+      - baseline_version (string) — Regression baseline. This version handled at least 100 requests and over 70% of traffic for the same service and environment in the 30 minutes preceding the first minute of the new version.
+      - comparison_mode (string) — overlap compares only minutes with requests for both versions. With no common minutes, before_after compares the baseline before deployment with the new version after deployment. [overlap, before_after]
       - current (number) — Current metric value.
-      - deployed_at (string) — Deployment time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+      - deployed_at (string) — Time the new version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+      - env (string) — Environment for the regression diagnostic. An empty string means the environment was unset.
       - firing_count (integer) — Firing alert count for alerts_firing insights.
       - highest_severity (string) — Highest firing alert severity.
       - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
@@ -330,15 +334,18 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - operation (string) — Operation name for operation_hotspot.
       - operation_kind (string) — Operation span kind.
       - previous (number) — Baseline or previous metric value.
-      - previous_version (string) — Previous service version for deploy_regression.
       - service_version (string) — New service version for deploy_regression.
       - severity (string) — Insight severity: warning or critical. [warning, critical]
       - share (number) — Share of total change contributed by this operation (0 to 1).
     - failures (integer) — Failure count in the health evaluation window.
     - historical (boolean) — True when the window ends more than 5 minutes ago.
     - insights (array<object>) — Structured evidence behind the health status.
+      - baseline_share (number) — Baseline share of requests in the preceding 30 minutes (0 to 1). The total includes requests without a version. (0-1)
+      - baseline_version (string) — Regression baseline. This version handled at least 100 requests and over 70% of traffic for the same service and environment in the 30 minutes preceding the first minute of the new version.
+      - comparison_mode (string) — overlap compares only minutes with requests for both versions. With no common minutes, before_after compares the baseline before deployment with the new version after deployment. [overlap, before_after]
       - current (number) — Current metric value.
-      - deployed_at (string) — Deployment time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+      - deployed_at (string) — Time the new version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+      - env (string) — Environment for the regression diagnostic. An empty string means the environment was unset.
       - firing_count (integer) — Firing alert count for alerts_firing insights.
       - highest_severity (string) — Highest firing alert severity.
       - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
@@ -347,7 +354,6 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
       - operation (string) — Operation name for operation_hotspot.
       - operation_kind (string) — Operation span kind.
       - previous (number) — Baseline or previous metric value.
-      - previous_version (string) — Previous service version for deploy_regression.
       - service_version (string) — New service version for deploy_regression.
       - severity (string) — Insight severity: warning or critical. [warning, critical]
       - share (number) — Share of total change contributed by this operation (0 to 1).
@@ -439,9 +445,9 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - current_version (string) — Current service version.
     - deploys (array<object>) — Deployments observed in the window.
       - env (string) — Deployment environment name.
-      - previous_version (string) — Previously observed version in the same environment, or null.
+      - previous_version (string) — Preceding version in the same environment by first observation time. When there is none, the API returns null and the Go SDK and CLI use an empty string. The regression baseline can differ.
       - service_version (string) — Deployed service version.
-      - timestamp (string) — First observed deploy time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+      - timestamp (string) — Time the version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
     - message (string) — Failure message when status is error.
     - reason (string) — Failure reason code when status is error.
     - status (string) — Section status: ok or error. [ok, error]
@@ -601,8 +607,12 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
     - health (object) — Rule-based health assessment.
       - comparison_skipped (string) — Reason day-over-day comparison was skipped or partial.
       - diagnostics (array<object>) — Additional diagnostic insights (e.g. deploy regressions) not altering main status.
+        - baseline_share (number) — Baseline share of requests in the preceding 30 minutes (0 to 1). The total includes requests without a version. (0-1)
+        - baseline_version (string) — Regression baseline. This version handled at least 100 requests and over 70% of traffic for the same service and environment in the 30 minutes preceding the first minute of the new version.
+        - comparison_mode (string) — overlap compares only minutes with requests for both versions. With no common minutes, before_after compares the baseline before deployment with the new version after deployment. [overlap, before_after]
         - current (number) — Current metric value.
-        - deployed_at (string) — Deployment time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - deployed_at (string) — Time the new version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - env (string) — Environment for the regression diagnostic. An empty string means the environment was unset.
         - firing_count (integer) — Firing alert count for alerts_firing insights.
         - highest_severity (string) — Highest firing alert severity.
         - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
@@ -611,15 +621,18 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
         - operation (string) — Operation name for operation_hotspot.
         - operation_kind (string) — Operation span kind.
         - previous (number) — Baseline or previous metric value.
-        - previous_version (string) — Previous service version for deploy_regression.
         - service_version (string) — New service version for deploy_regression.
         - severity (string) — Insight severity: warning or critical. [warning, critical]
         - share (number) — Share of total change contributed by this operation (0 to 1).
       - failures (integer) — Failure count in the health evaluation window.
       - historical (boolean) — True when the window ends more than 5 minutes ago.
       - insights (array<object>) — Structured evidence behind the health status.
+        - baseline_share (number) — Baseline share of requests in the preceding 30 minutes (0 to 1). The total includes requests without a version. (0-1)
+        - baseline_version (string) — Regression baseline. This version handled at least 100 requests and over 70% of traffic for the same service and environment in the 30 minutes preceding the first minute of the new version.
+        - comparison_mode (string) — overlap compares only minutes with requests for both versions. With no common minutes, before_after compares the baseline before deployment with the new version after deployment. [overlap, before_after]
         - current (number) — Current metric value.
-        - deployed_at (string) — Deployment time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - deployed_at (string) — Time the new version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - env (string) — Environment for the regression diagnostic. An empty string means the environment was unset.
         - firing_count (integer) — Firing alert count for alerts_firing insights.
         - highest_severity (string) — Highest firing alert severity.
         - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
@@ -628,7 +641,6 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
         - operation (string) — Operation name for operation_hotspot.
         - operation_kind (string) — Operation span kind.
         - previous (number) — Baseline or previous metric value.
-        - previous_version (string) — Previous service version for deploy_regression.
         - service_version (string) — New service version for deploy_regression.
         - severity (string) — Insight severity: warning or critical. [warning, critical]
         - share (number) — Share of total change contributed by this operation (0 to 1).
@@ -658,9 +670,9 @@ Response fields ('data' envelope is unwrapped — rows are nested under items[];
       - current_version (string) — Current service version.
       - deploys (array<object>) — Deployments observed in the window.
         - env (string) — Deployment environment name.
-        - previous_version (string) — Previously observed version in the same environment, or null.
+        - previous_version (string) — Preceding version in the same environment by first observation time. When there is none, the API returns null and the Go SDK and CLI use an empty string. The regression baseline can differ.
         - service_version (string) — Deployed service version.
-        - timestamp (string) — First observed deploy time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - timestamp (string) — Time the version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
       - message (string) — Failure message when status is error.
       - reason (string) — Failure reason code when status is error.
       - status (string) — Section status: ok or error. [ok, error]
@@ -844,8 +856,12 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
     - health (object) — Health summary for service nodes.
       - comparison_skipped (string) — Reason day-over-day comparison was skipped or partial.
       - diagnostics (array<object>) — Additional diagnostic insights (e.g. deploy regressions) not altering main status.
+        - baseline_share (number) — Baseline share of requests in the preceding 30 minutes (0 to 1). The total includes requests without a version. (0-1)
+        - baseline_version (string) — Regression baseline. This version handled at least 100 requests and over 70% of traffic for the same service and environment in the 30 minutes preceding the first minute of the new version.
+        - comparison_mode (string) — overlap compares only minutes with requests for both versions. With no common minutes, before_after compares the baseline before deployment with the new version after deployment. [overlap, before_after]
         - current (number) — Current metric value.
-        - deployed_at (string) — Deployment time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - deployed_at (string) — Time the new version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - env (string) — Environment for the regression diagnostic. An empty string means the environment was unset.
         - firing_count (integer) — Firing alert count for alerts_firing insights.
         - highest_severity (string) — Highest firing alert severity.
         - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
@@ -854,15 +870,18 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - operation (string) — Operation name for operation_hotspot.
         - operation_kind (string) — Operation span kind.
         - previous (number) — Baseline or previous metric value.
-        - previous_version (string) — Previous service version for deploy_regression.
         - service_version (string) — New service version for deploy_regression.
         - severity (string) — Insight severity: warning or critical. [warning, critical]
         - share (number) — Share of total change contributed by this operation (0 to 1).
       - failures (integer) — Failure count in the health evaluation window.
       - historical (boolean) — True when the window ends more than 5 minutes ago.
       - insights (array<object>) — Structured evidence behind the health status.
+        - baseline_share (number) — Baseline share of requests in the preceding 30 minutes (0 to 1). The total includes requests without a version. (0-1)
+        - baseline_version (string) — Regression baseline. This version handled at least 100 requests and over 70% of traffic for the same service and environment in the 30 minutes preceding the first minute of the new version.
+        - comparison_mode (string) — overlap compares only minutes with requests for both versions. With no common minutes, before_after compares the baseline before deployment with the new version after deployment. [overlap, before_after]
         - current (number) — Current metric value.
-        - deployed_at (string) — Deployment time (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - deployed_at (string) — Time the new version was first observed (Unix timestamp in milliseconds). CLI '--json' renders this as an RFC3339 string in the process's local timezone (NOT UTC, and NOT the wire integer); an unset value renders as null.
+        - env (string) — Environment for the regression diagnostic. An empty string means the environment was unset.
         - firing_count (integer) — Firing alert count for alerts_firing insights.
         - highest_severity (string) — Highest firing alert severity.
         - kind (string) — Insight kind: alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, or operation_hotspot. [alerts_firing, deploy_regression, error_rate_high, error_rate_up, latency_up, operation_hotspot]
@@ -871,7 +890,6 @@ Response fields ('data' envelope is unwrapped — these fields are at the top le
         - operation (string) — Operation name for operation_hotspot.
         - operation_kind (string) — Operation span kind.
         - previous (number) — Baseline or previous metric value.
-        - previous_version (string) — Previous service version for deploy_regression.
         - service_version (string) — New service version for deploy_regression.
         - severity (string) — Insight severity: warning or critical. [warning, critical]
         - share (number) — Share of total change contributed by this operation (0 to 1).
